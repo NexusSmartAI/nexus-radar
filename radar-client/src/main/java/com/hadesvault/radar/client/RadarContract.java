@@ -1,6 +1,6 @@
 package com.hadesvault.radar.client;
 
-/** Fixed names and numbers between Nexus Radar and a launcher. Values never change their meaning. */
+/** Fixed names and numbers between NexusRadar and a launcher. Values never change their meaning. */
 public final class RadarContract {
     /** Version of IRadarPanel in this library. */
     public static final int VERSION = 2;

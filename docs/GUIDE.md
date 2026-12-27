@@ -1,4 +1,4 @@
-# Nexus Radar: guide
+# NexusRadar: guide
 
 Radar is **only an aid**. It can miss things, react late or be wrong, and no alert never means that the way is clear. It is in early development, has not been tried
 in a car, and has no trained model yet. What that means for each feature is in the table [below](#features).
@@ -9,7 +9,7 @@ in a car, and has no trained model yet. What that means for each feature is in t
 2. Copy it to a USB stick, open it with the file manager of the player and allow the installation. Android may ask you to let the file manager install apps.
 3. Play Protect may ask or warn, because the app does not come from the Play Store and Google does not know it. That is no sign that the app is good or bad.
    Go on only if the file is from the page above and you trust it.
-4. Open **Nexus Radar** and read the first notice.
+4. Open **NexusRadar** and read the first notice.
 
 A newer version is installed over the old one and keeps your settings. Android refuses that when the two are signed with different keys, for example your own build and a release;
 then remove the old one first, which also removes its settings.

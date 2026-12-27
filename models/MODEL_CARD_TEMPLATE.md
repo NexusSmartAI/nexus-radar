@@ -1,6 +1,6 @@
-# Model card: Nexus Radar detector {{version}}
+# Model card: NexusRadar detector {{version}}
 
-Date: {{date}}. A small detection model (YOLOX-Nano, input 416x416, run with ncnn) for the camera hints of Nexus Radar.
+Date: {{date}}. A small detection model (YOLOX-Nano, input 416x416, run with ncnn) for the camera hints of NexusRadar.
 
 **It misses things.** It gives extra hints and never means that the way is clear or safe. Do not use it to control a vehicle.
 

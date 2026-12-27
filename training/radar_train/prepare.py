@@ -39,7 +39,7 @@ def coco(entries, size=SIZE):
             notes.append({"id": len(notes) + 1, "image_id": n, "category_id": MODEL_CLASSES.index(learned) + 1,
                           "bbox": [round(v, 2) for v in (l * size, t * size, w, h)], "area": round(w * h, 2),
                           "iscrowd": 0})
-    return {"info": {"description": "Nexus Radar, private"}, "licenses": [], "images": images, "annotations": notes,
+    return {"info": {"description": "NexusRadar, private"}, "licenses": [], "images": images, "annotations": notes,
             "categories": [{"id": i, "name": c} for i, c in enumerate(MODEL_CLASSES, 1)]}
 
 

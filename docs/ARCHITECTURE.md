@@ -1,4 +1,4 @@
-# Nexus Radar: architecture
+# NexusRadar: architecture
 
 Requirement: [SPEC.md](SPEC.md). This file says who owns what and which contracts connect the parts.
 The Java sources are the exact contract; this is the map to them.

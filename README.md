@@ -1,7 +1,7 @@
-# Nexus Radar
+# NexusRadar
 
 <p align="center">
-  <img src="docs/pictures/logo.svg" alt="Nexus Radar" width="180" />
+  <img src="docs/pictures/logo.svg" alt="NexusRadar" width="180" />
 </p>
 
 <div align="center">
@@ -9,17 +9,17 @@
 <b>Extra hints from the cameras of your car, on the Android player it already has</b>
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-6A2FD6)](#what-you-need)
-[![No internet](https://img.shields.io/badge/internet-not%20used-6A2FD6)](#why-nexus-radar)
+[![No internet](https://img.shields.io/badge/internet-not%20used-6A2FD6)](#why-nexusradar)
 [![License](https://img.shields.io/badge/license-Apache%202.0-B07CFF)](LICENSE)
 [![Status](https://img.shields.io/badge/status-early%20development-orange)](#good-to-know)
 
-[Quick start](#quick-start) / [What you get](#what-you-get) / [Why Nexus Radar](#why-nexus-radar) / [Guides](#documentation) / [Download](https://github.com/NexusSmartAI/nexus-radar/releases)
+[Quick start](#quick-start) / [What you get](#what-you-get) / [Why NexusRadar](#why-nexusradar) / [Guides](#documentation) / [Download](https://github.com/NexusSmartAI/nexus-radar/releases)
 
 </div>
 
 ## Description
 
-Nexus Radar is a free, open source app for Android car players. It uses the cameras that are there, from one reversing
+NexusRadar is a free, open source app for Android car players. It uses the cameras that are there, from one reversing
 camera to a 360 system, shows their pictures and tells you what it notices.
 
 > **It is only an aid.** It can miss things, react late or be wrong. No alert never means that the way is clear. Always
@@ -42,7 +42,7 @@ Only while parked.
 2. Open it with the file manager of the player, and allow that app to install others if Android asks.
 3. Play Protect may ask or warn, because the app does not come from the Play Store and Google does not know it. We cannot
    switch that off. Go on only if the file is from the page above and you trust it, or build the app yourself.
-4. Open **Nexus Radar**, read the first notice, and set up your cameras under **Cameras**.
+4. Open **NexusRadar**, read the first notice, and set up your cameras under **Cameras**.
 5. Tap **Start** on **Live**. Then do the [reversing camera test](docs/TEST_ON_CAR.md#5-reversing-view-the-most-important-test)
    before you drive.
 
@@ -92,7 +92,7 @@ Not working until there is a trained model:
 
 All features with their cameras and speeds: [feature table](docs/GUIDE.md#features).
 
-## Why Nexus Radar
+## Why NexusRadar
 
 - **Honest.** Each feature says whether it works now, waits, needs set-up, is stopped or is not possible, and why. Radar
   never says that the way is clear.
@@ -112,7 +112,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
 
 ## Documentation
 
-#### Using Nexus Radar
+#### Using NexusRadar
 
 - [Guide: install, set up, all features, limits](docs/GUIDE.md)
 - [Test in the car](docs/TEST_ON_CAR.md)

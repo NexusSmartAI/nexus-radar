@@ -12,7 +12,7 @@
     <string name="try_again">Try again</string>
 
     <string name="notice_title">Before you start</string>
-    <string name="notice_text">Nexus Radar is made to help you notice things near the car. It is only an aid. It can miss things, react late or be wrong, and it never tells you that the way is clear. Always look around yourself. Do not set it up while driving.</string>
+    <string name="notice_text">NexusRadar is made to help you notice things near the car. It is only an aid. It can miss things, react late or be wrong, and it never tells you that the way is clear. Always look around yourself. Do not set it up while driving.</string>
     <string name="reverse_warning">Test the reversing camera of your car. This app may use the same camera. If the reversing picture is late or missing while Radar runs, remove that camera here or do not use this app.</string>
     <string name="notice_privacy">Pictures are used only on this device, and only while Radar runs or you set up a camera. Nothing is recorded or saved. The app has no internet permission. Another app gets pictures only if you allow it, or if you add the Radar widget to your home screen.</string>
     <string name="notice_accept">I understand</string>

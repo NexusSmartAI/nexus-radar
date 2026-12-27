@@ -18,7 +18,7 @@ public final class FaultReport {
     /** Background only. */
     public static String build(Context c, String version) {
         StringBuilder b = new StringBuilder(2048);
-        b.append("Nexus Radar ").append(version).append('\n');
+        b.append("NexusRadar ").append(version).append('\n');
         b.append("Android ").append(Build.VERSION.RELEASE).append(", API ").append(Build.VERSION.SDK_INT).append('\n');
         b.append("Device ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
         DetectorRuntime runtime = DetectorRuntime.installed();

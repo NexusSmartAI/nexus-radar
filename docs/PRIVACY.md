@@ -1,6 +1,6 @@
 # Privacy
 
-Nexus Radar works only on the device. By Hades Vault - Sri Lanka.
+NexusRadar works only on the device. By Hades Vault - Sri Lanka.
 
 - **No internet.** The app does not have Android's internet permission, so it cannot send anything.
 - **Pictures** of the cameras, or of the part of the screen you chose, are read only while Radar runs or while you set up a camera. They stay in memory

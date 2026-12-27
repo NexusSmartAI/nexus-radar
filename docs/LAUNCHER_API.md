@@ -1,6 +1,6 @@
-# Nexus Radar in a launcher
+# NexusRadar in a launcher
 
-A launcher can show the live panel of the separately installed app **Nexus Radar**: camera pictures, boxes and alerts, drawn by Radar into a
+A launcher can show the live panel of the separately installed app **NexusRadar**: camera pictures, boxes and alerts, drawn by Radar into a
 surface of the launcher. The launcher needs no camera permission, and the cameras are opened only once, by Radar.
 
 Launchers that only support Android widgets need nothing of this: the user adds the widget "Radar status".
@@ -48,7 +48,7 @@ public final class HomeActivity extends Activity implements RadarPanel.Listener 
         switch (state) {
             case RadarContract.STATE_NOT_APPROVED: text.setText("Tap to allow the Radar picture"); break;
             case RadarContract.STATE_STOPPED: text.setText("Radar is stopped. Tap to open it"); break;
-            case RadarPanel.STATE_NOT_INSTALLED: text.setText("Nexus Radar is not installed"); break;
+            case RadarPanel.STATE_NOT_INSTALLED: text.setText("NexusRadar is not installed"); break;
             default: text.setText("No live picture"); break; // Seen only while the picture is hidden.
         }
     }

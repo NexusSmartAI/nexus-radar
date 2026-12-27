@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 public final class RadarPanel {
     /** Not a value of the interface: no answer from Radar yet, or not any more. */
     public static final int STATE_CONNECTING = 100;
-    /** Not a value of the interface: Nexus Radar is not installed, or its panel is not available. It is tried again. */
+    /** Not a value of the interface: NexusRadar is not installed, or its panel is not available. It is tried again. */
     public static final int STATE_NOT_INSTALLED = 101;
 
     public interface Listener {

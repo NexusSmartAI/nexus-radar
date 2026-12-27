@@ -19,7 +19,7 @@ body:
     id: device
     attributes:
       label: Player, Android version and Radar version
-      placeholder: Brand and model, Android 10, Radar 0.1.0
+      placeholder: Brand and model, Android 10, NexusRadar 0.1.1
     validations:
       required: true
   - type: input

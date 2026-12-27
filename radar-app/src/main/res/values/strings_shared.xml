@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Names used by the app screens and by widget, panel and window. Owner: architect. -->
 <resources>
-    <string name="app_name" translatable="false">Nexus Radar</string>
+    <string name="app_name" translatable="false">NexusRadar</string>
     <string name="aid_only">This is only an aid and can miss things. Always look around yourself.</string>
 
     <string name="alert_notice">Seen: %1$s</string>

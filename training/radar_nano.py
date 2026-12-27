@@ -1,5 +1,5 @@
 """
-Settings for YOLOX: YOLOX-Nano with the classes of Nexus Radar. Read by YOLOX (-f radar_nano.py), started by
+Settings for YOLOX: YOLOX-Nano with the classes of NexusRadar. Read by YOLOX (-f radar_nano.py), started by
 "radar_train train". Not run yet: YOLOX and torch were not installed where this was written.
 """
 import os

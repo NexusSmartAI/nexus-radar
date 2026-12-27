@@ -1,4 +1,4 @@
-# Nexus Radar: specification, version 1
+# NexusRadar: specification, version 1
 
 Extra hints from the cameras of a car, on any Android car player. By Hades Vault - Sri Lanka. Public, Apache 2.0. This is what Radar shall do, not what works already; for that see the [guide](GUIDE.md#features).
 
