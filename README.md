@@ -130,7 +130,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
 - Nobody knows yet how fast, how hot or how reliable Radar is on a real player. All limits for alerts are first estimates.
 - Many players can open only one or two cameras at once. The cameras then take turns, and a resting camera sees nothing.
 - The floating window could cover a reversing view that Radar cannot notice. Test this before you use it.
-- Our sister project [NexusOS](https://github.com/NexusSmartAI/nexus-os) is a launcher for car players. Radar does not
+- Our sister project [NexusDrive](https://github.com/NexusSmartAI/nexus-drive) is a launcher for car players. Radar does not
   need it. A launcher shows the live panel only if its version supports it, and only after you allow it.
 - Texts are in English only so far.
 - When you report a fault, do not post your location or pictures with licence plates or people.
