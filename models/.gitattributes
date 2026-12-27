@@ -1,0 +1,4 @@
+# Checksums are over exact bytes: never change line ends here.
+assets/** -text
+MODEL_CARD.md -text
+SHA256SUMS -text

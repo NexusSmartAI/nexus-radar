@@ -1,0 +1,25 @@
+name: Idea
+description: Something Radar could do, or do better
+title: "Idea: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this.** Do not post your location, and no pictures with licence plates or people.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should Radar do, and when would it help you?
+    validations:
+      required: true
+  - type: input
+    id: cameras
+    attributes:
+      label: Which camera and player would it need?
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private things
+      options:
+        - label: There is no location, licence plate or person in this text and its pictures.
+          required: true

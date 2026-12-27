@@ -1,0 +1,105 @@
+package com.hadesvault.radar.ui;
+
+import android.app.AlertDialog;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.Switch;
+
+import com.hadesvault.radar.R;
+import com.hadesvault.radar.core.RadarSettings;
+import com.hadesvault.radar.outside.ApproveActivity;
+
+/** Colours, speed, start with the car, floating window, and the way to "about" and to the fault report. */
+final class SettingsPage extends Page {
+    private Rows.Row speed;
+    private Rows.Row floating;
+    private Switch floatingOn;
+    /** Android gives no camera to this app, so it will not tell either when the reversing view uses one. */
+    private boolean blind;
+
+    SettingsPage(MainActivity a) {
+        super(a);
+    }
+
+    @Override
+    View create() {
+        RadarSettings o = a.radar().settings();
+        LinearLayout l = Look.column(a);
+        Look.add(l, Look.title(a, R.string.nav_settings));
+        Rows.choice(l, R.drawable.ui_ic_view_one, R.string.set_theme,
+                () -> a.getString(o.theme == RadarSettings.THEME_AUTO ? R.string.theme_auto
+                        : o.theme == RadarSettings.THEME_DAY ? R.string.theme_day : R.string.theme_night), () -> {
+                    o.theme = (o.theme + 1) % 3;
+                    a.radar().save();
+                    // The colours are chosen when the activity is created.
+                    a.getWindow().getDecorView().post(a::recreate);
+                });
+        speed = Rows.link(l, R.drawable.ui_ic_speed, R.string.set_speed, () -> {
+            if (a.may(MainActivity.LOCATION[1])) a.openAppSettings();
+            else a.ask(MainActivity.LOCATION);
+        });
+        floatingOn = Rows.toggle(a, o.floating);
+        floating = Look.add(l, new Rows.Row(a, R.drawable.ui_ic_screen, a.getText(R.string.set_floating), floatingOn,
+                () -> {
+                    if (o.floating) setFloating(false);
+                    else warnFloating();
+                }));
+        // The part that hears the start of the player can be switched off in the build.
+        if (a.getResources().getBoolean(R.bool.outside_start)) {
+            Switch start = Rows.toggle(a, o.startWithCar);
+            Look.add(l, new Rows.Row(a, R.drawable.ui_ic_start, a.getText(R.string.set_start), start, () -> {
+                o.startWithCar = !o.startWithCar;
+                start.setChecked(o.startWithCar);
+                a.radar().save();
+            })).detail(a.getText(Build.VERSION.SDK_INT >= 30 ? R.string.set_start_tap : R.string.set_start_text));
+        }
+        if (a.getResources().getBoolean(R.bool.outside_panel)) {
+            Rows.link(l, R.drawable.ui_ic_view_two, R.string.outside_list_title, () -> ApproveActivity.manage(a));
+        }
+        Rows.link(l, R.drawable.ui_ic_report, R.string.report_title, () -> a.open(MainActivity.REPORT))
+                .detail(a.getText(R.string.report_short));
+        Rows.link(l, R.drawable.ui_ic_about, R.string.about_title, () -> a.open(MainActivity.ABOUT))
+                .detail(a.getString(R.string.about_version, a.version()));
+        return Look.scroll(l);
+    }
+
+    @Override
+    void start() {
+        update();
+        a.radar().cameras(found -> {
+            blind = found == null || found.isEmpty();
+            update();
+        });
+    }
+
+    /** The window could lie over the factory reversing picture, so nobody may switch it on without knowing that. */
+    private void warnFloating() {
+        CharSequence text = a.getText(R.string.set_floating_warning);
+        if (blind) text = a.getString(R.string.main_two_texts, a.getText(R.string.set_floating_blind), text);
+        new AlertDialog.Builder(a).setTitle(R.string.set_floating).setMessage(text)
+                .setPositiveButton(R.string.set_floating_on, (d, which) -> setFloating(true))
+                .setNegativeButton(R.string.set_floating_off, null).show();
+    }
+
+    private void setFloating(boolean on) {
+        a.radar().settings().floating = on;
+        a.radar().save();
+        if (on && !Settings.canDrawOverlays(a)) a.openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
+        update();
+    }
+
+    @Override
+    void onPermission() {
+        update();
+    }
+
+    private void update() {
+        speed.detail(a.getText(a.may(MainActivity.LOCATION[1]) ? R.string.set_speed_on : R.string.set_speed_off));
+        RadarSettings o = a.radar().settings();
+        floatingOn.setChecked(o.floating);
+        floating.detail(a.getText(o.floating && !Settings.canDrawOverlays(a) ? R.string.set_floating_refused
+                : blind ? R.string.set_floating_blind : R.string.set_floating_text));
+    }
+}

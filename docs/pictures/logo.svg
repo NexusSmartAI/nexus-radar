@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Nexus Radar">
+<!-- The app icon in the colours of the Nexus family: a car from above, the rear view is lit. -->
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6A2FD6"/><stop offset="1" stop-color="#2A1060"/></linearGradient></defs>
+<rect width="256" height="256" rx="58" fill="url(#g)"/>
+<g transform="translate(-37.4 -37.4) scale(3.063)" fill="none" stroke-linecap="round">
+<path stroke="#B07CFF" stroke-width="4" d="M40.4,31.6 A26,26 0 0 1 67.6,31.6 M76.4,40.4 A26,26 0 0 1 76.4,67.6 M31.6,67.6 A26,26 0 0 1 31.6,40.4"/>
+<path stroke="#F2C14E" stroke-width="5" d="M67.6,76.4 A26,26 0 0 1 40.4,76.4"/>
+<path fill="#FFFFFF" d="M45,45 Q45,36 54,36 Q63,36 63,45 V64 Q63,71 54,71 Q45,71 45,64 Z"/>
+<path fill="#3A1884" d="M48,47 Q54,43.5 60,47 L58.8,52 H49.2 Z M49.2,62 H58.8 L60,66 Q54,68 48,66 Z"/>
+</g></svg>

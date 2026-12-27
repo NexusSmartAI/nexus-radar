@@ -1,0 +1,15 @@
+.tools/
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
+*.apk
+.idea/
+*.log
+dist/
+*.onnx.tmp
+training/data/
+training/runs/
+__pycache__/
+.venv/

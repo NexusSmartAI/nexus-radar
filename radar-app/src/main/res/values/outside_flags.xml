@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Switches the parts for other apps on in the manifest. Owner: outside. -->
+<resources>
+    <bool name="outside_panel">true</bool>
+    <bool name="outside_widget">true</bool>
+    <bool name="outside_start">true</bool>
+</resources>

@@ -1,0 +1,544 @@
+package com.hadesvault.radar.core.source;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraManager;
+import android.hardware.display.DisplayManager;
+import android.media.Image;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.DisplayMetrics;
+import android.view.Display;
+
+import com.hadesvault.radar.core.Base;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+
+/**
+ * Opens and closes the sources, each one only once for the whole app. Main thread only, except for the frames.
+ * {@link CameraPlan} decides which cameras are open; this class does it. All screen parts share one screen capture.
+ */
+public final class SourceHub {
+    public interface Listener {
+        /** Main thread. */
+        void onSource(String id, SourceState state);
+
+        /** Thread of the source; several sources can call at the same time. */
+        void onFrame(String id, RawFrame frame);
+    }
+
+    private static final long BEAT_MS = 500;
+    private static final int BEATS_PER_METER = 10;
+    /** Until Android has taken an unplugged camera off its list. */
+    private static final long UNPLUG_MS = 1000;
+
+    private static final class Entry {
+        volatile SourceConfig config;
+        SourceState state;
+        final FrameGate gate = new FrameGate();
+        // Cameras.
+        CameraLink link;
+        /** Grows with each opening and closing, so that late answers are ignored. */
+        int use;
+        // Screen parts; screen thread only.
+        PartFrame part;
+        PartWatch watch;
+        final AnchorWatch anchor = new AnchorWatch();
+        byte[] sample;
+        PartWatch.State seen;
+        int capture;
+
+        Entry(SourceConfig config) {
+            this.config = config;
+        }
+    }
+
+    private final Context context;
+    private final Listener listener;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Map<String, Entry> entries = new HashMap<>();
+    private final Map<String, CameraInfo> infos = new HashMap<>();
+    private final CameraPlan plan = new CameraPlan(new CameraPlan.Act() {
+        @Override
+        public void open(String id) {
+            Entry e = entries.get(id);
+            if (e != null) openCamera(e);
+        }
+
+        @Override
+        public void close(String id) {
+            Entry e = entries.get(id);
+            if (e != null) closeCamera(e);
+        }
+
+        @Override
+        public void tell(String id, SourceState state) {
+            Entry e = entries.get(id);
+            if (e == null) return;
+            SourceHub.this.tell(e, state);
+            CameraInfo info = infos.get(id);
+            if ((state == SourceState.LOST || state == SourceState.IN_USE) && info != null
+                    && info.side == CameraInfo.Side.EXTERNAL) {
+                main.postDelayed(() -> askUnplugged(id, info.id), UNPLUG_MS);
+            }
+        }
+    });
+    private volatile int displayTurn;
+    private boolean watchesDisplay;
+    private boolean watchesCameras;
+    private int beats;
+    private StrainMeter meter;
+    private volatile Strain strain = Strain.NONE;
+    private ScreenLink screen;
+    private boolean screenFailed;
+    private volatile Entry[] parts = {};
+    /** Grows with each capture, because what was seen in the last one says nothing about the next. */
+    private volatile int capture;
+
+    public SourceHub(Context context, Listener listener) {
+        this.context = context.getApplicationContext();
+        this.listener = listener;
+    }
+
+    private static long now() {
+        return SystemClock.elapsedRealtime();
+    }
+
+    // --- Wishes
+
+    /**
+     * Opens what is new, closes what is not in the list any more, and takes over changed settings. Without any screen part
+     * no more pictures of the screen are read at once, and the capture ends right after the present message, so that a
+     * restart does not need Android's question again.
+     */
+    public void apply(List<SourceConfig> wanted) {
+        Set<String> ids = new HashSet<>();
+        for (SourceConfig c : wanted) ids.add(c.id);
+        List<CountDownLatch> closing = new ArrayList<>();
+        for (Iterator<Entry> i = entries.values().iterator(); i.hasNext(); ) {
+            Entry e = i.next();
+            if (ids.contains(e.config.id)) continue;
+            i.remove();
+            if (!e.config.isCamera()) continue;
+            plan.remove(e.config.id, now());
+            e.use++;
+            if (e.link != null) closing.add(e.link.beginClose());
+        }
+        CameraLink.await(closing);
+        watchDisplay(!wanted.isEmpty());
+        // Also when only parts of the screen are used: the floating window makes room for a reversing view.
+        watchCameras(!wanted.isEmpty());
+        List<Entry> fresh = new ArrayList<>();
+        List<Entry> onScreen = new ArrayList<>();
+        for (SourceConfig c : wanted) {
+            Entry e = entries.get(c.id);
+            if (e == null) {
+                e = new Entry(c);
+                entries.put(c.id, e);
+                fresh.add(e);
+            } else {
+                e.config = c;
+                plan.place(c.id, c.place);
+            }
+            if (!c.isCamera()) onScreen.add(e);
+        }
+        parts = onScreen.toArray(new Entry[0]);
+        for (Entry e : fresh) {
+            if (e.config.isCamera()) plan.add(e.config.id, e.config.place, now());
+        }
+        plan.step(now());
+        applyScreen();
+        main.removeCallbacks(beat);
+        if (!entries.isEmpty()) main.postDelayed(beat, BEAT_MS);
+    }
+
+    /** After a tap: closes the source if it is open, forgets its error and opens it again. */
+    public void retry(String id) {
+        if (id.startsWith(SourceConfig.CAMERA)) {
+            infos.remove(id);
+            plan.retry(id, now());
+        } else {
+            screenFailed = false;
+            applyScreen();
+        }
+    }
+
+    /** After a tap on this source, when it is not open yet. */
+    public void forgetError(String id) {
+        if (id.startsWith(SourceConfig.CAMERA)) plan.forgetError(id);
+        else screenFailed = false;
+    }
+
+    /** After a tap on "start". Also measures again how many cameras can be open. */
+    public void forgetErrors() {
+        plan.forgetErrors();
+        screenFailed = false;
+    }
+
+    /** After {@link #forgetErrors()}, when Radar starts with the car and not by a tap. */
+    public void startsAlone() {
+        plan.startsAlone();
+    }
+
+    /** Another app has taken a camera, or uses one since Radar has started. It may be the factory reversing view. */
+    public boolean otherApp() {
+        return plan.otherApp(now());
+    }
+
+    /** Views that matter most now, for example the rear while reversing. They stay open while others take turns. */
+    public void prefer(Set<Place> places) {
+        plan.prefer(places);
+        plan.step(now());
+    }
+
+    /**
+     * The answer to Android's question about screen capture, see {@link ScreenLink#question}. Call it while the foreground
+     * service runs, on Android 10 and later with the type mediaProjection. The answer can be used only once.
+     */
+    public void screenAllowed(int resultCode, Intent data) {
+        if (resultCode != Activity.RESULT_OK || data == null || parts.length == 0) return;
+        closeScreen();
+        screenFailed = false;
+        capture++;
+        for (Entry e : parts) e.state = null; // Tells the new state also when it was BLOCKED.
+        try {
+            screen = new ScreenLink(context, resultCode, data, new ScreenLink.Listener() {
+                @Override
+                public void onScreenEnded() {
+                    closeScreen();
+                    applyScreen();
+                }
+
+                @Override
+                public void onScreen(Image image) {
+                    SourceHub.this.onScreen(image);
+                }
+            });
+        } catch (RuntimeException e) {
+            screenFailed = true;
+            Base.of(context).report("screen", e);
+        }
+        applyScreen();
+    }
+
+    /** How the fixed place of this screen part looks, for SourceConfig.anchor; null while it cannot be used. */
+    public String anchor(String id) {
+        Entry e = entries.get(id);
+        return e == null ? null : e.anchor.learned();
+    }
+
+    private void tell(Entry e, SourceState state) {
+        e.state = state;
+        listener.onSource(e.config.id, state);
+    }
+
+    // --- Regular work
+
+    /** The plan has time limits and turns that no event announces. Runs only while a source is wanted. */
+    private final Runnable beat = this::onBeat;
+
+    private void onBeat() {
+        main.postDelayed(beat, BEAT_MS);
+        plan.step(now());
+        if (beats++ % BEATS_PER_METER != 0) return;
+        Base.of(context).io(() -> {
+            if (meter == null) meter = new StrainMeter(context);
+            Strain s;
+            try {
+                s = meter.read(now());
+            } catch (RuntimeException e) {
+                Base.of(context).report("strain", e);
+                return;
+            }
+            if (s == strain) return;
+            strain = s;
+            main.post(() -> {
+                if (strain == Strain.HIGH) plan.cap(1);
+                else plan.uncap();
+                plan.step(now());
+            });
+        });
+    }
+
+    // --- Cameras
+
+    private static String sourceId(String cameraId) {
+        return SourceConfig.CAMERA + cameraId;
+    }
+
+    private final CameraManager.AvailabilityCallback availability = new CameraManager.AvailabilityCallback() {
+        @Override
+        public void onCameraAvailable(String cameraId) {
+            if (watchesCameras) plan.free(sourceId(cameraId), now());
+        }
+
+        @Override
+        public void onCameraUnavailable(String cameraId) {
+            if (watchesCameras) plan.busy(sourceId(cameraId), now());
+        }
+    };
+
+    private void watchCameras(boolean on) {
+        CameraManager m = context.getSystemService(CameraManager.class);
+        if (m == null || on == watchesCameras) return;
+        try {
+            if (on) {
+                plan.watching(now());
+                m.registerAvailabilityCallback(availability, main);
+            } else {
+                m.unregisterAvailabilityCallback(availability);
+            }
+            watchesCameras = on;
+        } catch (RuntimeException e) {
+            // Each CameraLink asks again by itself before it opens a camera.
+            Base.of(context).report("camera_watch", e);
+        }
+    }
+
+    private void openCamera(Entry e) {
+        int use = ++e.use;
+        e.link = null;
+        String id = e.config.id;
+        CameraInfo known = infos.get(id);
+        if (known != null) {
+            open(e, known);
+            return;
+        }
+        String cameraId = e.config.cameraId();
+        Base.of(context).io(() -> {
+            CameraInfo found = null;
+            SourceState problem = SourceState.MISSING;
+            try {
+                for (CameraInfo c : CameraList.read(context)) {
+                    if (c.id.equals(cameraId)) found = c;
+                }
+            } catch (CameraAccessException | RuntimeException t) {
+                problem = SourceState.FAILED;
+                Base.of(context).report("camera_list", t);
+            }
+            CameraInfo info = found;
+            SourceState state = problem;
+            main.post(() -> {
+                if (entries.get(id) != e || e.use != use) return;
+                if (info == null) {
+                    plan.failed(id, state, false, now());
+                    return;
+                }
+                infos.put(id, info);
+                open(e, info);
+            });
+        });
+    }
+
+    private void open(Entry e, CameraInfo info) {
+        String id = e.config.id;
+        int use = e.use;
+        if (info.side == CameraInfo.Side.EXTERNAL) plan.external(id);
+        boolean front = info.side == CameraInfo.Side.FRONT;
+        CameraFrame frame = new CameraFrame();
+        boolean[] first = {true}; // Camera thread only.
+        e.link = new CameraLink(context, info, image -> {
+            if (first[0]) {
+                first[0] = false;
+                main.post(() -> {
+                    if (entries.get(id) == e && e.use == use) plan.picture(id, now());
+                });
+            }
+            if (!e.gate.due(now())) return;
+            SourceConfig c = e.config;
+            frame.set(image, Geometry.sensorTurn(info.sensorTurn, displayTurn, c.turn, front),
+                    Geometry.mirrored(front, c.mirror));
+            try {
+                handOver(e, frame);
+            } finally {
+                frame.set(null, 0, false);
+            }
+        }, (state, asked) -> {
+            if (entries.get(id) != e || e.use != use) return;
+            if (state == SourceState.RUNNING) plan.running(id, now());
+            else plan.failed(id, state, asked, now());
+        });
+        e.link.open();
+    }
+
+    private void closeCamera(Entry e) {
+        e.use++;
+        String id = e.config.id;
+        Runnable done = () -> main.post(() -> {
+            if (entries.get(id) == e) plan.closed(id, now());
+        });
+        CameraLink link = e.link;
+        e.link = null;
+        if (link == null) done.run();
+        else link.closeThen(done);
+    }
+
+    private void askUnplugged(String id, String cameraId) {
+        CameraManager m = context.getSystemService(CameraManager.class);
+        if (m == null || !entries.containsKey(id)) return;
+        Base.of(context).io(() -> {
+            try {
+                if (Arrays.asList(m.getCameraIdList()).contains(cameraId)) return;
+            } catch (CameraAccessException | RuntimeException e) {
+                Base.of(context).report("camera_list", e);
+                return;
+            }
+            main.post(() -> {
+                infos.remove(id); // Another camera can come back under this name.
+                plan.unplugged(id);
+            });
+        });
+    }
+
+    /** Thread of the source. */
+    private void handOver(Entry e, RawFrame frame) {
+        long start = now();
+        try {
+            listener.onFrame(e.config.id, frame);
+        } finally {
+            e.gate.finished(start, now(), strain);
+        }
+    }
+
+    // --- Screen
+
+    private void applyScreen() {
+        if (parts.length == 0) {
+            if (screen == null) return;
+            screen.pause();
+            main.post(() -> {
+                if (parts.length == 0) closeScreen();
+            });
+            return;
+        }
+        if (screen != null) {
+            try {
+                DisplayMetrics d = displaySize();
+                List<SourceConfig> all = new ArrayList<>();
+                for (Entry e : parts) all.add(e.config);
+                screen.show(ScreenArea.captureSize(all, d.widthPixels, d.heightPixels), d.densityDpi);
+            } catch (RuntimeException e) {
+                screenFailed = true;
+                Base.of(context).report("screen", e);
+                closeScreen();
+            }
+        }
+        SourceState state = screen != null ? SourceState.RUNNING
+                : screenFailed ? SourceState.FAILED : SourceState.NEEDS_CONSENT;
+        for (Entry e : parts) {
+            // These two belong to a running capture; the pictures themselves end them.
+            boolean noView = state == SourceState.RUNNING
+                    && (e.state == SourceState.BLOCKED || e.state == SourceState.NOT_SHOWN);
+            if (e.state != state && !noView) tell(e, state);
+        }
+    }
+
+    private void closeScreen() {
+        if (screen == null) return;
+        screen.close();
+        screen = null;
+    }
+
+    private DisplayMetrics displaySize() {
+        DisplayMetrics d = new DisplayMetrics();
+        DisplayManager m = context.getSystemService(DisplayManager.class);
+        Display display = m == null ? null : m.getDisplay(Display.DEFAULT_DISPLAY);
+        if (display == null) throw new IllegalStateException("no display");
+        display.getRealMetrics(d); // The capture shows the whole screen, with the system bars.
+        return d;
+    }
+
+    /** Screen thread. */
+    private void onScreen(Image image) {
+        Image.Plane plane = image.getPlanes()[0];
+        for (Entry e : parts) {
+            long now = now();
+            if (!e.gate.due(now)) continue;
+            if (e.part == null) {
+                e.part = new PartFrame();
+                e.watch = new PartWatch();
+                e.sample = new byte[PartWatch.W * PartWatch.H];
+            }
+            if (e.capture != capture) {
+                e.capture = capture;
+                e.watch.restart();
+                e.seen = null;
+            }
+            SourceConfig c = e.config;
+            boolean shown = e.anchor.look(plane.getBuffer(), plane.getRowStride(), plane.getPixelStride(),
+                    image.getWidth(), image.getHeight(), c, now);
+            e.part.set(plane.getBuffer(), plane.getRowStride(), plane.getPixelStride(), image.getWidth(),
+                    image.getHeight(), c);
+            try {
+                e.part.grey(e.sample, PartWatch.W, PartWatch.H);
+                PartWatch.State s = e.watch.look(e.sample, now);
+                if (!shown && s != PartWatch.State.BLACK) s = PartWatch.State.AWAY;
+                PartWatch.State told = s;
+                if (s != e.seen) {
+                    e.seen = s;
+                    main.post(() -> onPart(e, told));
+                }
+                // Otherwise no pictures: a still part has stopped, and anything else is not the 360 picture.
+                if (s == PartWatch.State.LIVE) handOver(e, e.part);
+                else e.gate.finished(now, now(), strain);
+            } finally {
+                e.part.end();
+            }
+        }
+    }
+
+    private void onPart(Entry e, PartWatch.State s) {
+        if (screen == null || entries.get(e.config.id) != e) return;
+        SourceState state = s == PartWatch.State.BLACK ? SourceState.BLOCKED
+                : s == PartWatch.State.AWAY ? SourceState.NOT_SHOWN : SourceState.RUNNING;
+        if (e.state != state) tell(e, state);
+    }
+
+    // --- Display
+
+    private void watchDisplay(boolean on) {
+        DisplayManager m = context.getSystemService(DisplayManager.class);
+        if (m == null || on == watchesDisplay) return;
+        watchesDisplay = on;
+        if (on) {
+            m.registerDisplayListener(display, main);
+            readTurn();
+        } else {
+            m.unregisterDisplayListener(display);
+        }
+    }
+
+    private void readTurn() {
+        DisplayManager m = context.getSystemService(DisplayManager.class);
+        Display d = m == null ? null : m.getDisplay(Display.DEFAULT_DISPLAY);
+        displayTurn = d == null ? 0 : d.getRotation() * 90;
+    }
+
+    private final DisplayManager.DisplayListener display = new DisplayManager.DisplayListener() {
+        @Override
+        public void onDisplayAdded(int id) {
+        }
+
+        @Override
+        public void onDisplayRemoved(int id) {
+        }
+
+        @Override
+        public void onDisplayChanged(int id) {
+            if (id != Display.DEFAULT_DISPLAY) return;
+            readTurn();
+            if (screen != null) applyScreen();
+        }
+    };
+}

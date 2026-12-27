@@ -1,0 +1,21 @@
+{
+ "layouts": [
+  {
+   "name": "camera app with one view and the view from above",
+   "screen": [1024, 600],
+   "front": "camera",
+   "regions": [
+    {"name": "top", "view": "top", "rect": [0, 0, 400, 600]},
+    {"name": "rear", "view": "rear", "rect": [400, 0, 1024, 600], "mirrored": true}
+   ]
+  },
+  {
+   "name": "small window on the home screen",
+   "screen": [1024, 600],
+   "front": "home",
+   "regions": [
+    {"name": "top", "view": "top", "rect": [40, 120, 340, 520]}
+   ]
+  }
+ ]
+}

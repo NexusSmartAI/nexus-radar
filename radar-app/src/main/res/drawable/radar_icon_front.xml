@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A car seen from above. One of the four views around it is lit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Front, right and left view. -->
+    <path android:strokeColor="#5E7F9E" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M40.4,31.6 A26,26 0 0 1 67.6,31.6 M76.4,40.4 A26,26 0 0 1 76.4,67.6 M31.6,67.6 A26,26 0 0 1 31.6,40.4" />
+    <!-- Rear view. -->
+    <path android:strokeColor="#F2C14E" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M67.6,76.4 A26,26 0 0 1 40.4,76.4" />
+    <path android:fillColor="#EEF1F2"
+        android:pathData="M45,45 Q45,36 54,36 Q63,36 63,45 V64 Q63,71 54,71 Q45,71 45,64 Z" />
+    <!-- Front and rear window. -->
+    <path android:fillColor="#14202B" android:pathData="M48,47 Q54,43.5 60,47 L58.8,52 H49.2 Z M49.2,62 H58.8 L60,66 Q54,68 48,66 Z" />
+</vector>

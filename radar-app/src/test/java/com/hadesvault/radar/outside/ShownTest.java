@@ -1,0 +1,33 @@
+package com.hadesvault.radar.outside;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import com.hadesvault.radar.client.RadarContract;
+import com.hadesvault.radar.core.Banner;
+import com.hadesvault.radar.core.feature.Motion;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+
+public class ShownTest {
+    @Test
+    public void theWorstLivePictureDecidesAboutTheDetection() {
+        assertEquals(Shown.DETECTION_UNKNOWN, Shown.detection(Collections.emptyList()));
+        assertEquals(RadarContract.DETECTION_RUNNING, Shown.detection(Arrays.asList(Banner.WATCHING, Banner.DANGER)));
+        assertEquals(RadarContract.DETECTION_STARTING, Shown.detection(Arrays.asList(Banner.WATCHING, Banner.STARTING)));
+        assertEquals(RadarContract.DETECTION_NOT_AVAILABLE, Shown.detection(Arrays.asList(Banner.NOT_AVAILABLE)));
+        assertEquals(RadarContract.DETECTION_STOPPED, Shown.detection(Arrays.asList(Banner.WARNING, Banner.STOPPED)));
+    }
+
+    @Test
+    public void theWindowGoesAwayForTheReversingView() {
+        assertTrue(WindowSpot.reversing(true, Motion.Choice.NONE));
+        assertTrue("also when Android tells nothing", WindowSpot.reversing(false, Motion.Choice.REVERSING));
+        assertFalse(WindowSpot.reversing(false, Motion.Choice.PARKING));
+        assertFalse(WindowSpot.reversing(false, Motion.Choice.NONE));
+    }
+}

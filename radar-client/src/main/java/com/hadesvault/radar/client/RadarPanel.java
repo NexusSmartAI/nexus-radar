@@ -1,0 +1,295 @@
+package com.hadesvault.radar.client;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.RemoteException;
+import android.os.SystemClock;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.View;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Shows Radar's live panel in a SurfaceView of a launcher: binds, connects again, opens and closes. Main thread only; the
+ * listener is called on the main thread too. The panel changes the visibility of the SurfaceView, to hide old pictures; so
+ * put it into a frame of your own, and hide the frame if you want to hide the panel. See docs/LAUNCHER_API.md.
+ */
+public final class RadarPanel {
+    /** Not a value of the interface: no answer from Radar yet, or not any more. */
+    public static final int STATE_CONNECTING = 100;
+    /** Not a value of the interface: Nexus Radar is not installed, or its panel is not available. It is tried again. */
+    public static final int STATE_NOT_INSTALLED = 101;
+
+    public interface Listener {
+        /** @param state RadarContract.STATE_... or one of the two values above */
+        void onState(int state);
+
+        /** @param text empty with LEVEL_NONE, which never means that the way is clear */
+        void onAlert(int level, String text);
+
+        /**
+         * Tells whether objects are recognised in the live pictures. Radar writes it on the picture too. Not called by a
+         * Radar of version 1.
+         *
+         * @param detection RadarContract.DETECTION_...
+         */
+        default void onDetection(int detection) {
+        }
+    }
+
+    /** The surface is made smaller than the view when the view has more pixels. */
+    private static final int ENOUGH_PIXELS = 800 * 480;
+    private static final long CLOSE_WAIT_MS = 500;
+
+    private final Context context;
+    private final SurfaceView view;
+    private final Listener listener;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable time = this::onTime;
+    private final PanelLink link = new PanelLink(new Doing());
+    private Connection connection;
+    private IRadarPanel panel;
+
+    /** Call it before the view is shown for the first time. */
+    public RadarPanel(Context c, SurfaceView view, Listener listener) {
+        context = c.getApplicationContext();
+        this.view = view;
+        this.listener = listener;
+        // No camera pictures in screenshots and in the list of recent apps.
+        view.setSecure(true);
+        view.setVisibility(View.INVISIBLE);
+        view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fit(r - l, b - t));
+        view.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder h) {
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder h, int format, int width, int height) {
+                link.onSurface(width, height, now());
+            }
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder h) {
+                link.onSurfaceGone();
+            }
+        });
+    }
+
+    /** From onStart() of the activity. */
+    public void start() {
+        link.start(now());
+    }
+
+    /** From onStop() of the activity. */
+    public void stop() {
+        link.stop();
+        main.removeCallbacks(time);
+    }
+
+    /** Open it with startActivityForResult after STATE_NOT_APPROVED, and only when the user has tapped something. */
+    public static Intent approveIntent() {
+        return new Intent(RadarContract.ACTION_APPROVE).setPackage(RadarContract.PACKAGE);
+    }
+
+    /** After RESULT_OK of {@link #approveIntent()}. */
+    public void approved() {
+        link.approved(now());
+    }
+
+    /** Stops Radar completely. Only Radar's own screens, its widget and its notification can start it again. */
+    public void stopRadar() {
+        IRadarPanel p = panel;
+        if (p == null) return;
+        try {
+            p.stopRadar();
+        } catch (RemoteException | RuntimeException e) {
+            // Radar has ended, so it is stopped.
+        }
+    }
+
+    /** Opens Radar itself, for example after STATE_STOPPED. Null when it is not installed. */
+    public static Intent radarIntent(Context c) {
+        return c.getPackageManager().getLaunchIntentForPackage(RadarContract.PACKAGE);
+    }
+
+    private static long now() {
+        return SystemClock.elapsedRealtime();
+    }
+
+    private void onTime() {
+        link.onTime(now());
+    }
+
+    private void fit(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        double scale = scale(width, height);
+        if (scale >= 1) view.getHolder().setSizeFromLayout();
+        else view.getHolder().setFixedSize((int) (width * scale), (int) (height * scale));
+    }
+
+    static double scale(int width, int height) {
+        return Math.min(1, Math.sqrt((double) ENOUGH_PIXELS / ((double) width * height)));
+    }
+
+    private final class Connection implements ServiceConnection {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            if (connection != this) return;
+            panel = IRadarPanel.Stub.asInterface(service);
+            link.onConnected(now());
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            if (connection != this) return;
+            panel = null;
+            link.onDisconnected();
+        }
+
+        @Override
+        public void onBindingDied(ComponentName name) {
+            if (connection == this) link.onDead(now());
+        }
+
+        @Override
+        public void onNullBinding(ComponentName name) {
+            if (connection == this) link.onDead(now());
+        }
+    }
+
+    /** One for each open(), so that late calls of an older one are not mixed in. Called on threads of the system. */
+    private final class Events extends IRadarPanelEvents.Stub {
+        @Override
+        public void onState(int state) {
+            main.post(() -> {
+                if (events == this) link.onState(state, now());
+            });
+        }
+
+        @Override
+        public void onAlert(int level, String text) {
+            main.post(() -> {
+                if (events == this) link.onAlert(level, text);
+            });
+        }
+
+        @Override
+        public void onDetection(int detection) {
+            main.post(() -> {
+                if (events == this) link.onDetection(detection);
+            });
+        }
+    }
+
+    private Events events;
+
+    private final class Doing implements PanelLink.Actions {
+        @Override
+        public boolean bind() {
+            Connection c = new Connection();
+            connection = c;
+            boolean done = false;
+            try {
+                done = context.bindService(new Intent(RadarContract.ACTION_PANEL).setPackage(RadarContract.PACKAGE), c,
+                        Context.BIND_AUTO_CREATE);
+            } catch (SecurityException e) {
+                // Another app uses the name, or Radar does not offer the panel.
+            }
+            // Android wants this also after an answer of false.
+            if (!done) unbind();
+            return done;
+        }
+
+        @Override
+        public void unbind() {
+            Connection c = connection;
+            connection = null;
+            panel = null;
+            events = null;
+            try {
+                if (c != null) context.unbindService(c);
+            } catch (IllegalArgumentException e) {
+                // It was never bound.
+            }
+        }
+
+        @Override
+        public void open(int width, int height) {
+            Surface s = view.getHolder().getSurface();
+            Events mine = new Events();
+            events = mine;
+            try {
+                if (panel != null && s != null && s.isValid()) panel.open(s, width, height, mine);
+            } catch (RemoteException | RuntimeException e) {
+                // The connection will tell that Radar has ended.
+            }
+        }
+
+        @Override
+        public void resize(int width, int height) {
+            try {
+                if (panel != null) panel.resize(width, height);
+            } catch (RemoteException | RuntimeException e) {
+                // As above.
+            }
+        }
+
+        /** The surface may be released when this returns, so it waits for Radar, but not for ever. */
+        @Override
+        public void close() {
+            IRadarPanel p = panel;
+            events = null;
+            CountDownLatch done = new CountDownLatch(1);
+            // An own thread, because a Radar that hangs must not hold up the launcher.
+            new Thread(() -> {
+                try {
+                    if (p != null) p.close();
+                } catch (RemoteException | RuntimeException e) {
+                    // Then it draws no more.
+                }
+                done.countDown();
+                main.post(() -> link.onClosed(now()));
+            }, "radar-close").start();
+            try {
+                done.await(CLOSE_WAIT_MS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        @Override
+        public void cover(boolean on) {
+            view.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
+        }
+
+        @Override
+        public void state(int state) {
+            listener.onState(state);
+        }
+
+        @Override
+        public void alert(int level, String text) {
+            listener.onAlert(level, text);
+        }
+
+        @Override
+        public void detection(int detection) {
+            listener.onDetection(detection);
+        }
+
+        @Override
+        public void later(long ms) {
+            main.removeCallbacks(time);
+            main.postDelayed(time, ms);
+        }
+    }
+}

@@ -1,0 +1,57 @@
+package com.hadesvault.radar.core;
+
+/** Notices within about a second that pictures or answers stopped coming. Any thread. */
+public final class StallWatch {
+    public static final long LIMIT_MS = 1000;
+    /** Time for the first picture and the first answer. The app shows "starting" meanwhile. */
+    public static final long START_MS = 3000;
+    private static final long NEVER = Long.MIN_VALUE;
+
+    /** FROZEN does not come from here: pictures come, but always the same one, see FrozenWatch. */
+    public enum State { STARTING, RUNNING, NO_FRAMES, FROZEN, NO_RESULTS }
+
+    private long startMs = NEVER;
+    private long frameMs = NEVER;
+    private long readyMs = NEVER;
+    private long resultMs = NEVER;
+
+    /** Longest normal time between two answers; longer when several sources share the detector. */
+    private long resultLimitMs = LIMIT_MS;
+
+    public synchronized void resultLimit(long ms) {
+        resultLimitMs = Math.max(LIMIT_MS, ms);
+    }
+
+    /** The camera runs from now on. */
+    public synchronized void start(long now) {
+        startMs = now;
+        frameMs = NEVER;
+        resultMs = NEVER;
+    }
+
+    public synchronized void frame(long now) {
+        frameMs = now;
+    }
+
+    /** The detector is loaded. */
+    public synchronized void ready(long now) {
+        readyMs = now;
+    }
+
+    public synchronized void result(long now) {
+        resultMs = now;
+    }
+
+    /** @param detection false when only the camera picture is shown */
+    public synchronized State check(long now, boolean detection) {
+        if (startMs == NEVER) return State.STARTING;
+        if (frameMs == NEVER) return now - startMs > START_MS ? State.NO_FRAMES : State.STARTING;
+        if (now - frameMs > LIMIT_MS) return State.NO_FRAMES;
+        if (!detection) return State.RUNNING;
+        if (readyMs == NEVER) return State.STARTING;
+        if (resultMs == NEVER) {
+            return now - Math.max(startMs, readyMs) > Math.max(START_MS, resultLimitMs) ? State.NO_RESULTS : State.STARTING;
+        }
+        return now - resultMs > resultLimitMs ? State.NO_RESULTS : State.RUNNING;
+    }
+}

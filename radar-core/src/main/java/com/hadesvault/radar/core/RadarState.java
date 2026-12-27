@@ -1,0 +1,51 @@
+package com.hadesvault.radar.core;
+
+import com.hadesvault.radar.core.detect.ModelFile;
+import com.hadesvault.radar.core.feature.Alert;
+import com.hadesvault.radar.core.feature.FeatureId;
+import com.hadesvault.radar.core.feature.FeatureStatus;
+import com.hadesvault.radar.core.feature.Motion;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+/** Everything that a screen, widget or panel needs at one moment. Does not change. */
+public final class RadarState {
+    /** The user has started Radar. */
+    public final boolean running;
+    /** A single source is open for the set-up; there are no features and no alerts. */
+    public final boolean settingUp;
+    public final List<SourceView> sources;
+    /** Whether this build can detect objects; null until it is known. */
+    public final ModelFile.Status model;
+    public final Alert alert;
+    /** One entry for each feature. */
+    public final Map<FeatureId, FeatureStatus> features;
+    public final Motion motion;
+    /** Another app has taken a camera or uses one since the start. Do not cover the screen: it may be the reversing view. */
+    public final boolean otherApp;
+    /** The sound is on, but the player did not play the last tone. */
+    public final boolean soundFailed;
+
+    RadarState(boolean running, boolean settingUp, List<SourceView> sources, ModelFile.Status model, Alert alert,
+            Map<FeatureId, FeatureStatus> features, Motion motion, boolean otherApp, boolean soundFailed) {
+        this.running = running;
+        this.settingUp = settingUp;
+        this.sources = Collections.unmodifiableList(sources);
+        this.model = model;
+        this.alert = alert;
+        this.features = Collections.unmodifiableMap(features);
+        this.motion = motion;
+        this.otherApp = otherApp;
+        this.soundFailed = soundFailed;
+    }
+
+    /** @return null when it is not open */
+    public SourceView source(String id) {
+        for (SourceView s : sources) {
+            if (s.config.id.equals(id)) return s;
+        }
+        return null;
+    }
+}

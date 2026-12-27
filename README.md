@@ -1,0 +1,143 @@
+# Nexus Radar
+
+<p align="center">
+  <img src="docs/pictures/logo.svg" alt="Nexus Radar" width="180" />
+</p>
+
+<div align="center">
+
+<b>Extra hints from the cameras of your car, on the Android player it already has</b>
+
+[![Android](https://img.shields.io/badge/Android-8.0%2B-6A2FD6)](#what-you-need)
+[![No internet](https://img.shields.io/badge/internet-not%20used-6A2FD6)](#why-nexus-radar)
+[![License](https://img.shields.io/badge/license-Apache%202.0-B07CFF)](LICENSE)
+[![Status](https://img.shields.io/badge/status-early%20development-orange)](#good-to-know)
+
+[Quick start](#quick-start) / [What you get](#what-you-get) / [Why Nexus Radar](#why-nexus-radar) / [Guides](#documentation) / [Download](https://github.com/NexusSmartAI/nexus-radar/releases)
+
+</div>
+
+## Description
+
+Nexus Radar is a free, open source app for Android car players. It uses the cameras that are there, from one reversing
+camera to a 360 system, shows their pictures and tells you what it notices.
+
+> **It is only an aid.** It can miss things, react late or be wrong. No alert never means that the way is clear. Always
+> look around yourself.
+
+**This is early development. Do not rely on it.**
+
+- It has **not been tried in a car**, on a car player or with a real camera yet.
+- There is **no trained model yet**, so the features that recognise people and vehicles **do not work**. The app shows
+  them as "Not possible here".
+- **Test your reversing camera first.** Radar may use the same camera. If the reversing picture is late, black or missing
+  while Radar runs, remove that camera in Radar and test again, or do not use the app.
+
+## Quick start
+
+Only while parked.
+
+1. Download the signed APK from the [releases page](https://github.com/NexusSmartAI/nexus-radar/releases) and copy it to
+   a USB stick.
+2. Open it with the file manager of the player, and allow that app to install others if Android asks.
+3. Play Protect may ask or warn, because the app does not come from the Play Store and Google does not know it. We cannot
+   switch that off. Go on only if the file is from the page above and you trust it, or build the app yourself.
+4. Open **Nexus Radar**, read the first notice, and set up your cameras under **Cameras**.
+5. Tap **Start** on **Live**. Then do the [reversing camera test](docs/TEST_ON_CAR.md#5-reversing-view-the-most-important-test)
+   before you drive.
+
+Every step in detail: [guide](docs/GUIDE.md).
+
+To build it yourself you need JDK 17, Gradle 8.11 and the Android SDK 35 with build-tools 34.0.0:
+
+```sh
+gradle testDebugUnitTest
+gradle :radar-app:assembleDebug
+```
+
+The debug APK is in `radar-app/build/outputs/apk/debug`. More: [build and sign](docs/GUIDE.md#build-and-sign).
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/pictures/live-screen.svg" alt="Drawing of the Live screen: four camera pictures, and a warning that something moved behind the car" />
+      <i><b>Live</b>: the pictures, one alert at a time, and the tools</i>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/pictures/car-from-above.svg" alt="Drawing of a car from above with four cameras and the ground that each of them watches" />
+      <i><b>Views</b>: what each camera is for. * does not work yet</i>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><sub>These are drawings, not screenshots.</sub></p>
+
+## What you get
+
+Written, but so far tried only in tests on a PC, with drawn pictures:
+
+- **Your cameras on one screen.** 1, 2 or 4 pictures, or the top view of a 360 system that already makes one.
+- **Something moved near the car**, while you stand. It needs the speed from GPS, so it does not work without reception.
+- **Leaving the lane**, over 60 km/h. It needs GPS and a front picture without strong bending. It warns at lane changes
+  you want, too.
+- **Camera trouble.** A lens that is dirty, covered or dazzled, a frozen picture, a lost camera.
+- **Three more places to see it.** A home screen widget, a small floating window, and a live panel inside launchers that
+  support it.
+
+Not working until there is a trained model:
+
+- people, animals and vehicles close to the car, and crossing traffic while reversing
+- a vehicle beside you, and traffic from behind before you open a door
+- the car ahead: it has driven off, you close in fast, or you are too close
+
+All features with their cameras and speeds: [feature table](docs/GUIDE.md#features).
+
+## Why Nexus Radar
+
+- **Honest.** Each feature says whether it works now, waits, needs set-up, is stopped or is not possible, and why. Radar
+  never says that the way is clear.
+- **Private.** The app has no internet permission. Pictures are not recorded or saved. Another app gets them only if you
+  allow it, or if you add the widget.
+- **Reversing comes first.** Radar closes its cameras when it notices that another app uses one, and waits for your tap.
+  It cannot notice every reversing view, so test yours.
+- **For any car.** No root, no Google services, no account and no advertising.
+- **Hands off the car.** It never brakes, steers or controls anything.
+
+## What you need
+
+- A car player or other device with Android 8.0 or newer.
+- At least one camera that Android gives to apps, or a 360 picture that is visible on the screen. Many players keep their
+  360 cameras for their own app. Radar can then try to read a part of the screen, but some players show that part as black.
+- GPS with reception. Without it, only the camera trouble notices work in this version, besides the pictures.
+
+## Documentation
+
+#### Using Nexus Radar
+
+- [Guide: install, set up, all features, limits](docs/GUIDE.md)
+- [Test in the car](docs/TEST_ON_CAR.md)
+- [Privacy](docs/PRIVACY.md)
+
+#### How it is made
+
+- [Architecture](docs/ARCHITECTURE.md) and [specification](docs/SPEC.md)
+- [Show the panel in your launcher](docs/LAUNCHER_API.md)
+- [The model](models/README.md) and [how to train one](training/README.md)
+- [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)
+
+## Good to know
+
+- Nobody knows yet how fast, how hot or how reliable Radar is on a real player. All limits for alerts are first estimates.
+- Many players can open only one or two cameras at once. The cameras then take turns, and a resting camera sees nothing.
+- The floating window could cover a reversing view that Radar cannot notice. Test this before you use it.
+- Our sister project [NexusOS](https://github.com/NexusSmartAI/nexus-os) is a launcher for car players. Radar does not
+  need it. A launcher shows the live panel only if its version supports it, and only after you allow it.
+- Texts are in English only so far.
+- When you report a fault, do not post your location or pictures with licence plates or people.
+
+## License
+
+[Apache License 2.0](LICENSE), without any warranty. See also [NOTICE](NOTICE). In the app: **Settings**, **About and
+notices**, **Read the licence**.
+
+Developed and maintained by [Hades Vault - Sri Lanka](https://hadesvault.com)

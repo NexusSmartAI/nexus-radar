@@ -1,0 +1,97 @@
+package com.hadesvault.radar.core.detect;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+
+import org.junit.Test;
+
+public class PostProcessTest {
+    public static final LabelMap LABELS = LabelMap.parse("person\nbicycle\ncar\n???\ntruck\ntoaster\ndog");
+    public static final int PERSON = 0, CAR = 2, TRUCK = 4, TOASTER = 5;
+
+    public static Detection d(int label, float score, float l, float t, float r, float b) {
+        Detection d = new Detection();
+        d.set(label, score, l, t, r, b);
+        return d;
+    }
+
+    private static PostProcess run(Detection... raw) {
+        PostProcess p = new PostProcess();
+        p.run(raw, raw.length, LABELS, 0.5f);
+        return p;
+    }
+
+    @Test
+    public void keepsOnlyWantedAndSure() {
+        PostProcess p = run(d(PERSON, 0.6f, 0, 0, 0.2f, 0.5f), d(TOASTER, 0.9f, 0, 0, 1, 1),
+                d(CAR, 0.4f, 0, 0, 1, 1), d(3, 0.9f, 0, 0, 1, 1), d(-1, 0.9f, 0, 0, 1, 1), d(999, 0.9f, 0, 0, 1, 1));
+        assertEquals(1, p.count);
+        assertSame(Kind.PERSON, p.kinds[0]);
+    }
+
+    @Test
+    public void refusesDamagedValues() {
+        float nan = Float.NaN;
+        assertEquals(0, run(d(PERSON, nan, 0, 0, 1, 1), d(PERSON, 0.9f, nan, 0, 1, 1), d(PERSON, 7, 0, 0, 1, 1),
+                d(PERSON, 0.9f, 0.8f, 0, 0.2f, 1), d(PERSON, 0.9f, 1.2f, 0, 1.5f, 1)).count);
+        PostProcess p = run(d(PERSON, 0.9f, -0.5f, 0.5f, 0.5f, 9));
+        assertEquals(0, p.found[0].left, 0);
+        assertEquals(1, p.found[0].bottom, 0);
+    }
+
+    @Test
+    public void removesDoublesInsideAGroupOnly() {
+        PostProcess p = run(d(CAR, 0.6f, 0.1f, 0.1f, 0.5f, 0.5f), d(TRUCK, 0.8f, 0.12f, 0.1f, 0.5f, 0.5f),
+                d(PERSON, 0.7f, 0.1f, 0.1f, 0.5f, 0.5f), d(CAR, 0.55f, 0.6f, 0.1f, 0.9f, 0.5f));
+        assertEquals(3, p.count);
+        assertSame(Kind.TRUCK, p.kinds[0]);
+        assertSame(Kind.PERSON, p.kinds[1]);
+        assertSame(Kind.CAR, p.kinds[2]);
+    }
+
+    @Test
+    public void keepsTheBestWhenThereAreTooMany() {
+        Detection[] raw = new Detection[60];
+        for (int i = 0; i < 60; i++) {
+            float x = (i % 10) * 0.1f;
+            float y = (i / 10) * 0.15f;
+            raw[i] = d(PERSON, 0.5f + i * 0.005f, x, y, x + 0.08f, y + 0.1f);
+        }
+        PostProcess p = run(raw);
+        assertEquals(PostProcess.MAX, p.count);
+        assertSame(raw[59], p.found[0]);
+        assertSame(raw[28], p.found[31]);
+        p.run(raw, 5000, LABELS, 0.5f);
+        assertEquals(PostProcess.MAX, p.count);
+        p.run(raw, -3, LABELS, 0.5f);
+        assertEquals(0, p.count);
+    }
+
+    @Test
+    public void copiesModelOutputs() {
+        Detection[] out = Detection.array(3);
+        float[] boxes = {0.1f, 0.2f, 0.3f, 0.4f, 0, 0, 1, 1};
+        assertEquals(2, PostProcess.copy(boxes, new float[]{2, 0}, new float[]{0.9f, 0.8f}, 50, out));
+        assertEquals(2, out[0].label);
+        assertEquals(0.2f, out[0].left, 0);
+        assertEquals(0.1f, out[0].top, 0);
+        assertEquals(0.4f, out[0].right, 0);
+        assertEquals(0.3f, out[0].bottom, 0);
+        assertEquals(0, PostProcess.copy(boxes, new float[2], new float[2], Float.NaN, out));
+        assertEquals(0, PostProcess.copy(boxes, new float[2], new float[2], -1, out));
+    }
+
+    @Test
+    public void labelFiles() {
+        assertSame(Kind.DOG, LABELS.kind(6));
+        assertSame(Kind.MOTORCYCLE, LabelMap.parse("Person\r\nmotorbike\r\n").kind(1));
+        assertNull(LabelMap.parse("cat\ndog"));
+        assertNull(LabelMap.parse("person\n" + "x\n".repeat(LabelMap.MAX_LABELS)));
+    }
+
+    @Test
+    public void thisBuildHasNoRuntime() {
+        assertNull(DetectorRuntime.installed());
+    }
+}

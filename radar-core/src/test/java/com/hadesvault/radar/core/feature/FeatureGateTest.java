@@ -1,0 +1,147 @@
+package com.hadesvault.radar.core.feature;
+
+import static org.junit.Assert.assertEquals;
+
+import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.SourceConfig;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+
+public class FeatureGateTest {
+    private final FeatureGate.Facts f = new FeatureGate.Facts();
+    private final SourceConfig rear = new SourceConfig("cam:0");
+    private boolean on = true;
+    private boolean broken;
+
+    public FeatureGateTest() {
+        f.running = true;
+        f.motion = new Motion(5, Motion.Choice.NONE);
+        rear.place = Place.REAR;
+        rear.checked = true;
+        f.sources = Collections.singletonList(rear);
+        f.live = Collections.singletonList("cam:0");
+    }
+
+    /** Test double; says only which feature it is. */
+    private static Feature fake(FeatureId id, boolean lines) {
+        return new Feature() {
+            @Override
+            public FeatureId id() {
+                return id;
+            }
+
+            @Override
+            public void look(Sight sight, Hints out) {
+            }
+
+            @Override
+            public boolean linesReady(SourceConfig s) {
+                return lines;
+            }
+        };
+    }
+
+    private String status(FeatureId id) {
+        return FeatureGate.status(id, fake(id, true), on, broken, f).toString();
+    }
+
+    @Test
+    public void saysWhatIsMissingFirst() {
+        assertEquals("WORKING/NONE", status(FeatureId.CLOSE_OBJECTS));
+        assertEquals("NOT_POSSIBLE/NOT_BUILT",
+                FeatureGate.status(FeatureId.TIRED_DRIVER, null, true, false, f).toString());
+        assertEquals("NEEDS_SETUP/NO_VIEW", status(FeatureId.LANE_LEAVING));
+        assertEquals("NEEDS_SETUP/LINES_MISSING", FeatureGate.status(FeatureId.CLOSE_OBJECTS,
+                fake(FeatureId.CLOSE_OBJECTS, false), true, false, f).toString());
+        rear.checked = false;
+        assertEquals("NEEDS_SETUP/VIEW_NOT_CHECKED", status(FeatureId.CLOSE_OBJECTS));
+        on = false;
+        assertEquals("STOPPED/SWITCHED_OFF", status(FeatureId.CLOSE_OBJECTS));
+        f.noModel = true;
+        assertEquals("NOT_POSSIBLE/NO_MODEL", status(FeatureId.CLOSE_OBJECTS));
+    }
+
+    @Test
+    public void plainFeaturesWorkWithoutAModel() {
+        f.noModel = true;
+        assertEquals("WORKING/NONE", status(FeatureId.LENS));
+        f.motion = Motion.UNKNOWN;
+        assertEquals("WORKING/NONE", status(FeatureId.LENS));
+        assertEquals("STOPPED/NO_SPEED", status(FeatureId.MOVED_NEAR));
+    }
+
+    @Test
+    public void neverSaysWorkingWhenItIsNot() {
+        f.live = Collections.emptyList();
+        assertEquals("STOPPED/NO_PICTURE", status(FeatureId.CLOSE_OBJECTS));
+        assertEquals("WORKING/NONE", status(FeatureId.PICTURE_LOST));
+        f.modelLoading = true;
+        assertEquals("STOPPED/STARTING", status(FeatureId.CLOSE_OBJECTS));
+        broken = true;
+        assertEquals("STOPPED/FAILED", status(FeatureId.PICTURE_LOST));
+        f.running = false;
+        assertEquals("STOPPED/NOT_RUNNING", status(FeatureId.CLOSE_OBJECTS));
+    }
+
+    private static SourceConfig at(String id, Place place) {
+        SourceConfig c = new SourceConfig(id);
+        c.place = place;
+        c.checked = true;
+        return c;
+    }
+
+    @Test
+    public void saysWhichViewsAreNotWatched() {
+        SourceConfig left = at("cam:1", Place.LEFT);
+        SourceConfig front = at("cam:2", Place.FRONT);
+        SourceConfig inside = at("cam:3", Place.INSIDE);
+        f.sources = Arrays.asList(rear, left, front, inside);
+        f.live = Arrays.asList("cam:0", "cam:1", "cam:2");
+        assertEquals("other views do not matter", "WORKING/NONE", status(FeatureId.CLOSE_OBJECTS));
+        f.live = Arrays.asList("cam:0", "cam:2");
+        assertEquals("WORKING/NONE only [FRONT, REAR] not [LEFT]", status(FeatureId.CLOSE_OBJECTS));
+        front.checked = false;
+        assertEquals("WORKING/NONE only [REAR] not [FRONT, LEFT]", status(FeatureId.CLOSE_OBJECTS));
+        assertEquals("losses are its work", "WORKING/NONE only [REAR, LEFT, INSIDE] not [FRONT]",
+                status(FeatureId.PICTURE_LOST));
+        f.motion = new Motion(50, Motion.Choice.NONE);
+        assertEquals("WORKING/WAITS_FOR_SPEED only [REAR] not [FRONT, LEFT]", status(FeatureId.CLOSE_OBJECTS));
+        f.live = Collections.emptyList();
+        assertEquals("STOPPED/NO_PICTURE", status(FeatureId.CLOSE_OBJECTS));
+    }
+
+    @Test
+    public void lanesWithoutLinesAreNotCalledWorking() {
+        rear.place = Place.FRONT;
+        rear.straight = true;
+        rear.horizon = 45;
+        f.motion = new Motion(80, Motion.Choice.NONE);
+        assertEquals("WORKING/WAITS_FOR_LINES",
+                FeatureGate.status(FeatureId.LANE_LEAVING, new LaneLeaving(), true, false, f).toString());
+        f.motion = new Motion(20, Motion.Choice.NONE);
+        assertEquals("WORKING/WAITS_FOR_SPEED",
+                FeatureGate.status(FeatureId.LANE_LEAVING, new LaneLeaving(), true, false, f).toString());
+    }
+
+    @Test
+    public void speedRanges() {
+        Motion parking = Motion.UNKNOWN.withChoice(Motion.Choice.PARKING);
+        Motion reversing = Motion.UNKNOWN.withChoice(Motion.Choice.REVERSING);
+        assertEquals(Reason.NONE, FeatureGate.speed(FeatureId.CLOSE_OBJECTS, new Motion(15, Motion.Choice.NONE)));
+        assertEquals(Reason.WAITS_FOR_SPEED,
+                FeatureGate.speed(FeatureId.CLOSE_OBJECTS, new Motion(16, Motion.Choice.PARKING)));
+        assertEquals(Reason.WAITS_FOR_SPEED, FeatureGate.speed(FeatureId.BLIND_SPOT, new Motion(5, Motion.Choice.NONE)));
+        assertEquals(Reason.NO_SPEED, FeatureGate.speed(FeatureId.CLOSE_OBJECTS, Motion.UNKNOWN));
+        assertEquals(Reason.NONE, FeatureGate.speed(FeatureId.CLOSE_OBJECTS, parking));
+        assertEquals(Reason.NO_SPEED, FeatureGate.speed(FeatureId.BLIND_SPOT, parking));
+        assertEquals("parking is not standing", Reason.NO_SPEED, FeatureGate.speed(FeatureId.DOOR_OPENING, parking));
+        assertEquals(Reason.WAITS_FOR_REVERSING, FeatureGate.speed(FeatureId.CROSS_TRAFFIC, parking));
+        assertEquals(Reason.NONE, FeatureGate.speed(FeatureId.CROSS_TRAFFIC, reversing));
+        assertEquals("GPS does not know the direction", Reason.WAITS_FOR_REVERSING,
+                FeatureGate.speed(FeatureId.CROSS_TRAFFIC, new Motion(5, Motion.Choice.NONE)));
+        assertEquals(Float.NaN, new Motion(-1, Motion.Choice.NONE).kmh, 0);
+    }
+}

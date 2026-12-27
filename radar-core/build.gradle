@@ -1,0 +1,11 @@
+plugins {
+    id "com.android.library"
+}
+
+android {
+    namespace "com.hadesvault.radar.core"
+    sourceSets {
+        // Only the files that the app needs. The model card stays outside of the APK, in models/.
+        main.assets.srcDirs += [rootProject.file("models/assets")]
+    }
+}

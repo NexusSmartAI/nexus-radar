@@ -1,0 +1,8 @@
+Nexus Radar
+Copyright 2026 Hades Vault - Sri Lanka
+https://hadesvault.com
+
+Licensed under the Apache License, Version 2.0.
+
+The app contains no code libraries from others. JUnit 4 (Eclipse Public License 1.0) is used only for the tests and is not
+part of the app. The tools in training/ use other programs that are not included here; training/README.md names their licences.

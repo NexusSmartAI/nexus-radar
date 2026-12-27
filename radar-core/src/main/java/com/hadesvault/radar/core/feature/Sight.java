@@ -1,0 +1,24 @@
+package com.hadesvault.radar.core.feature;
+
+import com.hadesvault.radar.core.StallWatch;
+import com.hadesvault.radar.core.detect.Tracker;
+import com.hadesvault.radar.core.source.SourceConfig;
+import com.hadesvault.radar.core.source.SourceState;
+
+/** Everything a feature may use for one call. Reused; keep nothing of it after the call. */
+public final class Sight {
+    /** Size of the grey picture for the plain features. */
+    public static final int GREY_W = 320;
+    public static final int GREY_H = 180;
+
+    public SourceConfig source;
+    public SourceState state;
+    public StallWatch.State flow;
+    public Motion motion = Motion.UNKNOWN;
+    /** Milliseconds since the start of the device. */
+    public long now;
+    /** Followed objects of this source; null on a tick, and when the detector did not look at this picture. */
+    public Tracker objects;
+    /** GREY_W * GREY_H brightness values 0 to 255, upright and row by row; null on a tick. The whole picture is stretched to it. */
+    public byte[] grey;
+}

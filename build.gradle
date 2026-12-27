@@ -1,0 +1,60 @@
+plugins {
+    // The same artifact also holds the library plugin, so the modules use it without a version.
+    id "com.android.application" version "8.7.3" apply false
+}
+
+// Optional separate output folder, so that several builds can run side by side:
+//   -PradarBuildDir=.tools/tmp/<task>/build
+def otherBuildDir = providers.gradleProperty("radarBuildDir").orNull
+if (otherBuildDir != null) {
+    allprojects {
+        layout.buildDirectory = new File(rootProject.file(otherBuildDir), it.name)
+    }
+}
+
+// Settings shared by all modules.
+def common = { project ->
+    project.android {
+        compileSdk 35
+        buildToolsVersion "34.0.0"
+        defaultConfig {
+            minSdk 26
+        }
+        compileOptions {
+            sourceCompatibility JavaVersion.VERSION_17
+            targetCompatibility JavaVersion.VERSION_17
+        }
+        testOptions {
+            unitTests.returnDefaultValues = true
+        }
+        lint {
+            // The lint tool cannot be loaded in an offline build. Run lint in an online build.
+            checkReleaseBuilds = !gradle.startParameter.offline
+        }
+    }
+    project.dependencies {
+        testImplementation "junit:junit:4.13.2"
+    }
+}
+// Building an AAR runs the lint tool only to collect support annotations. We have none, so offline an empty list is enough.
+def withoutLint = { project ->
+    ["Debug", "Release"].each { variant ->
+        def dir = project.layout.buildDirectory.dir(
+                "intermediates/annotations_typedef_file/${variant.toLowerCase()}/extract${variant}Annotations")
+        def empty = project.tasks.register("empty${variant}Typedefs") {
+            outputs.dir(dir)
+            doLast { dir.get().file("typedefs.txt").asFile.text = "" }
+        }
+        project.tasks.configureEach {
+            if (name == "extract${variant}Annotations") enabled = false
+            if (name == "sync${variant}LibJars") dependsOn(empty)
+        }
+    }
+}
+subprojects { project ->
+    plugins.withId("com.android.application") { common(project) }
+    plugins.withId("com.android.library") {
+        common(project)
+        if (gradle.startParameter.offline) withoutLint(project)
+    }
+}

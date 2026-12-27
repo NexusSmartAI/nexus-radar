@@ -1,0 +1,63 @@
+plugins {
+    id "com.android.application"
+}
+
+// Release signing is used only when all four variables are present.
+def ks = System.getenv("RADAR_KEYSTORE")
+def ksPass = System.getenv("RADAR_KEYSTORE_PASSWORD")
+def alias = System.getenv("RADAR_KEY_ALIAS")
+def aliasPass = System.getenv("RADAR_KEY_PASSWORD")
+def canSign = ks && ksPass && alias && aliasPass
+
+android {
+    namespace "com.hadesvault.radar"
+    defaultConfig {
+        applicationId "com.hadesvault.radar"
+        targetSdk 35
+        versionCode 1
+        versionName "0.1.0"
+        resourceConfigurations += ["en"]
+    }
+    androidResources {
+        // Model files stay uncompressed, so that a runtime can map them into memory.
+        noCompress += ["bin", "param", "tflite"]
+    }
+    if (canSign) {
+        signingConfigs {
+            release {
+                storeFile rootProject.file(ks)
+                storePassword ksPass
+                keyAlias alias
+                keyPassword aliasPass
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (canSign) signingConfig signingConfigs.release
+        }
+    }
+    packaging {
+        resources.excludes += ["META-INF/**"]
+    }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+}
+
+dependencies {
+    implementation project(":radar-core")
+    implementation project(":radar-client")
+}
+
+// The licence goes into the app as an asset; "About" shows it.
+def legalFiles = tasks.register("legalFiles", Sync) {
+    from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
+    into layout.buildDirectory.dir("generated/legalAssets/legal")
+}
+android.sourceSets.main.assets.srcDir layout.buildDirectory.dir("generated/legalAssets")
+tasks.named("preBuild") { dependsOn legalFiles }
