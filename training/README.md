@@ -31,23 +31,35 @@ Copy all ZIP files of one export (Settings, Trial, Save to USB) to the PC.
 python -m radar_train import nexus-trial-*.zip --trial car1
 ```
 (On Windows write the names of all parts.) Use a new `--trial` name for each car, and after the recorder was installed anew.
-The recorder is a separate app of the project owner and is not part of this repository; without its exports this step cannot be used. If its format has changed, the import stops and says where. Not imported: player report,
-logs, and pictures of the direct camera test.
+The recorder is a separate app of the project owner and is not part of this repository; without its exports this step cannot be used. Both formats of the recorder are read. If the form of the picture names or lists has changed again,
+the import stops and says where.
+- Files: `nexus-trial-DATE-TIME.zip`, or parts `-part1of4` of at most 1 GB each. `-day1` has all facts but only some pictures, so
+  `listed_but_missing` is high; import the whole export later under the same `--trial` name. `-report` has no pictures and is refused.
+- Limits: 2 GB for each file, 8 GB of data together. The recorder keeps at most 4 GB, so its biggest export has four or five parts.
+- `camera_pictures`: pictures that the camera test took from a camera itself, by camera number. They go to `data/raw/cameras/` without any tag, and
+  `crop` uses them only if you ask for it, see step 3. All under one `--trial` name count as one session. They may show the same place as other pictures of that day.
+- Not imported: player report, logs, pages of the 360 app, and `.nv21` files (the first camera picture once more, without compression).
+  `camera_files_not_imported` counts the `.nv21` files and camera pictures with an unknown name. `unknown_files` names files that this version does not know.
+- `picture_parts`: `view_360` (only the marked 360 view was saved), `camera_app` (a camera app filled the screen), `whole_screen`. The first format does not have it.
 - `damaged` pictures are left out. `unclear_tags`: marked as tagged, but no line of `tags.jsonl` fits, so no tag is used.
+- `broken_lines`: lines of `tags.jsonl` and `timeline.jsonl` that were cut off when the player lost its power. Only these lines are left out.
 - Light is day, dusk, night or unknown. Dusk comes only from a tag. Unknown stays unknown and is reported separately.
 - `marked_views`: where the owner has marked the 360 view on the screen, `[left, top, right, bottom]`, with the number of pictures.
   Several places mean that the window has moved. For each picture it is `view_area` in `data/raw/pictures.jsonl`.
 
 ## 3. Cut out the camera views
-The recorder saves the whole screen. Copy `views.example.json` to `data/views.json` and measure your own areas in an image editor, in
+The recorder saves the whole screen, or only the marked 360 view (`part` in `data/raw/pictures.jsonl`). Copy `views.example.json` to `data/views.json` and measure your own areas in an image editor, in
 pixels of the pictures in `data/raw/pictures`. The `marked_views` of the import help to find them. They were tapped with a finger
 and hold the whole 360 view, so still measure each camera view. For each area:
 - `view`: `front`, `rear`, `left`, `right`, `top` (seen from above) or `inside`.
 - `turn`: clockwise, 0, 90, 180 or 270, so that people stand upright. `mirrored`: true if writing is mirrored.
 
-A layout may have conditions: `front` (which app was open: `home`, `camera`, `unknown`, `any`), `sessions` (list), and `anchor`:
+`screen` is the size of the picture. For a `view_360` picture this is the size of the marked view, and the areas are measured inside it. After a new
+mark the size is usually another one, so it needs a layout of its own.
+
+A layout may have conditions: `part` (`view_360`, `camera_app`, `whole_screen`, `any`), `front` (which app was open: `home`, `camera`, `unknown`, `any`), `sessions` (list), and `anchor`:
 `{"rect": [..], "picture": "menu.jpg", "max_difference": 20}`, a part of the screen that looks like in this example picture, such as a menu
-of the 360 app. The first layout that fits is used; pictures that fit none are left out.
+of the 360 app. With `"camera": "0"` a layout is for the pictures of the camera test from camera 0, and only for them. The first layout that fits is used; pictures that fit none are left out.
 ```
 python -m radar_train crop --views data/views.json
 ```
@@ -156,7 +168,9 @@ leave out `prelabel`, and write "none" for the start weights in the model card.
 
 ## What has been run
 - Run: all unit tests, with Python 3.12.10, numpy 2.4.6 and Pillow 12.2.0 on Windows, with drawn pictures and small made-up ZIP files.
-- **Never run:** the import of a real export; `prelabel`, `start-weights`, `train`, `to-onnx`, `predict` with a real model, and `radar_nano.py`.
+- Run once: import up to `prepare` with ZIP files that the recorder's own code had written on a PC, with drawn pictures; and the import of such an
+  export of 4 GB with 15000 pictures in four parts, about 2 minutes.
+- **Never run:** the import of an export from a car; `prelabel`, `start-weights`, `train`, `to-onnx`, `predict` with a real model, and `radar_nano.py`.
   torch, YOLOX and onnxruntime for Python were not installed. Only their plain mathematics is tested, and reading a checkpoint only with a stand-in for
   torch. Expect small repairs at the first run.
 - The numbers for training length, learning rate and amount of pictures are estimates.

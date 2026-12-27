@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .classes import BANDS, LIGHTS, OTHER_TAGS, TAG_CLASSES, TAG_VIEWS
-from .common import (Problem, by_id, need_name, open_picture, parse_lines, read_lines, sha256, write_bytes,
-                     write_lines)
+from .common import (Problem, by_id, need_name, open_picture, parse_json, parse_lines, read_lines, sha256,
+                     write_bytes, write_lines)
 
 MAX_ZIP = 2 << 30
 MAX_INDEX = 32 << 20
@@ -26,24 +26,42 @@ KEEP_FREE = 1 << 30
 # tag a little after the tap, so the first good picture may be less than 3 s younger than the line.
 SURE_AFTER_MS = 2000
 
-ZIP_NAME = re.compile(r"nexus-trial-(\d{8}-\d{4})(?:-part(\d{1,2})of(\d{1,2}))?\.zip")
-# Must fit Shot.java of the recorder.
+ZIP_NAME = re.compile(r"nexus-trial-(\d{8}-\d{4})(-report|-day1)?(?:-part(\d{1,2})of(\d{1,2}))?\.zip", re.ASCII)
+# Must fit Shot.java and Look.java of the recorder. Its first format ends after -t0 or -t1.
 PICTURE = re.compile(
-    r"pictures/s(\d{1,8})/(\d{1,8})-(\d{1,15})-(\d{1,15})-b(\d)-([dnu])-([cv])(\d{1,6})-t([01])\.jpg", re.ASCII)
+    r"pictures/s(\d{1,8})/(\d{1,8})-(\d{1,15})-(\d{1,15})-b(\d)-([dnu])-([cv])(\d{1,6})-t([01])"
+    r"(?:-p([svc])-r([ynu])-y(\d{1,3})-q(\d{1,4})"
+    r"-m(?:x|(-?\d{1,3})_(-?\d{1,3})_(-?\d{1,3})_(\d{1,3})_(-1|\d{1,3})))?\.jpg", re.ASCII)
 LETTERS = {"d": "day", "n": "night", "u": "unknown"}
+PARTS = {"s": ("whole_screen", "not_known"), "v": ("view_360", "marked"), "c": ("camera_app", "camera_app")}
+REVERSING = {"y": "yes", "n": "no", "u": "unknown"}
+BLACK = 12  # Up to this brightness the recorder calls a picture black.
+# Pictures that the camera test took from a camera itself: camera, clock, how many were open at once, number.
+CAMERA_PICTURE = re.compile(r"camera-test-pictures/camera-([A-Za-z0-9_]{1,12})-(\d{1,15})-(\d{1,2})of-(\d{1,3})\.jpg",
+                            re.ASCII)
 # What Shot.line() writes for each picture, our name for it, and its kind. All of it is in the file name too.
 LISTED = (("speed_band", "speed_band", str), ("light", "light", str), ("tagged", "tagged", bool), ("t", "clock", int),
           ("up", "up", int), ("changed_cells", "changed_cells", int), ("compared", "compared", str))
+# Only in the newer format, under the same names in the list and here. Motion is left out when no sensor told it.
+LOOK = (("part", str), ("has_360_view", str), ("reversing_app_in_front", str), ("brightness", int), ("sharpness", int),
+        ("acceleration", list), ("shake", float), ("turning_deg_s", int))
 TEXTS = ("pictures.jsonl", "tags.jsonl", "timeline.jsonl")
+GROWING = ("tags.jsonl", "timeline.jsonl")  # Written line by line, so a loss of power can cut one off.
+# Known, but of no use for the training.
+NOT_NEEDED = ("trial.json", "report.json", "report.txt", "camera-form.json", "camera-tests.jsonl", "car.json",
+              "speed-test.json", "player.jsonl", "diagnostics.txt")
+NOT_NEEDED_FOLDERS = ("360-app-pages/", "camera-test-pictures/")
 
 
 @dataclass
 class Found:
     """What one import has read; the pictures lie in a temporary folder."""
     pictures: dict
+    cameras: dict
     texts: dict
     ignored: list
     damaged: list
+    broken_lines: int = 0
 
 
 def check_index(path):
@@ -104,20 +122,70 @@ def read_entry(archive, info, limit, where):
     return bytes(out)
 
 
+def whole_lines(text, where):
+    """
+    Drops lines that a loss of power has cut off. The next line may stand right behind such a piece, or behind zero
+    bytes, and is kept: Store.append() begins each one with the time. Pictures after the loss belong to a new session,
+    so a lost line cannot give them a wrong tag.
+    @return the readable lines, and how many were broken
+    """
+    good, broken = [], 0
+    for line in text.split("\n"):
+        if not line.strip():
+            continue
+        try:
+            parse_json(line, where)
+        except Problem:
+            broken += 1
+            line = line[max(0, line.rfind('{"t":')):]
+            try:
+                parse_json(line, where)
+            except Problem:
+                continue
+        good.append(line)
+    if broken > len(good) + 1:
+        raise Problem(f"{where} is not valid JSON in {broken} lines. The recorder's format may have changed.")
+    return "\n".join(good), broken
+
+
 def parse_name(name, trial):
     """Facts from the file name, or None when it is not a name of the recorder."""
     m = PICTURE.fullmatch(name)
     if not m:
         return None
-    session, number, clock, up, band, light, grid, change, tagged = m.groups()
+    session, number, clock, up, band, light, grid, change, tagged = m.groups()[:9]
     band = int(band)
-    return {
+    facts = {
         "id": f"{trial}-s{int(session):04d}-{int(number):06d}",
         "session": f"{trial}-s{int(session):04d}",
         "clock": int(clock), "up": int(up),
         "speed_band": BANDS[band] if band < 4 else "unknown",
         "light": LETTERS[light], "tagged": tagged == "1",
         "compared": "view" if grid == "v" else "screen", "changed_cells": int(change)}
+    part, reversing, brightness, sharpness, x, y, z, shake, turn = m.groups()[9:]
+    if part:
+        facts["part"], view = PARTS[part]
+        facts["has_360_view"] = "black" if int(brightness) <= BLACK else view
+        facts.update(reversing_app_in_front=REVERSING[reversing], brightness=int(brightness), sharpness=int(sharpness))
+    if x:
+        facts.update(acceleration=[int(v) / 2 for v in (x, y, z)], shake=int(shake) / 10)
+        if int(turn) >= 0:
+            facts["turning_deg_s"] = int(turn)
+    return facts
+
+
+def parse_camera_name(name, trial):
+    """
+    Facts of a picture of the camera test, or None. All of one car count as one session: they show nearly the same,
+    so they must stay together in the split. Light and speed are not known.
+    """
+    m = CAMERA_PICTURE.fullmatch(name)
+    if not m:
+        return None
+    camera, clock, at_once, number = m[1], int(m[2]), int(m[3]), int(m[4])
+    return {"id": f"{trial}-cam{camera.lower().replace('_', '-')}-{clock}-{at_once}-{number:02d}",
+            "session": f"{trial}-cameras", "camera": camera, "clock": clock, "at_once": at_once,
+            "speed_band": "unknown", "light": "unknown", "front": "unknown"}
 
 
 def check_parts(paths, incomplete):
@@ -126,14 +194,14 @@ def check_parts(paths, incomplete):
         raise Problem(f"Give 1 to {MAX_PARTS} ZIP files")
     exports, numbers, wanted = set(), [], set()
     for p in paths:
-        if p.name.endswith("-report.zip"):
-            raise Problem(f"{p.name} is a short report. It has no pictures to train with.")
         m = ZIP_NAME.fullmatch(p.name)
         if not m:
-            raise Problem(f"{p.name}: the recorder names its files nexus-trial-DATE-TIME[-partXofY].zip")
-        exports.add(m[1])
-        numbers.append(int(m[2] or 1))
-        wanted.add(int(m[3] or 1))
+            raise Problem(f"{p.name}: the recorder names its files nexus-trial-DATE-TIME[-day1][-partXofY].zip")
+        if m[2] == "-report":
+            raise Problem(f"{p.name} is a short report. It has no pictures to train with.")
+        exports.add((m[1], m[2]))
+        numbers.append(int(m[3] or 1))
+        wanted.add(int(m[4] or 1))
     if len(exports) > 1 or len(wanted) > 1:
         raise Problem("These files are of several exports. Import one export at a time.")
     missing = sorted(set(range(1, min(wanted) + 1)) - set(numbers))
@@ -144,7 +212,7 @@ def check_parts(paths, incomplete):
 
 
 def read_zips(paths, trial, temp):
-    found = Found({}, {}, [], [])
+    found = Found({}, {}, {}, [], [])
     total = 0
     for path in paths:
         check_index(path)
@@ -162,16 +230,23 @@ def read_zips(paths, trial, temp):
                         raise Problem(f"{name} is in two of the files. Are they of one export?")
                     data = read_entry(archive, info, MAX_TEXT, path.name)
                     total += len(data)
+                    if name in GROWING:
+                        found.texts[name], broken = whole_lines(data.decode("utf-8", "replace"), name)
+                        found.broken_lines += broken
+                        continue
                     try:
                         found.texts[name] = data.decode("utf-8")
                     except UnicodeDecodeError:
                         raise Problem(f"{path.name}: {name} is not UTF-8 text") from None
-                elif name.startswith("pictures/"):
-                    facts = parse_name(name, trial)
+                    continue
+                is_picture = name.startswith("pictures/")
+                facts = parse_name(name, trial) if is_picture else parse_camera_name(name, trial)
+                if is_picture or facts:
                     if facts is None:
                         raise Problem(f"{path.name}: unknown picture name {name[:100]!r}. The recorder's format has "
                                       "changed; compare Shot.java with PICTURE in importer.py.")
-                    if facts["id"] in found.pictures:
+                    known = found.pictures if is_picture else found.cameras
+                    if facts["id"] in known:
                         raise Problem(f"{path.name}: picture {facts['id']} is there twice")
                     data = read_entry(archive, info, MAX_PICTURE, path.name)
                     total += len(data)
@@ -184,9 +259,9 @@ def read_zips(paths, trial, temp):
                         continue
                     facts["file"] = name
                     write_bytes(temp / f"{facts['id']}.jpg", data)
-                    found.pictures[facts["id"]] = facts
+                    known[facts["id"]] = facts
                 else:
-                    # Player report, logs and direct camera pictures: not needed here, so they are not copied.
+                    # Player report, logs, pages of the 360 app: not needed here, so they are not even read.
                     found.ignored.append(name)
     return found
 
@@ -210,7 +285,9 @@ def check_list(found):
         listed.add(name)
         wanted = {ours: need(line, key, kind, where) for key, ours, kind in LISTED}
         p = present.get(name)
-        if p and any(p[k] != v for k, v in wanted.items()):
+        if p:
+            wanted.update({key: need(line, key, kind, where) for key, kind in LOOK if key in line})
+        if p and (any(p.get(k) != v for k, v in wanted.items()) or any(k in p and k not in line for k, _ in LOOK)):
             raise Problem(f"{where}: the list and the file name do not say the same")
     unlisted = set(present) - listed
     if unlisted:
@@ -321,7 +398,8 @@ def screen_states(text, trial):
 def add_screen(found, trial):
     """
     Which app was in front, as far as the recorder knew, because the 360 picture is at another place in each; and where
-    the owner has marked the 360 view. @return number of pictures for each marked place
+    the owner has marked the 360 view. In the newer format a picture with this view holds nothing else.
+    @return number of pictures for each marked place
     """
     states = screen_states(found.texts.get("timeline.jsonl", ""), trial)
     marked = {}
@@ -329,8 +407,14 @@ def add_screen(found, trial):
         state = last_before(states.get(p["session"], []), p["up"]) or {"front": None, "area": None}
         p["front"] = state["front"] if state["front"] in ("home", "camera") else "unknown"
         area = state["area"]
-        # As in the recorder: valid only for this screen size, and without meaning in a camera app that fills the screen.
-        if area and area[:2] == p["size"] and p["front"] != "camera":
+        if not area:
+            continue
+        if "part" in p:
+            fits = p["part"] == "view_360" and p["size"] == [area[4] - area[2], area[5] - area[3]]
+        else:
+            # As in the recorder: valid only for this screen size, without meaning in a camera app that fills the screen.
+            fits = area[:2] == p["size"] and p["front"] != "camera"
+        if fits:
             p["view_area"] = area[2:]
             key = f"{area[0]}x{area[1]}: {area[2:]}"
             marked[key] = marked.get(key, 0) + 1
@@ -355,37 +439,60 @@ def run(data, zips, trial, incomplete=False):
     temp.mkdir()
     try:
         found = read_zips(paths, trial, temp)
-        if not found.pictures:
+        if not found.pictures and not found.cameras:
             raise Problem("There is no usable picture in these files")
         missing = 0
         if "pictures.jsonl" in found.texts:
             missing = check_list(found)
-        elif not incomplete:
+        elif found.pictures and not incomplete:
             raise Problem("pictures.jsonl is missing. The recorder's format may have changed.")
         if any(p["tagged"] for p in found.pictures.values()) and "tags.jsonl" not in found.texts:
             raise Problem("There are pictures with tags, but tags.jsonl is missing. Add part 1 of the export.")
         unclear = add_tags(found, trial)
         marked = add_screen(found, trial)
-        new = store(raw, temp, found)
+        new, new_cameras = store(raw, temp, found)
     finally:
         shutil.rmtree(temp, ignore_errors=True)
     return {"pictures": len(found.pictures), "new": new, "damaged": len(found.damaged), "listed_but_missing": missing,
             "sessions": len({p["session"] for p in found.pictures.values()}), "unclear_tags": unclear,
-            "files_not_needed": len(found.ignored), "marked_views": marked}
+            "broken_lines": found.broken_lines,
+            "camera_pictures": count(p["camera"] for p in found.cameras.values()), "new_camera_pictures": new_cameras,
+            "camera_files_not_imported": sum(n.startswith("camera-test-pictures/") for n in found.ignored),
+            "files_not_needed": len(found.ignored),
+            "unknown_files": [n[:100] for n in found.ignored if not known_file(n)][:10],
+            "marked_views": marked, "picture_parts": count(p["part"] for p in found.pictures.values() if "part" in p)}
+
+
+def known_file(name):
+    return name in NOT_NEEDED or name.startswith(NOT_NEEDED_FOLDERS)
+
+
+def count(values):
+    out = {}
+    for v in values:
+        out[v] = out.get(v, 0) + 1
+    return out
 
 
 def store(raw, temp, found):
-    """All or nothing for the list; a picture with the same number must be the same picture."""
-    index = raw / "pictures.jsonl"
-    known = by_id(read_lines(index), str(index)) if index.exists() else {}
-    new = [i for i in found.pictures if i not in known]
-    for i in found.pictures:
-        if i in known and sha256(raw / "pictures" / f"{i}.jpg") != sha256(temp / f"{i}.jpg"):
-            raise Problem(f"{i} is already there with another content. Was the app installed anew? Then this is "
-                          "another trial: use another --trial name.")
-    (raw / "pictures").mkdir(exist_ok=True)
-    for i in new:
-        (temp / f"{i}.jpg").replace(raw / "pictures" / f"{i}.jpg")
-        known[i] = found.pictures[i]
-    write_lines(index, [known[i] for i in sorted(known)])
-    return len(new)
+    """
+    All or nothing for the lists; a picture with the same number must be the same picture.
+    @return how many are new: of the screen, of the cameras
+    """
+    work = []
+    for name, pictures in (("pictures", found.pictures), ("cameras", found.cameras)):
+        index = raw / f"{name}.jsonl"
+        known = by_id(read_lines(index), str(index)) if index.exists() else {}
+        for i in pictures:
+            if i in known and sha256(raw / name / f"{i}.jpg") != sha256(temp / f"{i}.jpg"):
+                raise Problem(f"{i} is already there with another content. Was the app installed anew? Then this is "
+                              "another trial: use another --trial name. If only pictures were deleted in the car since "
+                              "the last import, begin with an empty working folder.")
+        work.append((raw / name, index, known, pictures, [i for i in pictures if i not in known]))
+    for folder, index, known, pictures, new in work:
+        folder.mkdir(exist_ok=True)
+        for i in new:
+            (temp / f"{i}.jpg").replace(folder / f"{i}.jpg")
+            known[i] = pictures[i]
+        write_lines(index, [known[i] for i in sorted(known)])
+    return tuple(len(w[-1]) for w in work)

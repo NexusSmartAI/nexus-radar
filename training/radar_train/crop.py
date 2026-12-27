@@ -11,6 +11,7 @@ from .labels import drop, listed
 
 SMALLEST = 48
 FRONTS = ("home", "camera", "unknown", "any")
+PARTS = ("whole_screen", "view_360", "camera_app", "any")
 TURNS = {0: None, 90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
 ANCHOR_SIZE = (24, 24)
 
@@ -39,12 +40,16 @@ def read_views(path):
         raise Problem("views.json has no layouts")
     for n, lay in enumerate(layouts, 1):
         where = f"views.json, layout {n}"
-        _only(lay, ("name", "screen", "front", "sessions", "anchor", "regions"), where)
+        _only(lay, ("name", "screen", "front", "part", "camera", "sessions", "anchor", "regions"), where)
         screen = lay.get("screen")
         if not isinstance(screen, list) or len(screen) != 2 or any(type(v) is not int or v < 1 for v in screen):
             raise Problem(f"{where}: screen must be [width, height]")
         if lay.setdefault("front", "any") not in FRONTS:
             raise Problem(f"{where}: front must be one of {', '.join(FRONTS)}")
+        if lay.setdefault("part", "any") not in PARTS:
+            raise Problem(f"{where}: part must be one of {', '.join(PARTS)}")
+        if not isinstance(lay.get("camera", ""), str):
+            raise Problem(f"{where}: camera must be a text, for example \"0\"")
         if not isinstance(lay.setdefault("sessions", []), list):
             raise Problem(f"{where}: sessions must be a list")
         regions = lay.get("regions")
@@ -88,7 +93,12 @@ def choose(layouts, facts, image):
     for lay in layouts:
         if tuple(lay["screen"]) != image.size:
             continue
+        # A picture of a camera itself fits only a layout that names this camera.
+        if lay.get("camera") != facts.get("camera"):
+            continue
         if lay["front"] != "any" and lay["front"] != facts["front"]:
+            continue
+        if lay["part"] != "any" and lay["part"] != facts.get("part"):
             continue
         if lay["sessions"] and facts["session"] not in lay["sessions"]:
             continue
@@ -130,7 +140,7 @@ def run(data, views, drop_labels=False):
     new = data / "crops.new"
     shutil.rmtree(new, ignore_errors=True)
     try:
-        out, no_layout, empty = _cut_all(data, views, new)
+        out, no_layout, no_camera_layout, empty = _cut_all(data, views, new)
         old_labels = outdated(data, out)
         if old_labels and not drop_labels:
             raise Problem(f"{len(old_labels)} views with labels would be cut in another way or not at all, for example "
@@ -151,19 +161,24 @@ def run(data, views, drop_labels=False):
         write_lines(data / "crops.jsonl", out)
     finally:
         shutil.rmtree(new, ignore_errors=True)
-    return {"views": len(out), "pictures_without_layout": no_layout, "blank_views": empty,
-            "dropped_labels": len(old_labels)}
+    return {"views": len(out), "pictures_without_layout": no_layout,
+            "camera_pictures_without_layout": no_camera_layout, "blank_views": empty, "dropped_labels": len(old_labels)}
 
 
 def _cut_all(data, views, folder):
     layouts = read_views(views)
     raw = by_id(read_lines(data / "raw" / "pictures.jsonl"), "raw/pictures.jsonl")
-    out, no_layout, empty = [], 0, 0
+    if (data / "raw" / "cameras.jsonl").exists():
+        raw.update(by_id(read_lines(data / "raw" / "cameras.jsonl"), "raw/cameras.jsonl"))
+    out, no_layout, no_camera_layout, empty = [], 0, 0, 0
     for key, facts in raw.items():
-        image = load_picture(data / "raw" / "pictures" / f"{key}.jpg")
+        image = load_picture(data / "raw" / ("cameras" if "camera" in facts else "pictures") / f"{key}.jpg")
         lay = choose(layouts, facts, image)
         if lay is None:
-            no_layout += 1
+            if "camera" in facts:
+                no_camera_layout += 1
+            else:
+                no_layout += 1
             continue
         for region in lay["regions"]:
             part = cut(image, region)
@@ -172,10 +187,10 @@ def _cut_all(data, views, folder):
                 continue
             crop_id = f"{key}-{region['name']}"
             save_picture(part, folder / f"{crop_id}.jpg")
-            keep = {k: facts[k] for k in ("session", "speed_band", "light", "tag") if k in facts}
+            keep = {k: facts[k] for k in ("session", "speed_band", "light", "tag", "camera") if k in facts}
             out.append({"id": crop_id, "source": key, "view": region["view"], "size": list(part.size),
                         "cut": [*region["rect"], region["turn"], region["mirrored"]], **keep})
     if not out:
-        raise Problem(f"No view was cut: {no_layout} pictures fit no layout, {empty} views were blank. "
+        raise Problem(f"No view was cut: {no_layout + no_camera_layout} pictures fit no layout, {empty} views were blank. "
                       "Check the screen size and the areas in views.json.")
-    return out, no_layout, empty
+    return out, no_layout, no_camera_layout, empty

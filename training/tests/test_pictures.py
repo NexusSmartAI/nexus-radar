@@ -43,7 +43,8 @@ class CropTest(FolderTest):
         self.raw(("p1", "home", jpeg()), ("p2", "camera", jpeg(seed=1)), ("p3", "unknown", jpeg()),
                  ("p4", "home", jpeg(colour=(0, 0, 0))), ("p5", "home", jpeg((400, 200))))
         done = crop.run(self.data, self.views)
-        self.assertEqual({"views": 3, "pictures_without_layout": 2, "blank_views": 1, "dropped_labels": 0}, done)
+        self.assertEqual({"views": 3, "pictures_without_layout": 2, "camera_pictures_without_layout": 0, "blank_views": 1,
+                          "dropped_labels": 0}, done)
         items = read_lines(self.data / "crops.jsonl")
         self.assertEqual(["p1-rear", "p2-a", "p2-b"], [i["id"] for i in items])
         self.assertNotIn("clock", items[0])
@@ -107,6 +108,8 @@ class CropTest(FolderTest):
                            ("turn must be", {"regions": [region(turn=45)]}),
                            ("must differ", {"regions": [region(), region()]}),
                            ("unknown entry 'mirror'", {"regions": [region(mirror=True)]}),
+                           ("part must be", {"part": "half", "regions": [region()]}),
+                           ("camera must be", {"camera": 0, "regions": [region()]}),
                            ("no regions", {"regions": []})):
             with self.subTest(words):
                 self.stops(words, self.layouts, lay)
