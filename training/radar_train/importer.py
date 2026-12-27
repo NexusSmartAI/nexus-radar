@@ -1,5 +1,5 @@
 """
-Step 1: reads the ZIP files of the trial recorder. A ZIP is untrusted: nothing is unpacked under a name from the ZIP,
+Step 1: reads the ZIP files of the recorder. A ZIP is untrusted: nothing is unpacked under a name from the ZIP,
 only known kinds of files are read, and every size is counted while reading instead of believed.
 """
 import re

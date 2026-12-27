@@ -69,11 +69,12 @@ The model is a general one, so notes about what it misses are the most useful re
 In all of them: can you read every text from your seat? Note a text that is cut off.
 1. Add the widget "Radar status", small and large. Start and stop with it. The picture shows its time.
 2. Floating window: drag it, tap it, hide it.
-3. A launcher with a panel: refuse once, then allow. On Android 8 and 9 also try to allow it while a small window of another app covers only the text of the question
-   (never the button), and note whether Radar refuses the tap. Take it back under Settings, "Apps that may show the pictures": the picture must go at once.
-4. Screen recorder: with a part of the screen in use, start another app that records the screen, for example the trial recorder. Radar must say "Another app reads the screen now", stay
+3. A launcher with a panel: refuse once, then allow. Also try to allow it while a small window of another app covers only the text of the question
+   (never the button), and note whether Radar asks a second time. With the window over the button Radar must refuse the tap. Take the approval back under Settings, "Apps that may show the pictures": the picture must go at once.
+4. Screen recorder: with a part of the screen in use, start another app that records the screen. Radar must say "Another app reads the screen now", stay
    calm, and leave the recorder alone. After the recorder has ended, **Allow screen** must bring the picture back.
-5. A launcher that can start Radar: with "Start with the car" off it must not be able to; with it on it must.
+5. A launcher that can start Radar: with "Start with the car" off it must not be able to; with it on it must. After you have stopped Radar it must stay stopped
+   until you tap or start the player again. With Radar live on the home screen, repeat step 5.2.
 6. Stop Radar: every surface must say "stopped", and Android must show no camera in use.
 
 ## 9. Driving

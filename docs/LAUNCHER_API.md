@@ -91,6 +91,8 @@ If the user reads a 360 picture from the screen, Radar checks a fixed place of i
 
 For launchers that do not use the helper. Copy the two AIDL files and `RadarContract` from `radar-client`, unchanged and in the same package.
 Bind with `ACTION_PANEL` and `setPackage(RadarContract.PACKAGE)`, and add `<queries><package android:name="com.hadesvault.radar" /></queries>` to your manifest.
+Do not make Radar more important than its own service does: bind with `BIND_AUTO_CREATE | BIND_WAIVE_PRIORITY` up to Android 9, and with `BIND_AUTO_CREATE | BIND_NOT_FOREGROUND | BIND_NOT_PERCEPTIBLE`
+from Android 10 on. Otherwise Android may refuse a camera to the app with the reversing view while your launcher shows the panel. This comes from how Android works and has not been tested on a player.
 
 | Call | Waits | Meaning |
 |---|---|---|
@@ -125,7 +127,8 @@ at most 10 pictures a second. Radar shows up to four views, as many as get at le
 ## Starting Radar
 
 `RadarPanel.startRadar(answer)` asks Radar to start. Radar does it only when its owner has switched on **Start with the car** in Radar, which also asks for the test of the reversing
-camera. Call it after a tap, or once when your launcher itself has started; never again and again, and never after the user has stopped Radar. Its cameras stay closed while another app
+camera. Call it after a tap, or once after each start of the player; never again and again, and never after the user has stopped Radar. Android may end your launcher and start it again,
+so save `Settings.Global.BOOT_COUNT` with that one call. Radar cannot know whether you call after a tap. Its cameras stay closed while another app
 uses one. From Android 11 on Radar shows a notification to tap instead, and the answer is true as well. The state then changes with `onState`.
 
 ```java

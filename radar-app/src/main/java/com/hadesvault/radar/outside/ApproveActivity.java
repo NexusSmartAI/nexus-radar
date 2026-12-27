@@ -28,6 +28,8 @@ public final class ApproveActivity extends Activity {
     private String app;
     private String print;
     private LinearLayout content;
+    /** Whether another window lay somewhere over this screen, but not over the button, at the last touch. */
+    private boolean partlyCovered;
 
     /** Opens the list of allowed apps. Other apps cannot do this. */
     public static void manage(Activity from) {
@@ -76,14 +78,32 @@ public final class ApproveActivity extends Activity {
         text(getString(R.string.outside_ask_text), 18, R.color.text);
         text(getString(R.string.aid_only), 18, R.color.text_dim);
         // The button says it all, for the case that something covers the question and is not noticed.
-        TextView yes = button(getString(R.string.outside_allow, name(app)), true, this::allow);
+        late(button(getString(R.string.outside_allow, name(app)), true, () -> {
+            if (partlyCovered) askAgain();
+            else allow();
+        }));
+        button(getString(R.string.outside_not_now), false, this::finish);
+    }
+
+    /**
+     * Some players always have a small window of their own on the screen, so the answer cannot be refused because of it.
+     * But it may have hidden the question. So the short question comes once more, at another place of the screen.
+     */
+    private void askAgain() {
+        content.removeAllViews();
+        button(getString(R.string.outside_not_now), false, this::finish);
+        text(getString(R.string.outside_partly_covered, name(app)), 24, R.color.text);
+        text(app, 18, R.color.text_dim);
+        late(button(getString(R.string.outside_allow, name(app)), true, this::allow));
+    }
+
+    private static void late(TextView yes) {
         yes.setEnabled(false);
         yes.setAlpha(0.4f);
         yes.postDelayed(() -> {
             yes.setEnabled(true);
             yes.setAlpha(1);
         }, WAIT_MS);
-        button(getString(R.string.outside_not_now), false, this::finish);
     }
 
     private void allow() {
@@ -135,11 +155,13 @@ public final class ApproveActivity extends Activity {
         TextView t = new TextView(this) {
             @Override
             public boolean onFilterTouchEventForSecurity(MotionEvent e) {
-                // Another window lies over this screen and could hide the question. The second flag is public only from
-                // Android 10 on. Older versions may set it as well; where they do not, this changes nothing.
-                int covered = MotionEvent.FLAG_WINDOW_IS_OBSCURED | MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED;
-                if ((e.getFlags() & covered) == 0) return true;
-                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                // The second flag is public only from Android 10 on. Older versions may set it as well; where they do
+                // not, a window beside the button is not noticed.
+                boolean down = e.getAction() == MotionEvent.ACTION_DOWN;
+                if (down) partlyCovered = (e.getFlags() & MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0;
+                // Another window lies over the place of the tap itself.
+                if ((e.getFlags() & MotionEvent.FLAG_WINDOW_IS_OBSCURED) == 0) return true;
+                if (down) {
                     android.widget.Toast.makeText(getContext(), R.string.outside_covered,
                             android.widget.Toast.LENGTH_LONG).show();
                 }

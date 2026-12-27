@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
+
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -239,5 +241,16 @@ public class PanelLinkTest {
         assertEquals(1, RadarPanel.scale(800, 480), 0);
         double s = RadarPanel.scale(1920, 1080);
         assertTrue(1920 * s * 1080 * s <= 800 * 480 + 1);
+    }
+
+    /** A card on the screen must not lift Radar above an app that needs the camera for the reversing view. */
+    @Test
+    public void theLauncherDoesNotMakeRadarMoreImportant() {
+        for (int sdk = 26; sdk <= 35; sdk++) {
+            int flags = RadarPanel.bindFlags(sdk);
+            assertTrue((flags & Context.BIND_AUTO_CREATE) != 0);
+            assertEquals(sdk < 29, (flags & Context.BIND_WAIVE_PRIORITY) != 0);
+            assertEquals(sdk >= 29, (flags & Context.BIND_NOT_PERCEPTIBLE) != 0);
+        }
     }
 }

@@ -193,12 +193,13 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 - `PanelService` is exported, so **every call** checks the caller: `Binder.getCallingUid()` -> packages of this UID -> approved package **and** SHA-256
   of its signing certificate. Without approval: no picture, only `STATE_NOT_APPROVED`. Shared UIDs: refuse when more than one package fits.
 - Approval: the launcher calls `ACTION_APPROVE` with `startActivityForResult`; `ApproveActivity` takes the name from `getCallingPackage()`, never from
-  the intent. Without a result request it refuses. The user can take approvals back.
+  the intent. Without a result request it refuses. The user can take approvals back. A tap on a button that another window covers does not count. When a window
+  lies only somewhere else on the screen, a short question comes once more, because some players always have a small window of their own.
 - Treat surface, size and callback as untrusted: limits for the size, released surfaces, dead callers (`linkToDeath`), one panel per app.
 - `startRadar()` (version 3) starts Radar only for an approved caller and only as "start with the car" would: `RunPlan.withCar` decides. That needs the owner's switch
   **and** `RadarSettings.reverseChecked`, his word that the reversing picture came every time while Radar ran. A new camera takes that word back.
 - Draw with a `PictureSink` into the surface, at a low rate.
-- `RadarPanel` in `radar-client` binds, reconnects and hands over a `SurfaceView`; the sample is in [LAUNCHER_API.md](LAUNCHER_API.md).
+- `RadarPanel` in `radar-client` binds without lifting the priority of Radar, so that Android can still give the camera to the app with the reversing view, reconnects and hands over a `SurfaceView`; the sample is in [LAUNCHER_API.md](LAUNCHER_API.md).
 
 ### Switching parts on
 `outside_flags.xml` switches panel, widget and start receiver on in the manifest. All three are on. A build for one launcher can switch parts off.

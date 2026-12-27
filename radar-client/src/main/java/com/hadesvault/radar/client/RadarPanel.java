@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -118,8 +119,8 @@ public final class RadarPanel {
     }
 
     /**
-     * Starts Radar, if its owner has allowed that there with "Start with the car". Call it after a tap, or once when the
-     * launcher itself has started. The panel must be connected.
+     * Starts Radar, if its owner has allowed that there with "Start with the car". Call it after a tap, or once
+     * after each start of the player (save the boot count). The panel must be connected.
      *
      * @param answer called later on the main thread. False: not allowed, not connected, or a Radar older than version 3;
      *               after a tap open {@link #radarIntent} then
@@ -157,6 +158,15 @@ public final class RadarPanel {
         double scale = scale(width, height);
         if (scale >= 1) view.getHolder().setSizeFromLayout();
         else view.getHolder().setFixedSize((int) (width * scale), (int) (height * scale));
+    }
+
+    /**
+     * A visible launcher must not make Radar more important than it is by its own service: Android may refuse a camera
+     * to the app with the reversing view while a more important app holds it.
+     */
+    static int bindFlags(int sdk) {
+        return Context.BIND_AUTO_CREATE | (sdk < 29 ? Context.BIND_WAIVE_PRIORITY
+                : Context.BIND_NOT_FOREGROUND | Context.BIND_NOT_PERCEPTIBLE);
     }
 
     static double scale(int width, int height) {
@@ -223,7 +233,7 @@ public final class RadarPanel {
             boolean done = false;
             try {
                 done = context.bindService(new Intent(RadarContract.ACTION_PANEL).setPackage(RadarContract.PACKAGE), c,
-                        Context.BIND_AUTO_CREATE);
+                        bindFlags(Build.VERSION.SDK_INT));
             } catch (SecurityException e) {
                 // Another app uses the name, or Radar does not offer the panel.
             }

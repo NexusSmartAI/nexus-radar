@@ -9,11 +9,11 @@ from .common import REPO, TRAINING, Problem, data_dir
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="radar_train", description="From the trial recorder to the model in the app")
+    p = argparse.ArgumentParser(prog="radar_train", description="From recorded pictures to the model in the app")
     p.add_argument("--data", default=str(TRAINING / "data"), help="working folder with private pictures")
     p.add_argument("--runs", default=str(TRAINING / "runs"), help="folder for training runs and reports")
     s = p.add_subparsers(dest="step", required=True)
-    c = s.add_parser("import", help="read ZIP files of the trial recorder")
+    c = s.add_parser("import", help="read ZIP files of the recorder")
     c.add_argument("zips", nargs="+")
     c.add_argument("--trial", required=True, help="short name of this trial, for example car1")
     c.add_argument("--incomplete", action="store_true", help="go on although parts are missing")

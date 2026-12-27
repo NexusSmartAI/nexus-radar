@@ -29,7 +29,8 @@
     <string name="outside_allow">Let \"%1$s\" see the cameras</string>
     <string name="outside_not_now">Not now</string>
     <string name="outside_not_allowed">This was not possible. The app has changed, or too many apps are allowed.</string>
-    <string name="outside_covered">Another window covers this question. Close it first.</string>
+    <string name="outside_covered">Another window covers this button. Close it first.</string>
+    <string name="outside_partly_covered">Another window lies over this screen. It may have covered a part of the question. Do you want \"%1$s\" to get the live camera pictures?</string>
     <string name="outside_list_title">Apps that may show the pictures</string>
     <string name="outside_list_empty">No app is allowed.</string>
     <string name="outside_remove">Remove</string>

@@ -1,6 +1,6 @@
 # Training the detector
 
-From the trial recorder in the car to a model in the app. Everything runs on your own PC; nothing is uploaded.
+From pictures recorded in the car to a model in the app. Everything runs on your own PC; nothing is uploaded.
 **No model of our own has been trained yet.** The app has a published general one, see [its card](../models/MODEL_CARD.md). What has
 been tried so far is in the last section.
 
