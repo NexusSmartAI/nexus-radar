@@ -70,13 +70,14 @@ public class WatchTest {
 
     @Test
     public void restingIsNeverAStall() {
-        for (int took = 10; took < 950; took += 10) {
+        for (int took = 10; took < 3000; took += 10) {
             RateControl r = new RateControl();
             r.finished(0, took);
             long next = took;
             while (!r.due(next)) next++;
-            // From one answer to the next: the rest and then the next detection.
-            assertTrue(took + " ms", next - took + took < StallWatch.LIMIT_MS);
+            // From one answer to the next: the rest and then the next detection, so "next" in all.
+            assertTrue(took + " ms", next < r.stallMs());
+            assertTrue("time is left for others", took <= RateControl.MIN_INTERVAL_MS || next >= 1.5 * took);
         }
     }
 
@@ -95,6 +96,15 @@ public class WatchTest {
     }
 
     @Test
+    public void aLostScreenIsAskedForOnlyByATap() {
+        Banner b = Banner.of(SourceState.SCREEN_TAKEN, Engine.State.READY, StallWatch.State.RUNNING, AlertLevel.NONE);
+        assertEquals(Banner.SCREEN_TAKEN, b);
+        assertTrue(b.asksScreen());
+        assertFalse(b.canRetry());
+        assertFalse(b.live());
+    }
+
+    @Test
     public void bannerIsHonest() {
         for (StallWatch.State flow : StallWatch.State.values()) {
             for (AlertLevel level : AlertLevel.values()) {
@@ -105,6 +115,8 @@ public class WatchTest {
                 // A frozen picture is the more urgent message, also when the detector works or has failed.
                 assertEquals(stopped ? Banner.CAMERA_STOPPED : Banner.STOPPED,
                         Banner.of(SourceState.RUNNING, Engine.State.FAILED, flow, level));
+                assertEquals(stopped ? Banner.CAMERA_STOPPED : Banner.DETECTION_OFF,
+                        Banner.of(SourceState.RUNNING, Engine.State.SWITCHED_OFF, flow, level));
                 for (Engine.State d : Engine.State.values()) {
                     assertEquals(stopped,
                             Banner.of(SourceState.RUNNING, d, flow, level) == Banner.CAMERA_STOPPED);
@@ -120,6 +132,8 @@ public class WatchTest {
         }
         assertEquals(Banner.DANGER, Banner.of(SourceState.RUNNING, Engine.State.READY,
                 StallWatch.State.RUNNING, AlertLevel.DANGER));
+        assertEquals(Banner.TOO_SLOW, Banner.of(SourceState.RUNNING, Engine.State.READY,
+                StallWatch.State.TOO_SLOW, AlertLevel.DANGER));
         assertEquals(Banner.STOPPED, Banner.of(SourceState.RUNNING, Engine.State.READY,
                 StallWatch.State.NO_RESULTS, AlertLevel.DANGER));
     }

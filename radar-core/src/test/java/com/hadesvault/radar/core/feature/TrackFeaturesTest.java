@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.detect.Track;
+import com.hadesvault.radar.core.detect.Tracker;
 import com.hadesvault.radar.core.source.Place;
 
 import org.junit.Test;
@@ -276,14 +277,14 @@ public class TrackFeaturesTest {
         TrackMemory m = new TrackMemory();
         Look l = new Look(new BlindSpot(), Place.LEFT, 60);
         Track t = l.put(7, Kind.CAR, 0.1f, 0.4f, 0.3f, 0.8f);
-        assertFalse(m.of("a", t).lasts(true, 0, 0));
-        assertTrue(m.of("a", t).lasts(true, 50, 0));
+        assertFalse(m.of("a", t, Tracker.KEEP_MS).lasts(true, 0, 0));
+        assertTrue(m.of("a", t, Tracker.KEEP_MS).lasts(true, 50, 0));
         l.move(t, 0.3f, 0.4f, 0.5f, 0.8f, 0, 200);
-        assertTrue(m.of("a", t).speed() > 0.3f);
-        assertEquals("sources are separate", 0, m.of("b", t).speed(), 0);
+        assertTrue(m.of("a", t, Tracker.KEEP_MS).speed() > 0.3f);
+        assertEquals("sources are separate", 0, m.of("b", t, Tracker.KEEP_MS).speed(), 0);
         l.move(t, 0.9f, 0.4f, 1, 0.8f, 0, 5000);
-        assertEquals(0, m.of("a", t).speed(), 0);
+        assertEquals(0, m.of("a", t, Tracker.KEEP_MS).speed(), 0);
         m.reset("a");
-        assertFalse(m.of("a", t).lasts(true, 9000, 0));
+        assertFalse(m.of("a", t, Tracker.KEEP_MS).lasts(true, 9000, 0));
     }
 }

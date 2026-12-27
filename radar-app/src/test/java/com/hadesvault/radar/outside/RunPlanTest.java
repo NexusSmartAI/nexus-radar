@@ -45,15 +45,17 @@ public class RunPlanTest {
     @Test
     public void startWithCar() {
         for (int sdk = 26; sdk < 30; sdk++) {
-            assertEquals(CarStart.DIRECT, RunPlan.withCar(sdk, true, true, true, true, false));
+            assertEquals(CarStart.DIRECT, RunPlan.withCar(sdk, true, true, true, true, true, false));
         }
         for (int sdk = 30; sdk <= 35; sdk++) {
-            assertEquals(CarStart.ASK, RunPlan.withCar(sdk, true, true, true, true, true));
-            assertEquals(CarStart.NOTHING, RunPlan.withCar(sdk, true, true, true, true, false));
+            assertEquals(CarStart.ASK, RunPlan.withCar(sdk, true, true, true, true, true, true));
+            assertEquals(CarStart.NOTHING, RunPlan.withCar(sdk, true, true, true, true, true, false));
         }
-        assertEquals(CarStart.NOTHING, RunPlan.withCar(28, false, true, true, true, true));
-        assertEquals(CarStart.NOTHING, RunPlan.withCar(28, true, false, true, true, true));
-        assertEquals(CarStart.NOTHING, RunPlan.withCar(28, true, true, false, true, true));
-        assertEquals(CarStart.NOTHING, RunPlan.withCar(28, true, true, true, false, true));
+        assertEquals(CarStart.NOTHING, RunPlan.withCar(28, false, true, true, true, true, true));
+        assertEquals(CarStart.NOTHING, RunPlan.withCar(28, true, true, false, true, true, true));
+        assertEquals(CarStart.NOTHING, RunPlan.withCar(28, true, true, true, false, true, true));
+        assertEquals(CarStart.NOTHING, RunPlan.withCar(28, true, true, true, true, false, true));
+        assertEquals("the reversing camera was not tested", CarStart.NOTHING,
+                RunPlan.withCar(28, true, false, true, true, true, true));
     }
 }

@@ -14,7 +14,7 @@ public class TrackerTest {
 
     private void see(long now, Detection... raw) {
         post.run(raw, raw.length, PostProcessTest.LABELS, 0.5f);
-        tracker.update(post, now);
+        tracker.update(post, now, Tracker.KEEP_MS);
     }
 
     private static Detection person(float x, float size) {
@@ -40,8 +40,8 @@ public class TrackerTest {
         assertTrue(tracker.tracks[0].confirmed);
 
         Tracker slow = new Tracker();
-        slow.update(post, 0);
-        slow.update(post, 500);
+        slow.update(post, 0, Tracker.KEEP_MS);
+        slow.update(post, 500, Tracker.KEEP_MS);
         assertTrue(slow.tracks[0].confirmed);
     }
 
@@ -56,6 +56,21 @@ public class TrackerTest {
         assertEquals(1, tracker.count);
         assertEquals(id, tracker.tracks[0].id);
         see(1700);
+        assertEquals(0, tracker.count);
+    }
+
+    @Test
+    public void aSlowDetectorStillConfirmsAndForgets() {
+        PostProcess one = new PostProcess();
+        one.run(new Detection[]{person(0.5f, 0.5f)}, 1, PostProcessTest.LABELS, 0.5f);
+        long keep = 1800 * 3 / 2;
+        tracker.update(one, 0, keep);
+        tracker.update(one, 1800, keep);
+        assertTrue(tracker.tracks[0].confirmed);
+        PostProcess none = new PostProcess();
+        tracker.update(none, 3600, keep);
+        assertEquals("one miss", 1, tracker.count);
+        tracker.update(none, 5400, keep);
         assertEquals(0, tracker.count);
     }
 
@@ -96,7 +111,7 @@ public class TrackerTest {
         for (int i = 0; i <= 25; i++) {
             Detection d = person(0.5f, i % 2 == 0 ? 0.4f : 0.42f); // Trembling box.
             post.run(new Detection[]{d}, 1, PostProcessTest.LABELS, 0.5f);
-            old.update(post, i * 100);
+            old.update(post, i * 100, Tracker.KEEP_MS);
         }
         assertTrue(Math.abs(old.tracks[0].growth) < Thresholds.SLOW_GROWTH);
     }

@@ -9,6 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.R;
 import com.hadesvault.radar.core.RadarSettings;
 import com.hadesvault.radar.core.RadarState;
@@ -65,10 +66,10 @@ final class AlertsPage extends Page {
         row.setGravity(Gravity.CENTER_VERTICAL);
         View sample = new View(a);
         GradientDrawable d = new GradientDrawable();
-        d.setColor(OverlayView.PLATE | 0xFF000000);
+        d.setColor(Marks.PLATE | 0xFF000000);
         // A notice has no border, only a coloured box around what was seen.
         int border = OverlayView.border(level);
-        d.setStroke(Look.dp(a, border == 0 ? 2 : border / 2f), OverlayView.color(level));
+        d.setStroke(Look.dp(a, border == 0 ? 2 : border / 2f), Marks.color(level));
         sample.setBackground(d);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Look.dp(a, 72), Look.dp(a, 48));
         lp.rightMargin = Look.dp(a, 16);

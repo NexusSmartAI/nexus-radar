@@ -8,8 +8,8 @@ public final class RateControl {
     public static final long MIN_INTERVAL_MS = 80;
     /** Share of the time that detection may use. */
     private static final float DUTY = 0.6f;
-    /** Resting must not look like a stall, see {@link StallWatch}. */
-    private static final long MAX_REST_MS = 250;
+    /** A slower detection than this is of no use anyway. */
+    private static final long MAX_REST_MS = 1500;
 
     private float averageMs;
     private boolean measured;
@@ -26,9 +26,12 @@ public final class RateControl {
         else averageMs += (took - averageMs) * (took > averageMs ? 0.5f : 0.1f);
         measured = true;
         long rest = Math.min(MAX_REST_MS, (long) (averageMs / DUTY - averageMs));
-        // Together with the detection itself a rest must stay below the stall limit.
-        rest = Math.min(rest, Math.max(20, StallWatch.LIMIT_MS - 100 - (long) averageMs));
         nextMs = Math.max(startMs + MIN_INTERVAL_MS, endMs + rest);
+    }
+
+    /** Working and resting together never take so long, so after this time without an answer something is wrong. */
+    public synchronized long stallMs() {
+        return Math.max(StallWatch.LIMIT_MS, (long) (averageMs * 2.5f) + 200);
     }
 
     /** Average time for one picture in ms, 0 before the first. */

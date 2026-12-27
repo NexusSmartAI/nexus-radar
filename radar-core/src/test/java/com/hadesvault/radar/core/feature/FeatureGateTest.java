@@ -49,6 +49,15 @@ public class FeatureGateTest {
     }
 
     @Test
+    public void slowDetectionIsNotCalledWorking() {
+        f.modelTooSlow = true;
+        assertEquals("WORKING/TOO_SLOW", status(FeatureId.CLOSE_OBJECTS));
+        assertEquals("WORKING/NONE", status(FeatureId.PICTURE_LOST));
+        f.motion = new Motion(50, Motion.Choice.NONE);
+        assertEquals("WORKING/WAITS_FOR_SPEED", status(FeatureId.CLOSE_OBJECTS));
+    }
+
+    @Test
     public void saysWhatIsMissingFirst() {
         assertEquals("WORKING/NONE", status(FeatureId.CLOSE_OBJECTS));
         assertEquals("NOT_POSSIBLE/NOT_BUILT",
@@ -80,6 +89,10 @@ public class FeatureGateTest {
         assertEquals("WORKING/NONE", status(FeatureId.PICTURE_LOST));
         f.modelLoading = true;
         assertEquals("STOPPED/STARTING", status(FeatureId.CLOSE_OBJECTS));
+        f.modelLoading = false;
+        f.modelOff = true;
+        assertEquals("STOPPED/ENDED_THE_APP", status(FeatureId.CLOSE_OBJECTS));
+        assertEquals("WORKING/NONE", status(FeatureId.PICTURE_LOST));
         broken = true;
         assertEquals("STOPPED/FAILED", status(FeatureId.PICTURE_LOST));
         f.running = false;

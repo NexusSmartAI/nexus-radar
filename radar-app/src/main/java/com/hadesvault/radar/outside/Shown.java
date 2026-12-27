@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.R;
+import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.client.RadarContract;
 import com.hadesvault.radar.core.Banner;
 import com.hadesvault.radar.core.RadarState;
@@ -22,19 +23,25 @@ final class Shown {
         final String place;
         /** Null while the picture is live. */
         final String problem;
+        /** The same in one or two words. */
+        final String problemBrief;
         /** Null when the boxes are not up to date. */
         final Scene scene;
         final AlertLevel level;
         /** Why a live picture has no boxes, so that it does not look like "nothing there". Null when objects are looked for. */
         final String note;
+        final String noteBrief;
 
-        Tile(String id, String place, String problem, Scene scene, AlertLevel level, String note) {
+        Tile(String id, String place, String problem, String problemBrief, Scene scene, AlertLevel level, String note,
+                String noteBrief) {
             this.id = id;
             this.place = place;
             this.problem = problem;
+            this.problemBrief = problemBrief;
             this.scene = scene;
             this.level = level;
             this.note = note;
+            this.noteBrief = noteBrief;
         }
     }
 
@@ -48,20 +55,32 @@ final class Shown {
     final AlertLevel level;
     /** Empty without an alert. */
     final String alert;
+    /** Without the first word; the colour says the same. */
+    final String alertBrief;
+    /** The symbol for the alert, see {@link Symbols}; NONE without one. */
+    final int symbol;
     /** What to say when there is no picture at all. */
     final String message;
+    /** What helps then; can be empty. */
+    final String hint;
     /** RadarContract.DETECTION_... for the live pictures, or DETECTION_UNKNOWN. */
     final int detection;
+    private final List<String> ids = new ArrayList<>();
 
-    private Shown(boolean running, boolean takenAway, List<Tile> tiles, AlertLevel level, String alert, String message,
-            int detection) {
+    private Shown(boolean running, boolean takenAway, List<Tile> tiles, AlertLevel level, String alert,
+            String alertBrief, int symbol,
+            String message, String hint, int detection) {
         this.running = running;
         this.takenAway = takenAway;
         this.tiles = tiles;
         this.level = level;
         this.alert = alert;
+        this.alertBrief = alertBrief;
+        this.symbol = symbol;
         this.message = message;
+        this.hint = hint;
         this.detection = detection;
+        for (Tile t : tiles) ids.add(t.id);
     }
 
     static Shown of(Context c, RadarState s, int max) {
@@ -78,24 +97,35 @@ final class Shown {
             for (int i : ViewChoice.pick(views, s.alert.sourceId, reversing, max)) {
                 SourceView v = s.sources.get(i);
                 // The states of the detection say nothing about a missing picture.
-                int problem = v.banner.compareTo(Banner.NOT_AVAILABLE) < 0 ? Names.of(v) : R.string.outside_no_picture;
+                boolean source = v.banner.compareTo(Banner.NOT_AVAILABLE) < 0;
+                int problem = source ? Names.of(v) : R.string.outside_no_picture;
+                int problemBrief = source ? Names.brief(v.banner) : R.string.brief_no_picture;
+                boolean note = v.live() && !v.banner.live();
                 tiles.add(new Tile(v.config.id, c.getString(Names.of(v.config.place)),
-                        v.live() ? null : c.getString(problem), v.live() && v.banner.live() ? v.scene : null,
+                        v.live() ? null : c.getString(problem), v.live() ? null : c.getString(problemBrief),
+                        v.live() && v.banner.live() ? v.scene : null,
                         v.live() && v.config.id.equals(s.alert.sourceId) ? s.alert.level : AlertLevel.NONE,
-                        v.live() && !v.banner.live() ? c.getString(Names.of(v)) : null));
+                        note ? c.getString(Names.of(v)) : null, note ? c.getString(Names.brief(v.banner)) : null));
                 if (v.live()) live.add(v.banner);
             }
         }
-        int message = !s.running ? R.string.outside_stopped : s.settingUp ? R.string.outside_setting_up
-                : R.string.outside_no_picture;
+        int message = s.settingUp ? R.string.outside_setting_up : s.nothingSetUp ? R.string.outside_no_camera
+                : !s.running ? R.string.outside_stopped : R.string.outside_no_picture;
+        String hint = s.settingUp ? "" : s.nothingSetUp ? c.getString(R.string.outside_no_camera_hint)
+                : !s.running ? c.getString(R.string.outside_stopped_hint) : "";
         return new Shown(s.running, taken, tiles, s.running ? s.alert.level : AlertLevel.NONE,
-                s.running ? Names.of(c, s.alert, s) : "", c.getString(message), detection(live));
+                s.running ? Names.of(c, s.alert, s) : "",
+                s.running ? Names.brief(c, s.alert, s) : "", s.running ? Symbols.of(s.alert) : Symbols.NONE,
+                c.getString(message), hint, detection(live));
     }
 
     /** The worst of all live pictures. */
     static int detection(List<Banner> live) {
         if (live.isEmpty()) return DETECTION_UNKNOWN;
-        if (live.contains(Banner.STOPPED)) return RadarContract.DETECTION_STOPPED;
+        // Too slow counts as stopped: another app must not say that the detection is running.
+        if (live.contains(Banner.STOPPED) || live.contains(Banner.DETECTION_OFF) || live.contains(Banner.TOO_SLOW)) {
+            return RadarContract.DETECTION_STOPPED;
+        }
         if (live.contains(Banner.NOT_AVAILABLE)) return RadarContract.DETECTION_NOT_AVAILABLE;
         return live.contains(Banner.STARTING) ? RadarContract.DETECTION_STARTING : RadarContract.DETECTION_RUNNING;
     }
@@ -108,10 +138,15 @@ final class Shown {
         return "";
     }
 
+    String noteBrief() {
+        for (Tile t : tiles) {
+            if (t.note != null) return t.noteBrief;
+        }
+        return "";
+    }
+
     List<String> ids() {
-        List<String> out = new ArrayList<>(tiles.size());
-        for (Tile t : tiles) out.add(t.id);
-        return out;
+        return ids;
     }
 
     boolean live() {

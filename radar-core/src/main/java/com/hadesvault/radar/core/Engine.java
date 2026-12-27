@@ -37,13 +37,22 @@ import java.util.function.LongSupplier;
  * the newest one, and the sources take turns.
  */
 public final class Engine {
-    static final int MAX_RAW = 100;
+    static final int MAX_RAW = PostProcess.MAX_RAW;
     static final int MAX_SIDE = 1024;
     private static final int MAX_FAILURES = 3;
     /** Even with many sources an older answer must not count as working. */
     private static final long MAX_RESULT_MS = 4000;
 
-    public enum State { LOADING, READY, FAILED }
+    /**
+     * With a longer time between two looks at a source, detection is not called running: a walking person has gone several
+     * metres in the meantime, and it takes two looks before anything is shown.
+     */
+    static final long USEFUL_MS = 2000;
+    /** So a long stop of the pictures is forgotten soon. */
+    private static final long MAX_PACE_MS = 20_000;
+
+    /** SWITCHED_OFF: the library ended the app the last time, see ModelGuard. */
+    public enum State { LOADING, READY, FAILED, SWITCHED_OFF }
 
     interface Opener {
         Detector open() throws DetectorException;
@@ -65,8 +74,14 @@ public final class Engine {
         final Scene scene = new Scene();
         volatile SourceState state = SourceState.OPENING;
         volatile boolean gone;
+        /** Measured time between two looks of the detector, 0 when not known. Only the worker writes it. */
+        volatile long paceMs;
+        volatile boolean tooSlow;
         // Worker only.
         final Tracker tracker = new Tracker();
+        /** Time of the last look of the detector; 0 before the first. */
+        long lookMs;
+        long keepMs = Tracker.KEEP_MS;
         /** Features that may look now; the others start fresh when they may again. */
         final Set<FeatureId> looking = EnumSet.noneOf(FeatureId.class);
 
@@ -82,6 +97,8 @@ public final class Engine {
     /** The grey picture is needed. */
     private volatile boolean plain;
     private final Turns turns = new Turns();
+    /** The detection has its own pace: the slower the player, the rarer, while the plain features go on between. */
+    private final Turns detections = new Turns();
     private final AtomicBoolean busy = new AtomicBoolean();
     private final AtomicBoolean ticking = new AtomicBoolean();
     private final Runnable step = this::step;
@@ -104,6 +121,9 @@ public final class Engine {
     private byte[] rgb;
     private int width;
     private int height;
+    private boolean keepsShape;
+    private int currentWidth;
+    private int currentHeight;
     private Slot current;
     private boolean currentRgb;
     private boolean currentGrey;
@@ -140,8 +160,17 @@ public final class Engine {
         worker.execute(() -> load(labels, opener));
     }
 
+    /** Instead of {@link #detector}: detection stays off until the user wants to try it again. */
+    void switchedOff() {
+        state = State.SWITCHED_OFF;
+    }
+
     State state() {
         return state;
+    }
+
+    private boolean detects() {
+        return state != null && state != State.SWITCHED_OFF;
     }
 
     Alert alert() {
@@ -199,14 +228,16 @@ public final class Engine {
             s.scene.clear();
             gone.add(s);
         }
-        for (Slot s : all) s.watch.resultLimit(keepMs(all.length));
         slots = all;
+        limits();
         if (state == State.READY) {
             for (Slot s : all) s.watch.ready(clock.getAsLong());
         }
         if (gone.isEmpty()) return;
         for (Slot s : gone) {
-            if (find(all, s.config.id) == null) turns.remove(s.config.id);
+            if (find(all, s.config.id) != null) continue;
+            turns.remove(s.config.id);
+            detections.remove(s.config.id);
         }
         worker.execute(() -> {
             for (Slot s : gone) {
@@ -244,12 +275,18 @@ public final class Engine {
     }
 
     private StallWatch.State flow(Slot s) {
-        StallWatch.State now = s.watch.check(clock.getAsLong(), state != null);
-        return now != StallWatch.State.NO_FRAMES && s.frozen.frozen() ? StallWatch.State.FROZEN : now;
+        StallWatch.State now = s.watch.check(clock.getAsLong(), detects());
+        if (now != StallWatch.State.NO_FRAMES && s.frozen.frozen()) return StallWatch.State.FROZEN;
+        return now == StallWatch.State.RUNNING && detects() && s.tooSlow ? StallWatch.State.TOO_SLOW : now;
     }
 
-    private static long keepMs(int sources) {
-        return Math.min(MAX_RESULT_MS, StallWatch.LIMIT_MS * Math.max(1, sources));
+    private long keepMs() {
+        return Math.min(MAX_RESULT_MS, detections.stallMs() * Math.max(1, slots.length));
+    }
+
+    private void limits() {
+        long ms = keepMs();
+        for (Slot s : slots) s.watch.resultLimit(s.tooSlow ? Math.max(ms, 2 * s.paceMs) : ms);
     }
 
     private static Slot find(Slot[] all, String id) {
@@ -270,14 +307,20 @@ public final class Engine {
         boolean ready = state == State.READY;
         boolean grey = plain;
         if (!ready && !grey) return false;
-        turns.offered(id, now); // Also while busy, otherwise one source could always come first.
+        // Also while busy, otherwise one source could always come first.
+        if (grey) turns.offered(id, now);
+        if (ready) detections.offered(id, now);
         if (!busy.compareAndSet(false, true)) return false;
-        if (!turns.due(id, now)) {
+        ready = ready && detections.due(id, now);
+        if (!ready && !(grey && turns.due(id, now))) {
             busy.set(false);
             return false;
         }
         try {
-            if (ready) frame.rgb(rgb, width, height);
+            if (ready) {
+                fit(frame.width(), frame.height());
+                frame.rgb(rgb, currentWidth, currentHeight);
+            }
             if (grey) frame.grey(this.grey, Sight.GREY_W, Sight.GREY_H);
             currentGrey = grey;
             current = s;
@@ -291,6 +334,16 @@ public final class Engine {
             listener.onFault("frame", e);
             return false;
         }
+    }
+
+    /** The size of the picture for the detector, see {@link Detector#keepsShape()}. */
+    private void fit(int w, int h) {
+        currentWidth = width;
+        currentHeight = height;
+        if (!keepsShape || w < 1 || h < 1) return;
+        float scale = Math.min((float) width / w, (float) height / h);
+        currentWidth = Math.max(1, Math.min(width, Math.round(w * scale)));
+        currentHeight = Math.max(1, Math.min(height, Math.round(h * scale)));
     }
 
     /** About four times a second: for the features without pictures, and to end old alerts. */
@@ -322,6 +375,7 @@ public final class Engine {
             rgb = new byte[w * h * 3];
             width = w;
             height = h;
+            keepsShape = detector.keepsShape();
             this.labels = labels;
             state = State.READY;
             for (Slot s : slots) s.watch.ready(clock.getAsLong());
@@ -334,11 +388,17 @@ public final class Engine {
     private void step() {
         Slot s = current;
         long start = clock.getAsLong();
+        long plainStart = start;
         try {
             if (closed || s.gone) return;
             boolean frozen = currentGrey && s.frozen.look(grey, start, motion);
             boolean seen = currentRgb && detector != null && detect(s);
             long now = clock.getAsLong();
+            if (currentRgb) {
+                detections.finished(start, now);
+                limits();
+                plainStart = now;
+            }
             sight.objects = seen ? s.tracker : null;
             sight.grey = currentGrey ? grey : null;
             for (Feature f : features) {
@@ -356,16 +416,18 @@ public final class Engine {
             alert(now);
             listener.onChange();
         } finally {
-            turns.finished(start, clock.getAsLong());
+            if (currentGrey) turns.finished(plainStart, clock.getAsLong());
             busy.set(false);
         }
     }
 
     private boolean detect(Slot s) {
         try {
-            int n = detector.detect(rgb, raw);
+            int n = detector.detect(rgb, currentWidth, currentHeight, raw);
             post.run(raw, n, labels, minScore);
-            s.tracker.update(post, clock.getAsLong());
+            long now = clock.getAsLong();
+            pace(s, now);
+            s.tracker.update(post, now, s.keepMs);
             for (int i = 0; i < s.tracker.count; i++) s.tracker.tracks[i].level = AlertLevel.NONE;
             failures = 0;
             return true;
@@ -374,6 +436,21 @@ public final class Engine {
             else listener.onFault("detect", e);
             return false;
         }
+    }
+
+    /**
+     * The sources share one detector, so on a slow player each one is looked at rarely. Objects must be remembered from one
+     * look to the next, and when that takes too long, the user must know it.
+     */
+    private void pace(Slot s, long now) {
+        if (s.lookMs != 0) {
+            long gap = Math.min(MAX_PACE_MS, now - s.lookMs);
+            s.paceMs = s.paceMs == 0 ? gap : (s.paceMs + gap) / 2;
+        }
+        s.lookMs = now;
+        // Leaving needs a clearly better pace, so that the message does not flicker.
+        s.tooSlow = s.paceMs > (s.tooSlow ? USEFUL_MS * 4 / 5 : USEFUL_MS);
+        s.keepMs = Math.max(Tracker.KEEP_MS, Math.min(MAX_RESULT_MS, s.paceMs * 3 / 2));
     }
 
     private void onTick() {
@@ -417,7 +494,8 @@ public final class Engine {
         sight.flow = flow(s);
         sight.motion = motion;
         sight.now = now;
-        arbiter.begin(id, s.config.id, now, keepMs(slots.length));
+        sight.keepMs = s.keepMs;
+        arbiter.begin(id, s.config.id, now, keepMs());
         try {
             f.look(sight, arbiter);
             featureFailures[id.ordinal()] = 0;

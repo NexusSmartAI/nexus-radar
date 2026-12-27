@@ -16,8 +16,16 @@ The Java sources are the exact contract; this is the map to them.
 - Several builds at once: `-PradarBuildDir=<folder>/build --project-cache-dir <folder>/cache`, one folder per task.
 - Release signing is used only when `RADAR_KEYSTORE`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS` and `RADAR_KEY_PASSWORD` are all
   set. Otherwise the release APK is unsigned.
-- `LICENSE` and `NOTICE` are copied into the APK as assets (`legal/`); the page behind "About" shows them.
-- No runtime dependency. Tests are plain JVM tests with JUnit 4; Android classes are empty stubs there, so keep rules free of Android.
+- `LICENSE`, `NOTICE` and the folder `licenses` are copied into the APK as assets (`legal/`); the page behind "About" shows them.
+- One runtime dependency: `com.microsoft.onnxruntime:onnxruntime-android` in `radar-core`, for the detector. No other without an issue. Only arm64-v8a and
+  armeabi-v7a go into the APK, compressed; Android unpacks them when it installs the app.
+- `check<Variant>Privacy` stops the build when the merged manifest contains `INTERNET`, `ACCESS_NETWORK_STATE` or anything of onnxruntime. It runs with each
+  `assemble` and `check` and writes the permissions to `radar-app/privacy/<variant>.txt` in the build folder.
+- `-PradarOrtTest=true` adds the desktop version of ONNX Runtime to the tests, so that `RealModelTest` runs the real model on the PC; else it skips itself.
+  `-PradarTestJava=<java program>` chooses another Java for the tests: on Windows the library needs a newer msvcp140.dll than some JDKs bring.
+  The variable `RADAR_PICTURES` names a folder with `.ppm` pictures to look at; the found kinds are printed. `RADAR_SCORE` is the least score. With them the
+  test always runs again. Never add private pictures to the repository.
+- Tests are plain JVM tests with JUnit 4; Android classes are empty stubs there, so keep rules free of Android.
 - Lint does not run offline. Check "Added in API level" of every call: the app starts at API 26, the first real player has API 28.
 
 ## 2. Modules and owners
@@ -26,7 +34,7 @@ The Java sources are the exact contract; this is the map to them.
 
 | Owner | Files |
 |---|---|
-| architect | Gradle files, manifests, `core/*.java`, `core/detect/`, `radar-app`: `RadarApp`, `Names`, `strings_shared.xml`, `colors.xml`, `themes.xml`, this file |
+| architect | Gradle files, manifests, `core/*.java`, `core/detect/`, `radar-app`: `RadarApp`, `Names`, `Symbols`, `Marks`, resources starting with `kind_`, `strings_shared.xml`, `colors.xml`, `themes.xml`, this file |
 | sources | `core/source/` |
 | features | `core/feature/` |
 | surfaces | `radar-app`: `ui/`, `strings_ui.xml`, resources starting with `ui_` |
@@ -93,7 +101,8 @@ class Turns { void offered(id, now); boolean due(id, now); void finished(startMs
   If the very first opening of the factory app is refused, Radar hears nothing; only the test in the car shows that.
 - Only sources that the user has confirmed (`RadarSettings.confirmed()`) are opened and shown. An unfinished one is open only inside its set-up.
 - Started with the car, cameras that are busy from the start count too, because the car may have been started in reverse gear.
-- `ScreenLink` is the one screen capture for all parts. A black part is `BLOCKED`; a part without any change for 3 s gives no pictures.
+- `ScreenLink` is the one screen capture for all parts. Android 9 lets only one app read the screen, and a new one ends the old. Then the state is `SCREEN_TAKEN`: Radar says so,
+  gives no alert tone, and asks again only after a tap, so it never fights with a recorder. A black part is `BLOCKED`; a part without any change for 3 s gives no pictures.
 - Each screen part has a **fixed place** that the user marks, for example a button or the drawn car of the 360 picture. `Anchor` keeps a coarse print of it
   in the settings, and `AnchorWatch` compares it before each picture. When it does not fit, the state is `NOT_SHOWN` and nobody gets a picture. A part without a
   print cannot be confirmed. **Limits:** something that covers only the part and not its fixed place is not noticed, and other day or night colours of the 360 app
@@ -121,12 +130,41 @@ interface Hints { void add(AlertLevel level, Kind kind, int objectId); }
 - `FeatureStatus.missing` names chosen views that are not watched now; then the feature works only partly and must not be shown as "Working".
 - `FeatureGate` alone decides about working, needs set-up, not possible, stopped. It first asks for what the user can not change.
 - `Arbiter` makes the one `Alert` of all hints: highest level, then the shown one, then the order of `FeatureId`; hold time, cool-down, tones.
-  A hint lives until the next look at the same source, at most 1 s per open source (4 s at most).
+  A hint lives until the next look at the same source, 1 s per open source or longer when the detection is slow (4 s at most).
 - A feature that throws three times in a row is stopped until the next start, and is shown as "it had a fault".
 - `Motion`: speed or NaN, plus the driver's choice PARKING or REVERSING. A known speed counts more than the choice. The choice replaces a missing speed
   for slow features, but not for "standing". GPS does not know the direction, so crossing traffic needs REVERSING.
 - Conditions of each feature are in `package-info.java`. `LOW_OBSTACLE` has a rule but waits for the classes cone, pole and kerb in `Kind`; `TIRED_DRIVER` is not built.
-- **Open:** a trained model and its runtime, and tuning every threshold with pictures from a car.
+- **Open:** a model trained for car cameras, and tuning every threshold with pictures from a car.
+
+### Detector: `core/detect`
+```java
+interface DetectorRuntime { String name(); Detector open(ModelFile model); static DetectorRuntime installed(); }   // now OrtRuntime
+interface Detector { int width(); int height(); boolean keepsShape(); int detect(byte[] rgb, int width, int height, Detection[] out); }
+```
+- `ModelFile` checks the files in the assets, see [models/README.md](../models/README.md). With `fit=letterbox` the engine gives a picture in its own shape, and the detector fills
+  the rest; boxes are always shares of the picture.
+- `OrtRuntime`: processor only, two threads that rest between pictures, buffers made once. ONNX Runtime sends reports about its use to its maker by default. Here
+  `ORT_DISABLE_TELEMETRY` is set **before** the library is loaded, and `setTelemetry(false)` after it; if the first fails, there is no detection. Its provider and its
+  two internet permissions are taken out of the manifest. The library works without them.
+- **A library cannot take them out for the app that includes it.** Who uses `radar-core` must copy the three lines with `tools:node="remove"` from the manifest of `radar-app`.
+- `ModelGuard`: native code can end the whole app. A file is on the disk only while the model is opened and during each of the first 10 detections, never between them, so a
+  player that loses its power without a picture is no reason. If the app ended while the file was there, the next start
+  leaves detection off (`Banner.DETECTION_OFF`), the plain features run, and only "Try again" uses the model again. So the app cannot fall into a loop. The player
+  may also end the app for another reason in that moment; then detection is off without need.
+- The pace: pictures go to the sinks first. `Engine` has its own turns for detections, which rest longer after a slow one, up to 1.5 s. The plain features go on between them.
+- The sources share one detector. `Engine.pace` measures the time between two looks at the same source and gives 1.5 times of it, at least 700 ms and at most 4 s, to `Tracker` and
+  `TrackMemory`; with a fixed time a slow player would never see an object twice and so never show one. Above `USEFUL_MS` (2 s) the flow is `TOO_SLOW`: `Banner.TOO_SLOW` instead of
+  "running", no boxes, and the model features say "Too slow". Their warnings still come, but late or not at all. With four sources that is about 300 ms for one detection.
+  Below that limit, something that moves fast can still be missed, because it is somewhere else at the next look.
+
+### Symbols
+- `Symbols` has one drawing for each `Kind` (`kind_*.xml`, own work), and one for "something moved". `Marks` draws boxes and symbols on Radar's screen, in panel, window and widget,
+  so all look the same. `MarkSpot` decides the place: on a big box, beside a small one.
+- `Scene` has the most urgent object first; it is drawn last, on top. The level shows in the colour **and** in the width of the line.
+- No text of `Painter` is smaller than 18 sp. `TextFit` first makes a text smaller, then takes the brief one of `Names.brief`, and only then cuts it. The reason for missing boxes
+  stands once for all views; it gives way to an alert when there is no room.
+- `onDraw` and `Painter.draw` allocate nothing for a picture of the same size and content.
 
 ### Surfaces and outside: what they get
 ```java
@@ -136,7 +174,7 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 ```
 - `RadarState` does not change: `running`, `settingUp`, `sources` (`SourceView`), `alert`, `features`, `motion`, `model`.
 - Show a picture only while `SourceView.live()`, and boxes only while `banner.live()`. Cover old pictures. A live picture without boxes needs the text of its banner,
-  for example "Detection is not available".
+  for example "Detection is starting".
 - `state.soundFailed`: the player did not play the last tone. Do not show "Sound on" then. `Sounder` tries again with a later alert.
 - `scene.copyTo(own)`; never read the fields of a shared `Scene`.
 - `Names` has the texts for alerts, places, states and features, the same on all surfaces.
@@ -146,7 +184,7 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 - `state.otherApp`: do not cover the screen now. The floating window goes away then, and also while the driver has chosen reversing.
 - Texts for a source come from `Names.of(SourceView)`, because a part of the screen needs other words than a camera.
 - The camera set-up does not open, and closes, while the speed is known and above `STANDING_MAX`.
-- `RadarService.startWithScreen` hands over the answer to Android's screen question. `startSetUp` does it for an open set-up while Radar is stopped; nothing is saved for that. `Radar.start(false)` is only for "start with the car".
+- `RadarService.startWithScreen` hands over the answer to Android's screen question. `startSetUp` does it for an open set-up while Radar is stopped; nothing is saved for that. `Radar.start(false)` is only for "start with the car" and `startRadar()`.
 - A player that uses only a part of the screen works without the camera permission.
 - **Not done:** no screen, widget, panel or window has been seen on a device yet; see [TEST_ON_CAR.md](TEST_ON_CAR.md).
 
@@ -157,7 +195,8 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 - Approval: the launcher calls `ACTION_APPROVE` with `startActivityForResult`; `ApproveActivity` takes the name from `getCallingPackage()`, never from
   the intent. Without a result request it refuses. The user can take approvals back.
 - Treat surface, size and callback as untrusted: limits for the size, released surfaces, dead callers (`linkToDeath`), one panel per app.
-- The panel does not start Radar; the user does that in Radar.
+- `startRadar()` (version 3) starts Radar only for an approved caller and only as "start with the car" would: `RunPlan.withCar` decides. That needs the owner's switch
+  **and** `RadarSettings.reverseChecked`, his word that the reversing picture came every time while Radar ran. A new camera takes that word back.
 - Draw with a `PictureSink` into the surface, at a low rate.
 - `RadarPanel` in `radar-client` binds, reconnects and hands over a `SurfaceView`; the sample is in [LAUNCHER_API.md](LAUNCHER_API.md).
 
@@ -175,7 +214,7 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 | `SYSTEM_ALERT_WINDOW` | small floating window; the user allows it in the Android settings |
 | `RECEIVE_BOOT_COMPLETED` | "start with the car", off at first |
 
-There is no `INTERNET` permission, and none may be added. No storage permission: reports go where the user saves them.
+There is no `INTERNET` permission, and none may be added; the build checks it. No storage permission: reports go where the user saves them.
 
 Android limits to know:
 - Service types: `camera` exists from API 30, `mediaProjection` and `location` from 29. From 34 a type may be used only when its permission is granted.

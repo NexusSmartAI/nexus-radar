@@ -1,0 +1,4 @@
+# The checksums of these files must be right on every computer, so their line ends are never changed.
+models/assets/** -text
+models/MODEL_CARD.md -text
+models/SHA256SUMS -text

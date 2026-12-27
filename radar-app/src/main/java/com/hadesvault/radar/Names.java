@@ -2,6 +2,7 @@ package com.hadesvault.radar;
 
 import android.content.Context;
 
+import com.hadesvault.radar.core.Banner;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
 import com.hadesvault.radar.core.detect.Kind;
@@ -20,11 +21,17 @@ public final class Names {
     /** "Careful: Person, rear"; empty without an alert. */
     public static String of(Context c, Alert alert, RadarState state) {
         if (alert.level == AlertLevel.NONE) return "";
-        String what = c.getString(alert.kind == null ? of(alert.feature) : of(alert.kind));
-        SourceView s = state.source(alert.sourceId);
-        if (s != null) what = c.getString(R.string.alert_at, what, c.getString(of(s.config.place)));
+        String what = brief(c, alert, state);
         return c.getString(alert.level == AlertLevel.DANGER ? R.string.alert_danger
                 : alert.level == AlertLevel.WARNING ? R.string.alert_warning : R.string.alert_notice, what);
+    }
+
+    /** "Person, rear"; empty without an alert. Only where the level is shown in another way. */
+    public static String brief(Context c, Alert alert, RadarState state) {
+        if (alert.level == AlertLevel.NONE) return "";
+        String what = c.getString(alert.kind == null ? of(alert.feature) : of(alert.kind));
+        SourceView s = state.source(alert.sourceId);
+        return s == null ? what : c.getString(R.string.alert_at, what, c.getString(of(s.config.place)));
     }
 
     public static String of(Context c, FeatureStatus s) {
@@ -45,6 +52,7 @@ public final class Names {
         if (s.reason == Reason.WAITS_FOR_SPEED) return c.getString(R.string.reason_waits_speed);
         if (s.reason == Reason.WAITS_FOR_REVERSING) return c.getString(R.string.reason_waits_reversing);
         if (s.reason == Reason.WAITS_FOR_LINES) return c.getString(R.string.reason_waits_lines);
+        if (s.reason == Reason.TOO_SLOW) return c.getString(R.string.reason_too_slow);
         switch (s.state) {
             case WORKING: return c.getString(R.string.status_working);
             case NEEDS_SETUP: return c.getString(R.string.status_needs_setup, c.getString(of(s.reason)));
@@ -68,6 +76,8 @@ public final class Names {
             case WAITS_FOR_SPEED: return R.string.reason_waits_speed;
             case WAITS_FOR_REVERSING: return R.string.reason_waits_reversing;
             case WAITS_FOR_LINES: return R.string.reason_waits_lines;
+            case TOO_SLOW: return R.string.reason_too_slow;
+            case ENDED_THE_APP: return R.string.reason_ended_the_app;
             default: return R.string.reason_failed;
         }
     }
@@ -126,10 +136,39 @@ public final class Names {
             case SCREEN_AWAY: return R.string.state_screen_away;
             case ASK_SCREEN: return R.string.state_ask_screen;
             case SOURCE_UNAVAILABLE: return R.string.state_unavailable;
+            case SCREEN_TAKEN: return R.string.state_screen_taken;
             case NOT_AVAILABLE: return R.string.state_not_available;
+            case DETECTION_OFF: return R.string.state_detection_off;
             case STARTING: return R.string.state_starting;
             case STOPPED: return R.string.state_stopped;
+            case TOO_SLOW: return R.string.state_too_slow;
             default: return R.string.state_watching;
+        }
+    }
+
+    /** The same as {@link #of(SourceView)} in one or two words, for small pictures. */
+    public static int brief(Banner b) {
+        switch (b) {
+            case OPENING: return R.string.brief_opening;
+            case RESTING: return R.string.brief_resting;
+            case NO_CAMERA: return R.string.brief_no_camera;
+            case CAMERA_IN_USE: return R.string.brief_in_use;
+            case CAMERA_LOST: return R.string.brief_lost;
+            case CAMERA_LIMIT: return R.string.brief_limit;
+            case CAMERA_PAUSED: return R.string.brief_paused;
+            case CAMERA_BLOCKED: return R.string.brief_blocked;
+            case CAMERA_FAILED: return R.string.brief_failed;
+            case CAMERA_STOPPED: return R.string.brief_frozen;
+            case SCREEN_AWAY: return R.string.brief_screen_away;
+            case ASK_SCREEN: return R.string.brief_ask_screen;
+            case SCREEN_TAKEN: return R.string.brief_screen_taken;
+            case SOURCE_UNAVAILABLE: return R.string.brief_unavailable;
+            case NOT_AVAILABLE: return R.string.brief_not_available;
+            case DETECTION_OFF: return R.string.brief_detection_off;
+            case STARTING: return R.string.brief_starting;
+            case STOPPED: return R.string.brief_stopped;
+            case TOO_SLOW: return R.string.brief_too_slow;
+            default: return R.string.brief_watching;
         }
     }
 

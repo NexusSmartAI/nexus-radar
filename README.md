@@ -28,8 +28,8 @@ camera to a 360 system, shows their pictures and tells you what it notices.
 **This is early development. Do not rely on it.**
 
 - It has **not been tried in a car**, on a car player or with a real camera yet.
-- There is **no trained model yet**, so the features that recognise people and vehicles **do not work**. The app shows
-  them as "Not possible here".
+- People, vehicles and animals are looked for with a **small general model** that was not made for car cameras. It misses
+  things and sees things that are not there. [What we know about it](models/MODEL_CARD.md).
 - **Test your reversing camera first.** Radar may use the same camera. If the reversing picture is late, black or missing
   while Radar runs, remove that camera in Radar and test again, or do not use the app.
 
@@ -65,7 +65,7 @@ The debug APK is in `radar-app/build/outputs/apk/debug`. More: [build and sign](
     </td>
     <td align="center" width="50%">
       <img src="docs/pictures/car-from-above.svg" alt="Drawing of a car from above with four cameras and the ground that each of them watches" />
-      <i><b>Views</b>: what each camera is for. * does not work yet</i>
+      <i><b>Views</b>: what each camera is for. * experimental</i>
     </td>
   </tr>
 </table>
@@ -74,7 +74,7 @@ The debug APK is in `radar-app/build/outputs/apk/debug`. More: [build and sign](
 
 ## What you get
 
-Written, but so far tried only in tests on a PC, with drawn pictures:
+Written, but so far tried only in tests on a PC. These work with ordinary image processing:
 
 - **Your cameras on one screen.** 1, 2 or 4 pictures, or the top view of a 360 system that already makes one.
 - **Something moved near the car**, while you stand. It needs the speed from GPS, so it does not work without reception.
@@ -84,8 +84,10 @@ Written, but so far tried only in tests on a PC, with drawn pictures:
 - **Three more places to see it.** A home screen widget, a small floating window, and a live panel inside launchers that
   support it.
 
-Not working until there is a trained model:
+**Experimental**, because they need the detection model:
 
+- a symbol on each person, vehicle or animal that is found: walking person, bicycle, motorcycle, car, bus, truck, train, dog,
+  cat, cow, elephant, horse or sheep. A three-wheeler has none; it may be seen as a car or a truck
 - people, animals and vehicles close to the car, and crossing traffic while reversing
 - a vehicle beside you, and traffic from behind before you open a door
 - the car ahead: it has driven off, you close in fast, or you are too close
@@ -96,7 +98,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
 
 - **Honest.** Each feature says whether it works now, waits, needs set-up, is stopped or is not possible, and why. Radar
   never says that the way is clear.
-- **Private.** The app has no internet permission. Pictures are not recorded or saved. Another app gets them only if you
+- **Private.** The app has no internet permission, and the build stops if a library brings one. Pictures are not recorded or saved. Another app gets them only if you
   allow it, or if you add the widget.
 - **Reversing comes first.** Radar closes its cameras when it notices that another app uses one, and waits for your tap.
   It cannot notice every reversing view, so test yours.
@@ -108,7 +110,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
 - A car player or other device with Android 8.0 or newer.
 - At least one camera that Android gives to apps, or a 360 picture that is visible on the screen. Many players keep their
   360 cameras for their own app. Radar can then try to read a part of the screen, but some players show that part as black.
-- GPS with reception. Without it, only the camera trouble notices work in this version, besides the pictures.
+- GPS with reception. Without it, only the camera trouble notices, the pictures and the symbols work by themselves.
 
 ## Documentation
 
@@ -122,7 +124,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
 
 - [Architecture](docs/ARCHITECTURE.md) and [specification](docs/SPEC.md)
 - [Show the panel in your launcher](docs/LAUNCHER_API.md)
-- [The model](models/README.md) and [how to train one](training/README.md)
+- [The model](models/README.md), [its limits](models/MODEL_CARD.md) and [how to train one](training/README.md)
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)
 
 ## Good to know
@@ -138,6 +140,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
 ## License
 
 [Apache License 2.0](LICENSE), without any warranty. See also [NOTICE](NOTICE). In the app: **Settings**, **About and
-notices**, **Read the licence**.
+notices**, **Read the licences**. The app also contains ONNX Runtime (MIT, Microsoft) and
+YOLOX-Nano (Apache 2.0, Megvii).
 
 Developed and maintained by [Hades Vault - Sri Lanka](https://hadesvault.com)

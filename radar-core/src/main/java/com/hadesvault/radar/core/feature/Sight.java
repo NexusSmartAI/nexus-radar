@@ -19,6 +19,8 @@ public final class Sight {
     public long now;
     /** Followed objects of this source; null on a tick, and when the detector did not look at this picture. */
     public Tracker objects;
+    /** How long an object may be missing, at least Tracker.KEEP_MS; longer when this source is looked at rarely. */
+    public long keepMs = Tracker.KEEP_MS;
     /** GREY_W * GREY_H brightness values 0 to 255, upright and row by row; null on a tick. The whole picture is stretched to it. */
     public byte[] grey;
 }

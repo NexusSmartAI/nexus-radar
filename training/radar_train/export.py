@@ -1,7 +1,6 @@
-"""Steps 9 and 11: PyTorch to ncnn, and the folder that goes into the app with its checksums."""
+"""Steps 9 and 11: PyTorch to ONNX, and the folder that goes into the app with its checksums."""
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -9,66 +8,31 @@ import numpy as np
 from . import card
 from .classes import MODEL_CLASSES
 from .common import REPO, Problem, load_picture, read_bytes, read_json, sha256, write_bytes, write_text
-from .detect import NcnnModel, TorchModel, to_input
+from .detect import INPUT, OUTPUT, OnnxModel, TorchModel, to_input
 from .prepare import SIZE
 
 ASSETS = REPO / "models" / "assets" / "detector"
 SUMS = "SHA256SUMS"
 # The same limits as ModelFile.java.
 MAX_FILE = 64 * 1024 * 1024
-MAGIC = b"7767517"
 
 
-def focus_kernel():
-    """
-    YOLOX begins by taking every second pixel in four ways. Written as a 2x2 convolution with stride 2 it gives
-    the same numbers and needs no special layer in ncnn. Shape 12 x 3 x 2 x 2.
-    """
-    kernel = np.zeros((12, 3, 2, 2), dtype=np.float32)
-    # Order of YOLOX: top left, bottom left, top right, bottom right.
-    for part, (row, col) in enumerate(((0, 0), (1, 0), (0, 1), (1, 1))):
-        for channel in range(3):
-            kernel[part * 3 + channel, channel, row, col] = 1
-    return kernel
+def model_mark(model):
+    """The checksum ties report, card and app to the same model."""
+    return sha256(model)
 
 
-def model_mark(param, weights):
-    """One checksum for both files; ties report, card and app to the same model."""
-    return f"{sha256(param)}-{sha256(weights)}"
-
-
-def to_ncnn(checkpoint, pnnx, out):
-    """Not run yet: needs torch, YOLOX and the pnnx program."""
+def to_onnx(checkpoint, out):
+    """Not run yet: needs torch and YOLOX."""
     from .train import EXP
     model = TorchModel(checkpoint, exp_file=EXP)
-    torch = model.torch
-
-    class Focus(torch.nn.Module):
-        def __init__(self, old):
-            super().__init__()
-            self.take = torch.nn.Conv2d(3, 12, 2, 2, bias=False)
-            self.take.weight.data = torch.from_numpy(focus_kernel())
-            self.conv = old.conv
-
-        def forward(self, x):
-            return self.conv(self.take(x))
-
-    net = model.model.cpu()
-    net.backbone.backbone.stem = Focus(net.backbone.backbone.stem)
     out.mkdir(parents=True, exist_ok=True)
-    traced = out / "radar.pt"
-    with torch.no_grad():
-        torch.jit.trace(net.eval(), torch.zeros(1, 3, SIZE, SIZE)).save(str(traced))
-    try:
-        code = subprocess.run([str(pnnx), traced.name, f"inputshape=[1,3,{SIZE},{SIZE}]"], cwd=out,
-                              check=False).returncode
-    except OSError as e:
-        raise Problem(f"Cannot start pnnx: {e.strerror}") from None
-    param, weights = out / "radar.ncnn.param", out / "radar.ncnn.bin"
-    if code or not param.exists() or not weights.exists():
-        raise Problem(f"pnnx failed with code {code}")
-    check_param(param)
-    return {"param": str(param), "weights": str(weights)}
+    path = out / "radar.onnx"
+    with model.torch.no_grad():
+        model.torch.onnx.export(model.model.cpu(), model.torch.zeros(1, 3, SIZE, SIZE), str(path), opset_version=17,
+                                input_names=[INPUT], output_names=[OUTPUT], dynamo=False)
+    check_onnx(path)
+    return path
 
 
 def largest_difference(a, b):
@@ -81,10 +45,10 @@ def largest_difference(a, b):
     return float(np.abs(a[seen, :4] - b[seen, :4]).max()), float(np.abs(a[:, 4:] - b[:, 4:]).max())
 
 
-def compare(data, checkpoint, param, weights, pictures=20):
+def compare(data, checkpoint, exported, pictures=20):
     """The exported model must give the same answers as the trained one. Not run yet."""
     from .train import EXP
-    first, second = TorchModel(checkpoint, exp_file=EXP), NcnnModel(param, weights, SIZE)
+    first, second = TorchModel(checkpoint, exp_file=EXP), OnnxModel(exported, SIZE)
     files = sorted((data / "coco" / "val").glob("*.jpg"))[:pictures]
     if not files:
         raise Problem("There are no validation pictures")
@@ -98,39 +62,39 @@ def compare(data, checkpoint, param, weights, pictures=20):
     return {"pictures": len(files), "largest_box_difference": worst[0], "largest_score_difference": worst[1]}
 
 
-def check_param(path):
-    text = read_bytes(path, MAX_FILE)
-    if text.split(b"\n", 1)[0].strip() != MAGIC:
-        raise Problem(f"{path} is not an ncnn param file")
-    words = set(re.split(rb"\s+", text))
-    if b"in0" not in words or b"out0" not in words:
-        raise Problem(f"{path} has no in0 and out0")
+def check_onnx(path):
+    """A rough look only, without a library for ONNX; the app and predict open it for real."""
+    data = read_bytes(path, MAX_FILE)
+    if data[:1] != b"\x08":  # The version number of the format comes first.
+        raise Problem(f"{path} is not an ONNX file")
+    if INPUT.encode() not in data or OUTPUT.encode() not in data:
+        raise Problem(f"{path} has no {INPUT} and {OUTPUT}")
 
 
-def package(param, weights, report, facts, target=ASSETS):
+def package(model, report, facts, target=ASSETS):
     """
     Writes the asset folder, the model card and the checksums. Refuses a model without a test report of exactly
-    this model. target is models/assets/detector; card and checksums go into models.
+    this model. target is models/assets/detector; card and checksums go into models. What was in target is removed.
     """
-    for f in (param, weights):
-        size = Path(f).stat().st_size if Path(f).is_file() else 0
-        if not 0 < size <= MAX_FILE:
-            raise Problem(f"{f}: the size must be 1 byte to 64 MB")
-    check_param(param)
+    size = Path(model).stat().st_size if Path(model).is_file() else 0
+    if not 0 < size <= MAX_FILE:
+        raise Problem(f"{model}: the size must be 1 byte to 64 MB")
+    check_onnx(model)
     result = read_json(report)
-    mark = model_mark(param, weights)
+    mark = model_mark(model)
     if not isinstance(result, dict) or result.get("model") != mark:
-        raise Problem("The test report is of another model. Run predict and report with these files.")
+        raise Problem("The test report is of another model. Run predict and report with this file.")
     models = target.parent.parent
     text = card.fill(models / "MODEL_CARD_TEMPLATE.md", result, facts, mark)
+    content = read_bytes(model, MAX_FILE)
     shutil.rmtree(target, ignore_errors=True)
-    write_bytes(target / "radar.param", read_bytes(param, MAX_FILE))
-    write_bytes(target / "radar.bin", read_bytes(weights, MAX_FILE))
+    write_bytes(target / "radar.onnx", content)
     write_text(target / "labels.txt", "\n".join(MODEL_CLASSES))
+    # stretch: prepare fills the whole square with each view, so the app must do the same.
     write_text(target / "model.properties", "\n".join([
-        "format=1", "runtime=ncnn", "labels=labels.txt", f"labels.sha256={sha256(target / 'labels.txt')}",
-        "file.1=radar.param", f"sha256.1={sha256(target / 'radar.param')}",
-        "file.2=radar.bin", f"sha256.2={sha256(target / 'radar.bin')}"]) + "\n")
+        "format=1", "runtime=onnxruntime", "fit=stretch", "labels=labels.txt",
+        f"labels.sha256={sha256(target / 'labels.txt')}",
+        "file.1=radar.onnx", f"sha256.1={sha256(target / 'radar.onnx')}"]) + "\n")
     write_text(models / "MODEL_CARD.md", text)
     write_sums(models)
     return {"model": mark, "folder": str(target)}
@@ -153,7 +117,7 @@ def check_sums(models):
     if not path.exists():
         if _summed(models):
             raise Problem(f"There are model files, but no {SUMS}")
-        return {"files": 0, "note": "There is no model yet"}
+        return {"files": 0, "note": "There is no model"}
     wanted = {}
     for line in path.read_text("utf-8").splitlines():
         m = re.fullmatch(r"([0-9a-f]{64})  (\S.*)", line)

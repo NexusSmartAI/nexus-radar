@@ -110,7 +110,7 @@
 
     <string name="features_title">Features</string>
     <string name="features_sum">Now: %1$d working, %2$d only partly, %3$d waiting, %4$d need set-up, %5$d stopped, %6$d not possible</string>
-    <string name="features_text">Tap a feature to switch it on or off. \"Working\" means that it looks, not that it sees everything.</string>
+    <string name="features_text">Tap a feature to switch it on or off. \"Working\" means that it looks, not that it sees everything. Features that need detection are experimental: they miss things, and they can warn about nothing.</string>
     <string name="speed_allow">Allow speed from GPS</string>
     <string name="feature_needs">Views: %1$s. %2$s. %3$s.</string>
     <string name="range_any">At any speed</string>
@@ -150,8 +150,13 @@
     <string name="set_floating_off">Leave off</string>
     <string name="set_floating_refused">Android does not allow it yet. Switch it off and on again to open the Android settings.</string>
     <string name="set_start">Start with the car</string>
-    <string name="set_start_text">Starts Radar when the player starts, if the player tells its apps. Not for a part of the screen, because Android asks each time.</string>
+    <string name="set_start_text">Starts Radar when the player starts, if the player tells its apps. An allowed launcher can then start Radar too. Not for a part of the screen, because Android asks each time.</string>
     <string name="set_start_tap">This Android version needs a tap: a notification appears when the player starts.</string>
+
+    <string name="set_start_check">First test the reversing camera of the car. While parked, with your foot on the brake: start Radar here, then shift to reverse several times. Did the whole reversing picture come at once, every time?</string>
+    <string name="set_start_checked">Yes, every time</string>
+    <string name="set_start_not_checked">Not tested</string>
+    <string name="set_start_again">Off, because the reversing camera was not tested with this set-up. Test it, then tap here.</string>
 
     <string name="report_title">Fault report</string>
     <string name="report_short">See and save what went wrong</string>
@@ -171,8 +176,11 @@
     <string name="about_permissions_title">Permissions</string>
     <string name="about_permissions">Camera: the pictures. Location: only the speed, only while Radar runs. Notifications: the message with \"Stop\". Display over other apps: the small window. Start with the player: only if you switch it on. A part of the screen: Android asks each time.</string>
     <string name="about_licence_title">Licence</string>
-    <string name="about_licence">Open source under the Apache License 2.0. It comes without any warranty. The app contains no code libraries from others.</string>
-    <string name="legal_read">Read the licence</string>
-    <string name="legal_title">Licence and notice</string>
+    <string name="about_licence">Open source under the Apache License 2.0. It comes without any warranty. It uses ONNX Runtime from Microsoft (MIT License), and the detection model YOLOX-Nano from Megvii (Apache License 2.0).</string>
+    <string name="about_model_title">Detection</string>
+    <string name="about_model">Persons, vehicles and some animals are looked for with a general, published model. It was not made for the wide cameras of a car, and it was never tried in one. It misses things, and it sees things that are not there. It does not know three-wheelers, cones, poles or kerb stones.</string>
+    <string name="legal_read">Read the licences</string>
+    <string name="legal_title">Licences and notices</string>
+    <string name="legal_next">Next part</string>
     <string name="legal_failed">The licence could not be read. It is the Apache License 2.0.</string>
 </resources>

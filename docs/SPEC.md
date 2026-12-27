@@ -50,8 +50,9 @@ Radar runs in a visible foreground service only after the user starts it (or cho
 
 ## Model
 Behind the `Detector` interface. Weights live in `models/` in this repository with a model card (what it was trained on, classes, test results including misses, limits, licence) and a SHA-256 checked at load time.
-Not trained yet: the app then says "Detection is not available" for the model features while the plain ones work.
-`training/`: scripts to import exports of the trial recorder, blur faces and number plates, pre-label, split by session, train, test (misses per class, view, light) and export; plus a guide. Planned: YOLOX-Nano fine-tuned, run with ncnn. No AGPL code or non-commercial datasets.
+Now: the published YOLOX-Nano for the 80 COCO classes, run with ONNX Runtime, experimental. A model of our own is not trained yet. Without a model that can be used the app says so for the model features, and the plain ones work.
+Each found object has a box and a symbol of its kind, on every surface the same. If the library ends the app, the next start leaves detection off until the user tries again. Detection gets slower before the live picture does; when it looks at a camera less than about every 2 seconds, the app says that it is too slow and does not call it running.
+`training/`: scripts to import exports of the trial recorder, blur faces and number plates, pre-label, split by session, train, test (misses per class, view, light) and export; plus a guide. Planned: YOLOX-Nano fine-tuned. No AGPL code or non-commercial datasets.
 Private pictures are never put in the repository, only the weights and results.
 
 ## Quality

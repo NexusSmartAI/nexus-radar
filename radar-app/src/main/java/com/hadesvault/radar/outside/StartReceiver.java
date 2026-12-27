@@ -8,16 +8,8 @@ import android.content.Intent;
 public final class StartReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
-        switch (RadarService.withCar(c)) {
-            case DIRECT:
-                RadarService.startWithCar(c);
-                break;
-            case ASK:
-                Notices.askToStart(c);
-                break;
-            default:
-                break;
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+            RadarService.startAsAllowed(c.getApplicationContext());
         }
     }
 }

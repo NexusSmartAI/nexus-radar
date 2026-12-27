@@ -14,13 +14,17 @@ android {
     defaultConfig {
         applicationId "com.hadesvault.radar"
         targetSdk 35
-        versionCode 2
-        versionName "0.1.1"
+        versionCode 3
+        versionName "0.2.0"
         resourceConfigurations += ["en"]
+        ndk {
+            // Car players. Other processors would only make the app bigger.
+            abiFilters "arm64-v8a", "armeabi-v7a"
+        }
     }
     androidResources {
-        // Model files stay uncompressed, so that a runtime can map them into memory.
-        noCompress += ["bin", "param", "tflite"]
+        // The model is hardly smaller when it is compressed.
+        noCompress += ["onnx"]
     }
     if (canSign) {
         signingConfigs {
@@ -35,6 +39,8 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            // The library wants its reporting classes kept. Without its rules they are removed as unused.
+            optimization.keepRules { ignoreFrom("com.microsoft.onnxruntime:onnxruntime-android") }
             shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             if (canSign) signingConfig signingConfigs.release
@@ -42,6 +48,8 @@ android {
     }
     packaging {
         resources.excludes += ["META-INF/**"]
+        // Compressed in the APK; Android unpacks the one for its processor when the app is installed.
+        jniLibs.useLegacyPackaging = true
     }
     dependenciesInfo {
         includeInApk = false
@@ -54,9 +62,34 @@ dependencies {
     implementation project(":radar-client")
 }
 
+// NexusRadar promises that nothing leaves the player. A library could break that with its own manifest, so look each time.
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def check = tasks.register("check${variant.name.capitalize()}Privacy") {
+        def merged = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST.INSTANCE)
+        def done = layout.buildDirectory.file("privacy/${variant.name}.txt")
+        inputs.file(merged)
+        outputs.file(done)
+        doLast {
+            def android = new groovy.xml.Namespace("http://schemas.android.com/apk/res/android")
+            def m = new groovy.xml.XmlParser().parse(merged.get().asFile)
+            def permissions = m.children().findAll { it.name().toString().startsWith("uses-permission") }
+                    .collect { it.attribute(android.name) }
+            def bad = permissions.intersect(["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"])
+            bad += m.application[0].children().collect { it.attribute(android.name).toString() }
+                    .findAll { it.toLowerCase().contains("onnxruntime") }
+            if (bad) throw new GradleException("Not allowed in the manifest of NexusRadar: " + bad)
+            done.get().asFile.text = permissions.sort().join("\n") + "\n"
+        }
+    }
+    afterEvaluate {
+        tasks.named("assemble${variant.name.capitalize()}") { dependsOn check }
+        tasks.named("check") { dependsOn check }
+    }
+}
+
 // The licence goes into the app as an asset; "About" shows it.
 def legalFiles = tasks.register("legalFiles", Sync) {
-    from(rootProject.file("LICENSE"), rootProject.file("NOTICE"))
+    from(rootProject.file("LICENSE"), rootProject.file("NOTICE"), rootProject.fileTree("licenses"))
     into layout.buildDirectory.dir("generated/legalAssets/legal")
 }
 android.sourceSets.main.assets.srcDir layout.buildDirectory.dir("generated/legalAssets")

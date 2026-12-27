@@ -22,6 +22,8 @@ public enum SourceState {
     NOT_SHOWN,
     /** Screen part: Android has to ask the user first. */
     NEEDS_CONSENT,
+    /** Screen part: another app reads the screen now, or the user has ended it. Android 9 lets only one app do it. */
+    SCREEN_TAKEN,
     /** This version cannot use this kind of source. */
     UNAVAILABLE;
 

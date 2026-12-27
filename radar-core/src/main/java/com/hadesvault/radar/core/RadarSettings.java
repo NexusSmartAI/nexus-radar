@@ -23,8 +23,10 @@ public final class RadarSettings {
     /** 0 fewer alerts, 1 normal, 2 more alerts. */
     public int sensitivity = 1;
     public int theme = THEME_AUTO;
-    /** Start when the player starts, as far as Android allows it. */
+    /** Start when the player starts, as far as Android allows it; also asks for {@link #reverseChecked}. */
     public boolean startWithCar;
+    /** The owner has tested that the reversing picture of the car comes while Radar runs. A new camera needs a new test. */
+    public boolean reverseChecked;
     /** Small window over other apps while Radar runs. */
     public boolean floating;
     /** In the order of the screen; at most MAX_SOURCES, each ID once. */
@@ -50,6 +52,7 @@ public final class RadarSettings {
             SourceConfig c = SourceConfig.read(m, "s" + i + "_");
             if (c != null && s.source(c.id) == null) s.put(c);
         }
+        s.reverseChecked = flag(m, "reverse_checked", false); // After put(), which takes it back.
         return s;
     }
 
@@ -61,6 +64,7 @@ public final class RadarSettings {
         m.put("sensitivity", sensitivity);
         m.put("theme", theme);
         m.put("start_with_car", startWithCar);
+        m.put("reverse_checked", reverseChecked);
         m.put("floating", floating);
         for (FeatureId f : FeatureId.values()) m.put("feature_" + f.name(), isOn(f));
         for (int i = 0; i < sources.size(); i++) sources.get(i).write(m, "s" + i + "_");
@@ -98,7 +102,9 @@ public final class RadarSettings {
             sources.set(i, c);
             return true;
         }
-        return sources.size() < MAX_SOURCES && sources.add(c);
+        if (sources.size() >= MAX_SOURCES) return false;
+        if (c.isCamera()) reverseChecked = false;
+        return sources.add(c);
     }
 
     public void removeSource(String id) {

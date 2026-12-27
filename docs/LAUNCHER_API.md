@@ -9,9 +9,9 @@ Launchers that only support Android widgets need nothing of this: the user adds 
 
 - Radar is an aid. Never write "clear", "safe" or "free" because there is no alert. `LEVEL_NONE` means only "nothing to report".
 - Never show an old picture as a live one. The helper class takes care of this.
-- The user starts Radar in Radar, in its widget or in its notification. A panel can stop it, but not start it.
+- The user starts Radar in Radar, in its widget or in its notification. A panel can stop it. It can start it only if the owner has switched on "Start with the car" in Radar.
 - Do not put anything over the panel that hides the alert, and do not open the approval question without a tap by the user.
-- A picture without boxes looks like "nothing there". Radar writes "Detection is not available" or "Detection stopped" on it; do not cover that, and use `onDetection` for texts of your own.
+- A picture without boxes looks like "nothing there". Radar writes on it when detection is starting, off or stopped; do not cover that, and use `onDetection` for texts of your own.
 - The view of a camera inside the car is never shown in panel, widget or floating window.
 
 ## With the helper class
@@ -99,17 +99,19 @@ Bind with `ACTION_PANEL` and `setPackage(RadarContract.PACKAGE)`, and add `<quer
 | `resize(width, height)` | no | new size of the same surface |
 | `close()` | yes, 0.4 s at most | Radar has stopped drawing; call it in `surfaceDestroyed` |
 | `stopRadar()` | no | stops Radar with its notification |
+| `startRadar()` | yes, short | since version 3; false: the owner has not allowed it, or no camera is set up. Open Radar itself then |
 
 | State | What to do |
 |---|---|
 | `STATE_NOT_APPROVED` | hide the surface; after a tap ask for the approval, then `open` again |
-| `STATE_STOPPED` | the user starts Radar |
+| `STATE_STOPPED` | after a tap call `startRadar()`; if it says false, open Radar |
 | `STATE_LIVE` | pictures are drawn |
 | `STATE_NO_PICTURE` | Radar runs and draws the reason |
 | `STATE_CLOSED` | hide the surface; `open` again after a pause that grows, 1 to 30 s |
 
 `onAlert(level, text)` comes when the alert changes. `onDetection(detection)` comes since version 2, when it changes and while there is a live picture: `DETECTION_NOT_AVAILABLE`, `DETECTION_STARTING`,
-`DETECTION_RUNNING` or `DETECTION_STOPPED`. The worst of the shown pictures counts. The present Radar has no detection model and always says "not available".
+`DETECTION_RUNNING` or `DETECTION_STOPPED`. The worst of the shown pictures counts. Detection that is too slow for the number of cameras counts as stopped. Radar has a general model that misses things,
+so `DETECTION_RUNNING` does not mean that everything is found.
 
 What you must handle:
 - While Radar runs, `onState` comes about every second. If nothing comes for 3 seconds, or the connection is lost, **hide the surface and drop the alert**: the last picture stays on it.
@@ -118,7 +120,19 @@ What you must handle:
 - `close()` that ran into its limit: Radar ends drawing as soon as your surface lets go. Until then `open` gives `STATE_CLOSED`.
 
 Limits: sides from 64 to 2048 pixels and at most 1920 x 1200 pixels together; about 800 x 480 is enough, because the pictures are not bigger. One panel for each app, three in all,
-at most 10 pictures a second. Below 400 x 240 Radar shows one view, the most important one, else up to four. The format must allow drawing with `Surface.lockCanvas`.
+at most 10 pictures a second. Radar shows up to four views, as many as get at least 160 pixels of width, the most important ones first; below about 320 x 240 that is one or two. The format must allow drawing with `Surface.lockCanvas`.
+
+## Starting Radar
+
+`RadarPanel.startRadar(answer)` asks Radar to start. Radar does it only when its owner has switched on **Start with the car** in Radar, which also asks for the test of the reversing
+camera. Call it after a tap, or once when your launcher itself has started; never again and again, and never after the user has stopped Radar. Its cameras stay closed while another app
+uses one. From Android 11 on Radar shows a notification to tap instead, and the answer is true as well. The state then changes with `onState`.
+
+```java
+radar.startRadar(started -> {
+    if (!started && tapped) startActivity(RadarPanel.radarIntent(this)); // Can be null, see above.
+});
+```
 
 **Versions:** methods and numbers are only added, never changed. Before you use a method that is newer than version 1, compare `version()`.
 
@@ -132,7 +146,7 @@ itself. Then it has its own engine, service, permissions and settings, and must 
 
 ## Widget and floating window
 
-- The widget shows the state, the last alert of this run, Start or Stop and, from a height of 150 dp, a small picture every two seconds with its time. The home screen app receives this picture.
+- The widget shows the state, the last alert of this run with its symbol, Start or Stop and, from a height of 150 dp, a small picture every two seconds with its time. The home screen app receives this picture.
   If Android ends Radar suddenly, the widget goes back to "stopped" after about 1.5 to 3 minutes, on newer Android versions later. Trust the time on the picture.
 - The floating window is for launchers without widgets. It needs Android's permission to draw over other apps. It goes away while Radar's own screen is open, while the driver has chosen
   "Reversing" and while another app uses a camera that was free when Radar started, so that it does not cover a factory reversing view that works this way. Radar cannot notice a reversing view that the player shows without using an Android camera.

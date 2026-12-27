@@ -21,7 +21,7 @@ final class BlindSpot implements Feature {
         Zone zone = s.source.zone();
         for (int i = 0; i < s.objects.count; i++) {
             Track t = s.objects.tracks[i];
-            TrackMemory.Entry m = memory.of(s.source.id, t);
+            TrackMemory.Entry m = memory.of(s.source.id, t, s.keepMs);
             boolean beside = t.confirmed && Boxes.rolls(t) && Boxes.size(t) >= Thresholds.MEDIUM
                     && zone.holds(t.left, t.right, t.bottom) && Math.abs(m.speed()) <= Thresholds.BESIDE_MAX_SPEED;
             if (!m.lasts(beside, s.now, Thresholds.BESIDE_HOLD_MS)) continue;

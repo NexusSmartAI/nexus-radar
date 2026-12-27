@@ -1,6 +1,6 @@
 # Test in the car
 
-Nothing here has been tried on a real player yet. Park on a level, private place, handbrake on. Do steps 1 to 7 while parked. In step 8 a **passenger** looks at the
+Nothing here has been tried on a real player yet. Park on a level, private place, handbrake on. Do steps 1 to 8 while parked. In step 9 a **passenger** looks at the
 screen, never the driver. Write down for each step: works, does not work, or not tried.
 
 Note first: player, Android version, number and kind of cameras, camera app of the player.
@@ -12,7 +12,9 @@ Note first: player, Android version, number and kind of cameras, camera app of t
 ## 2. Start
 1. Install and open Radar. The first notice comes before anything else, and "I understand" is visible without searching.
 2. Nothing is cut off, in day and night colours. If the screen can turn, turn it.
-3. **Settings**, **About and notices**, **Read the licence** shows the whole licence.
+3. **Settings**, **About and notices**, **Read the licences** shows the licences; **Next part** goes on.
+4. Was the installation refused, or does the app close when you tap **Start**? Open it again: it must say that detection is off, and the pictures must run. Note it, and save the
+   fault report.
 
 ## 3. Cameras
 1. **Cameras**: which ones are listed? None, or only some, is a normal and important result.
@@ -25,7 +27,7 @@ Note first: player, Android version, number and kind of cameras, camera app of t
 3. Choose one part for each view, mark a fixed place in it, finish the set-up, start Radar.
 4. Close the 360 window, move it, open a map at its place, and let the 360 app change to another view. Each time Radar must say "The 360 picture is not shown"
    and show nothing of the other things, also in widget and launcher. Bring the 360 picture back: the view must come back too.
-5. Do step 4 by day and with the lights on, and note whether the 360 app changes its colours. Drive a little (step 8): does the fixed place still fit?
+5. Do step 4 by day and with the lights on, and note whether the 360 app changes its colours. Drive a little (step 9): does the fixed place still fit?
 
 ## 5. Reversing view: the most important test
 Foot on the brake, nobody behind the car. Do each case five times. The factory picture must come **as fast as in step 1 and complete, every time**.
@@ -35,14 +37,14 @@ Foot on the brake, nobody behind the car. Do each case five times. The factory p
    choose **Reversing** in Radar.
 4. Radar's set-up of a camera is open.
 5. Reverse gear first, then open Radar and tap **Start**. Then leave reverse gear.
-6. "Start with the car" on: switch the player off, choose reverse gear, switch it on again.
+6. Only when 1 to 5 were good each time: **Settings**, "Start with the car", confirm the test. Switch the player off, choose reverse gear, switch it on again.
 
 After each case look at Radar: all its cameras must be closed and stay closed until **Try again**. Note also whether this happens without reverse gear, for
 example because of a dashcam app. If the factory picture is late, black or missing even once:
 stop Radar, remove that camera in it, and test again. If it still happens, **do not use Radar on this player**.
 
 ## 6. Plain features
-1. **Features**: every line shows a state and a reason. Model features must say "Not possible here: object detection is not available".
+1. **Features**: every line shows a state and a reason. While the car stands, "People, animals, vehicles close to the car" must not say "Not possible".
 2. Cover a lens for ten seconds: a lens notice comes. Uncover it: the notice goes away.
 3. USB camera: pull it out. The picture must be covered within a few seconds and "not found" must be shown. Plug it in: it comes back.
 4. With several cameras: cover or pull out one. **Features** must say "Partly working" and name the view that is not watched.
@@ -52,18 +54,33 @@ stop Radar, remove that camera in it, and test again. If it still happens, **do 
 7. Standing, with GPS: a helper walks through the picture. "Something moved near the car" should come. Leave the car standing for ten minutes, also in rain or
    at night, and count false notices.
 
-## 7. Widget, window, panel
+## 7. Detection
+The model is a general one, so notes about what it misses are the most useful result. Never test with a person behind a car that could move: engine off.
+1. How long until the message "Detection is starting" goes away? Do the pictures stay fluent then?
+2. A helper walks around the car at 1, 3 and 5 m. For each camera: is there a frame with the walking person, and how often is it missing?
+3. Look at what else is there: parked cars, motorcycles, three-wheelers, dogs, cattle. Note the symbol for each. Which symbols are wrong, which come where nothing is?
+4. The same at dusk and at night.
+5. Can you tell the symbols apart from your seat, by day and at night, also in the launcher card and in the floating window?
+6. With all cameras on: does "Detection is too slow" come? Note with how many cameras it comes and with how many it goes away.
+7. Start Radar while the factory app holds the cameras, switch the ignition off after a minute and start again: "Detection is off" must **not** come.
+8. After 30 minutes: is the player hot, and is the time between two frames longer?
+
+## 8. Widget, window, panel
+In all of them: can you read every text from your seat? Note a text that is cut off.
 1. Add the widget "Radar status", small and large. Start and stop with it. The picture shows its time.
 2. Floating window: drag it, tap it, hide it.
 3. A launcher with a panel: refuse once, then allow. On Android 8 and 9 also try to allow it while a small window of another app covers only the text of the question
    (never the button), and note whether Radar refuses the tap. Take it back under Settings, "Apps that may show the pictures": the picture must go at once.
-4. Stop Radar: every surface must say "stopped", and Android must show no camera in use.
+4. Screen recorder: with a part of the screen in use, start another app that records the screen, for example the trial recorder. Radar must say "Another app reads the screen now", stay
+   calm, and leave the recorder alone. After the recorder has ended, **Allow screen** must bring the picture back.
+5. A launcher that can start Radar: with "Start with the car" off it must not be able to; with it on it must.
+6. Stop Radar: every surface must say "stopped", and Android must show no camera in use.
 
-## 8. Driving
+## 9. Driving
 1. Is the speed state sensible under open sky, and unknown in a tunnel or garage? While driving, the camera set-up must not open.
 2. On a road with clear lines over 60 km/h: does "Leaving the lane" change from waiting to working? Count right and false warnings.
 3. After 30 and 60 minutes: is the player still quick? Is it hot? Does Radar still run?
 4. Switch the ignition off and on, also after a short stop: what does Radar do?
 
-## 9. If something fails
+## 10. If something fails
 Settings, **Fault report**: read it, then save it. It holds no pictures and no position. Send it with the notes from above.

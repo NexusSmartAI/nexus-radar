@@ -16,8 +16,7 @@ def fill(template, report, facts_path, mark):
     for key, value in facts.items():
         if not isinstance(value, str) or not value.strip() or "TODO" in value:
             raise Problem(f"{facts_path}: {key} is not filled in")
-    param, weights = mark.split("-")
-    values = {**facts, "classes": ", ".join(MODEL_CLASSES), "param_sha256": param, "bin_sha256": weights,
+    values = {**facts, "classes": ", ".join(MODEL_CLASSES), "model_sha256": mark,
               "results": report["text"].strip()}
     text = read_text(template)
     names = set(re.findall(r"\{\{(\w+)\}\}", text))

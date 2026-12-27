@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Live panel for launchers, see docs/LAUNCHER_API.md. Every app can bind it, so each call asks again who is calling.
- * It does not start Radar and opens no camera.
+ * It opens no camera, and starts Radar only if the owner has switched on "start with the car".
  */
 public final class PanelService extends Service {
     private static final long FRAME_MS = 100;
@@ -132,6 +132,11 @@ public final class PanelService extends Service {
             if (caller() == null) return;
             main.removeCallbacks(stopRadar);
             main.post(stopRadar);
+        }
+
+        @Override
+        public boolean startRadar() {
+            return caller() != null && RadarService.startAsAllowed(getApplicationContext());
         }
     };
 

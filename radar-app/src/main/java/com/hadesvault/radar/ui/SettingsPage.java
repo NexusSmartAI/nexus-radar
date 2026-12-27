@@ -16,6 +16,8 @@ final class SettingsPage extends Page {
     private Rows.Row speed;
     private Rows.Row floating;
     private Switch floatingOn;
+    private Rows.Row withCar;
+    private Switch withCarOn;
     /** Android gives no camera to this app, so it will not tell either when the reversing view uses one. */
     private boolean blind;
 
@@ -48,12 +50,11 @@ final class SettingsPage extends Page {
                 }));
         // The part that hears the start of the player can be switched off in the build.
         if (a.getResources().getBoolean(R.bool.outside_start)) {
-            Switch start = Rows.toggle(a, o.startWithCar);
-            Look.add(l, new Rows.Row(a, R.drawable.ui_ic_start, a.getText(R.string.set_start), start, () -> {
-                o.startWithCar = !o.startWithCar;
-                start.setChecked(o.startWithCar);
-                a.radar().save();
-            })).detail(a.getText(Build.VERSION.SDK_INT >= 30 ? R.string.set_start_tap : R.string.set_start_text));
+            withCarOn = Rows.toggle(a, false);
+            withCar = Look.add(l, new Rows.Row(a, R.drawable.ui_ic_start, a.getText(R.string.set_start), withCarOn, () -> {
+                if (o.startWithCar && o.reverseChecked) setWithCar(false);
+                else askReversing();
+            }));
         }
         if (a.getResources().getBoolean(R.bool.outside_panel)) {
             Rows.link(l, R.drawable.ui_ic_view_two, R.string.outside_list_title, () -> ApproveActivity.manage(a));
@@ -83,6 +84,26 @@ final class SettingsPage extends Page {
                 .setNegativeButton(R.string.set_floating_off, null).show();
     }
 
+    /** Nobody is at the screen when Radar starts by itself, so the reversing camera must be known to work with it. */
+    private void askReversing() {
+        if (a.radar().settings().reverseChecked) {
+            setWithCar(true);
+            return;
+        }
+        new AlertDialog.Builder(a).setTitle(R.string.set_start).setMessage(R.string.set_start_check)
+                .setPositiveButton(R.string.set_start_checked, (d, which) -> {
+                    a.radar().settings().reverseChecked = true;
+                    setWithCar(true);
+                })
+                .setNegativeButton(R.string.set_start_not_checked, null).show();
+    }
+
+    private void setWithCar(boolean on) {
+        a.radar().settings().startWithCar = on;
+        a.radar().save();
+        update();
+    }
+
     private void setFloating(boolean on) {
         a.radar().settings().floating = on;
         a.radar().save();
@@ -98,6 +119,11 @@ final class SettingsPage extends Page {
     private void update() {
         speed.detail(a.getText(a.may(MainActivity.LOCATION[1]) ? R.string.set_speed_on : R.string.set_speed_off));
         RadarSettings o = a.radar().settings();
+        if (withCar != null) {
+            withCarOn.setChecked(o.startWithCar && o.reverseChecked);
+            withCar.detail(a.getText(o.startWithCar && !o.reverseChecked ? R.string.set_start_again
+                    : Build.VERSION.SDK_INT >= 30 ? R.string.set_start_tap : R.string.set_start_text));
+        }
         floatingOn.setChecked(o.floating);
         floating.detail(a.getText(o.floating && !Settings.canDrawOverlays(a) ? R.string.set_floating_refused
                 : blind ? R.string.set_floating_blind : R.string.set_floating_text));

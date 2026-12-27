@@ -1,4 +1,4 @@
-# For prelabel, train, to-ncnn and predict. NOT INSTALLED AND NOT TESTED yet, so no versions are given here.
+# For prelabel, train, to-onnx and predict. NOT INSTALLED AND NOT TESTED yet, so no versions are given here.
 # After the first run that works, write the exact versions into this file.
 # Install torch first with the command from pytorch.org that fits the graphics card, then YOLOX from its source
 # (see README.md), then these.
@@ -7,4 +7,5 @@ torch>=2.5
 torchvision
 opencv-python
 pycocotools
-ncnn
+onnx
+onnxruntime

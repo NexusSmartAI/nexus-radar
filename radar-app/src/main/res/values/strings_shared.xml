@@ -46,11 +46,37 @@
     <string name="state_screen_still">This part of the screen does not change</string>
     <string name="state_screen_away">The 360 picture is not shown</string>
     <string name="state_ask_screen">Android has to ask first</string>
+    <string name="state_screen_taken">Another app reads the screen now</string>
     <string name="state_unavailable">Not possible in this version</string>
     <string name="state_not_available">Detection is not available</string>
+    <string name="state_detection_off">Detection is off: it closed the app last time</string>
     <string name="state_starting">Detection is starting</string>
     <string name="state_stopped">Detection stopped</string>
+    <string name="state_too_slow">Detection is too slow. Fewer cameras can help</string>
     <string name="state_watching">Detection is running</string>
+
+    <!-- The same states in one or two words, for small pictures. -->
+    <string name="brief_no_picture">No picture</string>
+    <string name="brief_opening">Opening</string>
+    <string name="brief_resting">Waiting</string>
+    <string name="brief_no_camera">Not found</string>
+    <string name="brief_in_use">In use</string>
+    <string name="brief_lost">Taken away</string>
+    <string name="brief_limit">Too many</string>
+    <string name="brief_paused">Paused</string>
+    <string name="brief_blocked">Blocked</string>
+    <string name="brief_failed">Fault</string>
+    <string name="brief_frozen">Stopped</string>
+    <string name="brief_screen_away">Not shown</string>
+    <string name="brief_ask_screen">Open Radar</string>
+    <string name="brief_screen_taken">Screen in use</string>
+    <string name="brief_unavailable">Not possible</string>
+    <string name="brief_not_available">No detection</string>
+    <string name="brief_detection_off">Detection off</string>
+    <string name="brief_starting">Starting</string>
+    <string name="brief_stopped">Detection stopped</string>
+    <string name="brief_too_slow">Too slow</string>
+    <string name="brief_watching">Running</string>
 
     <string name="feature_close_objects">People, animals and vehicles close to the car</string>
     <string name="feature_cross_traffic">Crossing traffic while reversing</string>
@@ -75,6 +101,7 @@
     <string name="reason_waits_speed">Waiting: works only at another speed</string>
     <string name="reason_waits_reversing">Waiting: works only while reversing</string>
     <string name="reason_waits_lines">Waiting: sees no lane lines</string>
+    <string name="reason_too_slow">Too slow: warnings come late or not at all</string>
     <string name="reason_not_built">it is not in this version</string>
     <string name="reason_no_model">object detection is not available</string>
     <string name="reason_no_view">no camera for this side is chosen</string>
@@ -85,5 +112,6 @@
     <string name="reason_starting">detection is starting</string>
     <string name="reason_no_picture">no live picture</string>
     <string name="reason_no_speed">the speed is not known</string>
+    <string name="reason_ended_the_app">it closed the app last time. Tap \"Try again\" on the live page</string>
     <string name="reason_failed">it had a fault</string>
 </resources>

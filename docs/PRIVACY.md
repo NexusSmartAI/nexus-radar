@@ -3,6 +3,8 @@
 NexusRadar works only on the device. By Hades Vault - Sri Lanka.
 
 - **No internet.** The app does not have Android's internet permission, so it cannot send anything.
+- **Detection** runs on the device with ONNX Runtime, a library from Microsoft. By default that library reports its use to its maker. Radar takes out its internet
+  permissions and its start part, and switches the reports off before the library is loaded. The build stops if one of them comes back.
 - **Pictures** of the cameras, or of the part of the screen you chose, are read only while Radar runs or while you set up a camera. They stay in memory
   for a moment and are not recorded or saved. Screens of Radar with pictures cannot be captured in screenshots.
 - **Screen.** For a part of the screen Android hands over the whole screen and asks you each time. Radar reads only the chosen part and the small
@@ -16,6 +18,7 @@ NexusRadar works only on the device. By Hades Vault - Sri Lanka.
 - **Widget.** If you add the Radar widget in a larger size, your home screen app receives a small picture of an outside camera every two seconds while
   Radar runs. A camera inside the car is never shown in widget, panel or floating window.
 - **Settings** stay in the private storage of the app and are excluded from Android's backup.
+- **Detection mark.** While the detection library opens the model and looks at its first pictures, a small file with a number notes that it is working. It holds nothing else.
 - **Alerts** on the "Alerts" screen are kept in memory only.
 - **Fault report.** The app keeps error traces without their messages in its private storage. The report also holds the app and Android version, the
   device type and the camera types. You can read all of it in the app. It leaves the app only if you save it.

@@ -1,7 +1,8 @@
 # Training the detector
 
 From the trial recorder in the car to a model in the app. Everything runs on your own PC; nothing is uploaded.
-**There is no trained model yet.** What has been tried so far is in the last section.
+**No model of our own has been trained yet.** The app has a published general one, see [its card](../models/MODEL_CARD.md). What has
+been tried so far is in the last section.
 
 ## Rules
 - Pictures show people and number plates. They stay in `training/data/`, which git ignores. Only weights, the model card and numbers are published.
@@ -21,7 +22,7 @@ All commands below are run in this folder. `python -m radar_train STEP --help` e
 
 For the steps marked **[PC for training]** also install, in this order: torch for your graphics card (command on pytorch.org),
 YOLOX from its source (`git clone https://github.com/Megvii-BaseDetection/YOLOX`, then `pip install -v -e .` in it),
-`requirements-train.txt`, and the program `pnnx` (from the releases of github.com/pnnx/pnnx).
+and `requirements-train.txt`.
 A graphics card with 6 GB should do for YOLOX-Nano; if memory runs out, use a smaller `--batch`.
 
 ## 2. Import
@@ -91,7 +92,8 @@ python -m radar_train prepare
   it after each change of the labels; `prepare` insists on it.
 - `split` shares out whole sessions, about 70 % training, 10 % validation, 20 % test, and tries to have each class, view and light everywhere.
   At least 3 sessions are needed. Later sessions are added; earlier ones never change place. Collect what is in `not_in_test`.
-- `prepare` stretches each view to 416x416, because the app does the same.
+- `prepare` stretches each view to 416x416, and `package` writes `fit=stretch`, so that the app does the same. (The published model in the app is used
+  with `fit=letterbox`, because it was trained in that way.)
 
 How much is enough? A first estimate: 2000 checked pictures of 20 sessions, with 300 objects for each important class, a third at night.
 A model of one car and one street works for that car and that street only.
@@ -107,13 +109,13 @@ Settings are in `radar_nano.py`. The best model is `runs/radar_nano/best_ckpt.pt
 
 ## 8. Export and test [PC for training]
 ```
-python -m radar_train to-ncnn --weights runs/radar_nano/best_ckpt.pth --pnnx PATH_TO_PNNX
-python -m radar_train predict --param runs/ncnn/radar.ncnn.param --bin runs/ncnn/radar.ncnn.bin
+python -m radar_train to-onnx --weights runs/radar_nano/best_ckpt.pth
+python -m radar_train predict --model runs/onnx/radar.onnx
 python -m radar_train report
 ```
-- `to-ncnn` also compares the answers of both forms on validation pictures and stops if they differ.
-- `start-weights` and `to-ncnn` need torch 2.5 or later.
-- `predict` tests the exported files, so exactly what the app will run.
+- `to-onnx` also compares the answers of both forms on validation pictures and stops if they differ.
+- `start-weights` and `to-onnx` need torch 2.5 or later.
+- `predict` tests the exported file with the library of the app, so exactly what the app will run.
 - `runs/report.md`: misses for each class, view, light and speed, with the rate that is still possible for so few objects.
   "Near" is counted as in the app: a dog counts as near with a smaller box than a person.
   `data/misses.txt` (private) lists the pictures with misses.
@@ -125,11 +127,13 @@ test part for improvements, it is no longer a fair test: collect new test sessio
 ## 9. Put it into the app
 Copy `card.example.json` to `data/card.json` and fill in everything.
 ```
-python -m radar_train package --param runs/ncnn/radar.ncnn.param --bin runs/ncnn/radar.ncnn.bin --facts data/card.json
+python -m radar_train package --model runs/onnx/radar.onnx --facts data/card.json
 python -m radar_train checksums
 ```
-This writes `models/assets/detector/`, `models/MODEL_CARD.md` and `models/SHA256SUMS`. It refuses files without a test report of exactly these
-files. Read the card before you publish. What the app still needs to run the model is in [models/README.md](../models/README.md).
+This writes `models/assets/detector/`, `models/MODEL_CARD.md` and `models/SHA256SUMS`. What was in that folder
+is removed. A file without a test report of exactly this file is refused. Read the card before you publish. How the app runs the model is in
+[models/README.md](../models/README.md). If you began with YOLOX weights, its licence still applies: put `yolox_license.txt` back into the folder and
+run `python -c "from radar_train import export; export.write_sums(export.REPO / 'models')"`.
 
 ## Licences
 Code of this folder: the licence of this repository. Nothing below is copied into it.
@@ -140,7 +144,7 @@ Code of this folder: the licence of this repository. Nothing below is copied int
 | PyTorch, torchvision | training | BSD-3-Clause |
 | YOLOX, code and published weights | training, suggestions | Apache 2.0 for the repository; nothing separate is stated for the weights |
 | OpenCV, pycocotools | needed by YOLOX | Apache 2.0, BSD-2-Clause |
-| ncnn, pnnx | export; ncnn also in the app | BSD-3-Clause |
+| onnx, ONNX Runtime | export; ONNX Runtime also in the app | Apache 2.0, MIT |
 | labelImg | drawing boxes | MIT |
 | COCO, only inside the published weights | start weights, suggestions | annotations CC BY 4.0; the pictures belong to their authors, under various Flickr licences |
 
@@ -152,7 +156,7 @@ leave out `prelabel`, and write "none" for the start weights in the model card.
 
 ## What has been run
 - Run: all unit tests, with Python 3.12.10, numpy 2.4.6 and Pillow 12.2.0 on Windows, with drawn pictures and small made-up ZIP files.
-- **Never run:** the import of a real export; `prelabel`, `start-weights`, `train`, `to-ncnn`, `predict` with a real model, and `radar_nano.py`.
-  torch, YOLOX, pnnx and ncnn were not installed. Only their plain mathematics is tested, and reading a checkpoint only with a stand-in for
+- **Never run:** the import of a real export; `prelabel`, `start-weights`, `train`, `to-onnx`, `predict` with a real model, and `radar_nano.py`.
+  torch, YOLOX and onnxruntime for Python were not installed. Only their plain mathematics is tested, and reading a checkpoint only with a stand-in for
   torch. Expect small repairs at the first run.
 - The numbers for training length, learning rate and amount of pictures are estimates.

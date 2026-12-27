@@ -1,1 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+ONNX Runtime brings the internet permission and a provider that reports its use to its maker. A library cannot take them out
+for the app that includes it, so each app has to do it; copy the three lines with tools:node="remove" from the manifest of
+radar-app. OrtRuntime switches the reports off in any case.
+-->
 <manifest />

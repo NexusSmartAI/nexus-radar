@@ -16,6 +16,10 @@ public final class FeatureGate {
         public boolean noModel;
         public boolean modelLoading;
         public boolean modelFailed;
+        /** It ended the app the last time and waits for a tap. */
+        public boolean modelOff;
+        /** It works, but looks at each source too rarely. */
+        public boolean modelTooSlow;
         public Motion motion = Motion.UNKNOWN;
         public List<SourceConfig> sources = Collections.emptyList();
         /** IDs of the sources that give pictures now. */
@@ -53,12 +57,13 @@ public final class FeatureGate {
         if (!usable) return new FeatureStatus(FeatureStatus.State.NEEDS_SETUP, setUp);
         if (!f.running) return stopped(Reason.NOT_RUNNING);
         if (broken || id.model && f.modelFailed) return stopped(Reason.FAILED);
+        if (id.model && f.modelOff) return stopped(Reason.ENDED_THE_APP);
         if (id.model && f.modelLoading) return stopped(Reason.STARTING);
         if (watched.isEmpty()) return stopped(Reason.NO_PICTURE);
         Reason speed = speed(id, f.motion);
         if (speed == Reason.NO_SPEED) return stopped(speed);
-        return new FeatureStatus(FeatureStatus.State.WORKING, speed == Reason.NONE ? feature.waitsFor() : speed,
-                watched, missing);
+        Reason waits = speed != Reason.NONE ? speed : id.model && f.modelTooSlow ? Reason.TOO_SLOW : feature.waitsFor();
+        return new FeatureStatus(FeatureStatus.State.WORKING, waits, watched, missing);
     }
 
     /** NONE, or what the user has to do before this view can be used. */

@@ -231,13 +231,6 @@ class CheckpointTest(FolderTest):
 
 
 class ExportTest(FolderTest):
-    def test_focus_is_the_same_as_taking_every_second_pixel(self):
-        x = np.random.default_rng(3).random((3, 8, 6), dtype=np.float32)
-        wanted = np.concatenate([x[:, ::2, ::2], x[:, 1::2, ::2], x[:, ::2, 1::2], x[:, 1::2, 1::2]])
-        kernel = export.focus_kernel()
-        blocks = x.reshape(3, 4, 2, 3, 2)
-        np.testing.assert_array_equal(wanted, np.einsum("kcij,cyixj->kyx", kernel, blocks))
-
     def test_difference(self):
         a = np.zeros((3, 6), np.float32)
         a[0, 4] = 0.9
@@ -252,11 +245,10 @@ class ExportTest(FolderTest):
         self.models.mkdir()
         shutil.copy(REPO / "models" / "MODEL_CARD_TEMPLATE.md", self.models)
         self.target = self.models / "assets" / "detector"
-        self.param, self.bin = self.dir / "x.param", self.dir / "x.bin"
-        self.param.write_bytes(b"7767517\n2 2\nInput in0 0 1 in0\nReLU r 1 1 in0 out0\n")
-        self.bin.write_bytes(b"weights for a test")
+        self.model = self.dir / "x.onnx"
+        self.model.write_bytes(b"\x08\x08 images output, made for a test")
         self.report = self.dir / "report.json"
-        write_json(self.report, {"model": export.model_mark(self.param, self.bin), "text": "| person | 3 |"})
+        write_json(self.report, {"model": export.model_mark(self.model), "text": "| person | 3 |"})
         self.facts = self.dir / "card.json"
         self.card(licence="Apache 2.0")
 
@@ -264,29 +256,30 @@ class ExportTest(FolderTest):
         write_json(self.facts, {**dict.fromkeys(card.FACTS, "made for a test"), **more})
 
     def pack(self):
-        return export.package(self.param, self.bin, self.report, self.facts, self.target)
+        return export.package(self.model, self.report, self.facts, self.target)
 
     def test_package_and_checksums(self):
         self.pack()
         p = dict(line.split("=") for line in (self.target / "model.properties").read_text().splitlines())
-        self.assertEqual(sha256(self.target / "radar.bin"), p["sha256.2"])
+        self.assertEqual(sha256(self.target / "radar.onnx"), p["sha256.1"])
+        self.assertEqual("stretch", p["fit"])
         self.assertEqual(sha256(self.target / "labels.txt"), p["labels.sha256"])
         self.assertNotIn(b"\r", (self.target / "model.properties").read_bytes())
         self.assertIn("| person | 3 |", (self.models / "MODEL_CARD.md").read_text("utf-8"))
-        self.assertEqual({"files": 5}, export.check_sums(self.models))
+        self.assertEqual({"files": 4}, export.check_sums(self.models))
         extra = self.target / "extra"
         extra.write_text("x")
         self.stops("exactly the files", export.check_sums, self.models)
         extra.unlink()
-        (self.target / "radar.bin").write_bytes(b"other")
-        self.stops("radar.bin has changed", export.check_sums, self.models)
+        (self.target / "radar.onnx").write_bytes(b"other")
+        self.stops("radar.onnx has changed", export.check_sums, self.models)
 
     def test_refuses_other_reports_and_files(self):
-        self.param.write_bytes(b"7767517\nin0\n")
-        self.stops("no in0 and out0", self.pack)
-        self.param.write_bytes(b"MZ in0 out0")
-        self.stops("not an ncnn param file", self.pack)
-        self.param.write_bytes(b"7767517\nin0 out0 changed\n")
+        self.model.write_bytes(b"\x08\x08 images")
+        self.stops("no images and output", self.pack)
+        self.model.write_bytes(b"MZ images output")
+        self.stops("not an ONNX file", self.pack)
+        self.model.write_bytes(b"\x08\x08 images output, changed")
         self.stops("of another model", self.pack)
         self.assertFalse(self.target.exists())
 
@@ -300,6 +293,8 @@ class ExportTest(FolderTest):
 
     def test_checksums_in_the_repository(self):
         export.check_sums(REPO / "models")
+        for f in (REPO / "models" / "assets" / "detector").glob("*.onnx"):
+            export.check_onnx(f)
 
 
 class ProgramTest(FolderTest):

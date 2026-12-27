@@ -345,7 +345,7 @@ final class CameraEditor {
         boolean unclear = live && step == SetUpSteps.Step.CHECK && !c.isCamera() && a.radar().anchor(c.id) == null;
         if (confirm != null) Look.visible(confirm, live && !unclear);
         Look.visible(status, !live || unclear);
-        askScreen = v != null && v.banner == Banner.ASK_SCREEN;
+        askScreen = v != null && v.banner.asksScreen();
         Look.visible(help, askScreen || v != null && !live && v.banner.canRetry());
         Look.set(help, a.getText(askScreen ? R.string.screen_allow : R.string.try_again));
         // Without detection in the set-up, a camera that has no picture yet has no text of its own.

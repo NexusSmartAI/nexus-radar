@@ -49,6 +49,11 @@ public final class Turns {
         queues.remove(id);
     }
 
+    /** See {@link RateControl#stallMs}. */
+    public long stallMs() {
+        return rate.stallMs();
+    }
+
     /** Average time for one picture in ms, 0 before the first. */
     public long averageMs() {
         return rate.averageMs();

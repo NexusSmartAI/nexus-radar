@@ -69,20 +69,6 @@ public class PostProcessTest {
     }
 
     @Test
-    public void copiesModelOutputs() {
-        Detection[] out = Detection.array(3);
-        float[] boxes = {0.1f, 0.2f, 0.3f, 0.4f, 0, 0, 1, 1};
-        assertEquals(2, PostProcess.copy(boxes, new float[]{2, 0}, new float[]{0.9f, 0.8f}, 50, out));
-        assertEquals(2, out[0].label);
-        assertEquals(0.2f, out[0].left, 0);
-        assertEquals(0.1f, out[0].top, 0);
-        assertEquals(0.4f, out[0].right, 0);
-        assertEquals(0.3f, out[0].bottom, 0);
-        assertEquals(0, PostProcess.copy(boxes, new float[2], new float[2], Float.NaN, out));
-        assertEquals(0, PostProcess.copy(boxes, new float[2], new float[2], -1, out));
-    }
-
-    @Test
     public void labelFiles() {
         assertSame(Kind.DOG, LABELS.kind(6));
         assertSame(Kind.MOTORCYCLE, LabelMap.parse("Person\r\nmotorbike\r\n").kind(1));
@@ -90,8 +76,20 @@ public class PostProcessTest {
         assertNull(LabelMap.parse("person\n" + "x\n".repeat(LabelMap.MAX_LABELS)));
     }
 
+    /** A model gives many boxes for one big object. They must not push out the small one beside it. */
     @Test
-    public void thisBuildHasNoRuntime() {
-        assertNull(DetectorRuntime.installed());
+    public void manyBoxesOfOneObjectLeaveRoomForOthers() {
+        Detection[] raw = new Detection[200];
+        for (int i = 0; i < 199; i++) raw[i] = d(CAR, 0.9f, 0, 0.001f * (i % 5), 0.5f, 0.9f);
+        raw[199] = d(PERSON, 0.6f, 0.8f, 0.1f, 0.9f, 0.5f);
+        PostProcess p = run(raw);
+        assertEquals(2, p.count);
+        assertSame(Kind.PERSON, p.kinds[1]);
+    }
+
+    @Test
+    public void lastLineBreakIsNotAClass() {
+        assertEquals(2, LabelMap.parse("person\ncar\n").size());
+        assertEquals(2, LabelMap.parse("person\ncar").size());
     }
 }

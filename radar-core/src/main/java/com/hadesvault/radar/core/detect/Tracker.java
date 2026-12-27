@@ -3,7 +3,7 @@ package com.hadesvault.radar.core.detect;
 /** Follows objects from frame to frame, so that a single false frame has no effect. No allocation after the start. */
 public final class Tracker {
     public static final int MAX = 32;
-    /** An object that was seen often enough may be missing this long. */
+    /** An object that was seen often enough may be missing at least this long; longer when the detection is slow. */
     public static final long KEEP_MS = 700;
     private static final int HITS = 3;
     /** With slow detection two hits are enough if they are this far apart. */
@@ -19,11 +19,19 @@ public final class Tracker {
         for (int i = 0; i < MAX; i++) tracks[i] = new Track();
     }
 
-    public void update(PostProcess in, long now) {
-        // After a gap in the detection old tracks say nothing about the new picture.
+    /** After a longer gap in the detection old tracks say nothing about the new picture. */
+    public static long gapMs(long keepMs) {
+        return Math.max(2 * KEEP_MS, keepMs);
+    }
+
+    /**
+     * @param keepMs how long a confirmed object may be missing. It must be longer than the normal time between two looks,
+     *               otherwise nothing is ever seen twice and so nothing is ever shown
+     */
+    public void update(PostProcess in, long now, long keepMs) {
         for (int i = count - 1; i >= 0; i--) {
             tracks[i].matched = false;
-            if (now - tracks[i].lastMs > 2 * KEEP_MS) remove(i);
+            if (now - tracks[i].lastMs > gapMs(keepMs)) remove(i);
         }
         for (int i = 0; i < in.count; i++) used[i] = false;
         match(in, now);
@@ -31,7 +39,7 @@ public final class Tracker {
             Track t = tracks[i];
             if (t.matched) {
                 t.confirmed |= t.hits >= HITS || t.hits >= 2 && t.lastMs - t.firstMs >= SLOW_CONFIRM_MS;
-            } else if (!t.confirmed || now - t.lastMs > KEEP_MS) {
+            } else if (!t.confirmed || now - t.lastMs > keepMs) {
                 remove(i);
             }
         }

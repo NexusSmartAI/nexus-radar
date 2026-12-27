@@ -77,6 +77,7 @@ final class WidgetFeeder {
         content.state = !s.alert.isEmpty() ? s.alert
                 : !s.running || !s.live() ? s.message : s.note().isEmpty() ? context.getString(R.string.outside_running)
                 : context.getString(R.string.outside_running_note, s.note());
+        content.symbol = s.symbol;
         content.last = lastAlert.isEmpty() ? "" : context.getString(R.string.outside_last, lastAlert, lastTime);
         // A picture that is lost goes at once, not only when the next one is due.
         String text = content.state + '\n' + content.last + '\n' + (draw && s.live());
@@ -94,6 +95,18 @@ final class WidgetFeeder {
         for (int i = 0; i < ids.length; i++) StatusWidget.show(context, ids[i], sizes[i], content);
     }
 
+    /** The same picture goes to all widgets, so the smallest one decides. */
+    private float leastText() {
+        float least = 0;
+        float font = context.getResources().getConfiguration().fontScale;
+        for (int i = 0; i < ids.length; i++) {
+            if (!sizes[i].picture) continue;
+            least = Math.max(least, TextFit.inWidget(StatusWidget.width(context, ids[i]), StatusWidget.height(context, ids[i]),
+                    WIDTH, HEIGHT, font));
+        }
+        return least;
+    }
+
     private void search(long now) {
         searchedMs = now;
         int before = ids.length;
@@ -105,6 +118,7 @@ final class WidgetFeeder {
             sizes[i] = WidgetSize.of(StatusWidget.height(context, ids[i]));
             wantsPicture |= sizes[i].picture;
         }
+        if (wantsPicture) painter.leastText(leastText());
     }
 
     void end() {

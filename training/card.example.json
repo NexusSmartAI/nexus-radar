@@ -4,7 +4,7 @@
  "start_weights": "TODO: name and SHA-256 of the published weights, or: none",
  "training_data": "TODO: how many sessions and pictures, which kind of cameras, which light and weather. No places, no names",
  "consent": "TODO: who took the pictures and that heads and number plates were blurred",
- "settings": "TODO: epochs, batch size, versions of YOLOX, torch, pnnx and ncnn",
+ "settings": "TODO: epochs, batch size, versions of YOLOX, torch and onnxruntime",
  "limits": "TODO: what it is bad at, in plain words, from the test report",
  "licence": "TODO"
 }

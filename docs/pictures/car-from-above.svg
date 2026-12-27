@@ -16,7 +16,7 @@
 <text x="810" y="340" text-anchor="start" font-size="24" font-weight="700" fill="#FFFFFF">Right camera</text><text x="810" y="372" text-anchor="start" font-size="19" fill="#D9CCF5">Vehicle beside you *</text><text x="810" y="400" text-anchor="start" font-size="19" fill="#D9CCF5">Traffic from behind</text><text x="810" y="428" text-anchor="start" font-size="19" fill="#D9CCF5">before opening a door *</text>
 <text x="720" y="640" text-anchor="start" font-size="24" font-weight="700" fill="#FFFFFF">Rear camera</text><text x="720" y="672" text-anchor="start" font-size="19" fill="#D9CCF5">Crossing traffic</text><text x="720" y="700" text-anchor="start" font-size="19" fill="#D9CCF5">while reversing *</text><text x="720" y="728" text-anchor="start" font-size="19" fill="#D9CCF5">Traffic from behind</text><text x="720" y="756" text-anchor="start" font-size="19" fill="#D9CCF5">before opening a door *</text>
 <text x="40" y="64" text-anchor="start" font-size="24" font-weight="700" fill="#FFFFFF">All outside cameras</text><text x="40" y="96" text-anchor="start" font-size="19" fill="#D9CCF5">People, animals, vehicles close *</text><text x="40" y="124" text-anchor="start" font-size="19" fill="#D9CCF5">Something moved near the car</text><text x="40" y="152" text-anchor="start" font-size="19" fill="#D9CCF5">Lens dirty, covered or dazzled</text><text x="40" y="180" text-anchor="start" font-size="19" fill="#D9CCF5">Picture frozen or camera lost</text>
-<text x="40" y="700" font-size="19" fill="#F2C14E">* Needs a trained model.</text>
-<text x="40" y="728" font-size="19" fill="#F2C14E">Does not work yet.</text>
+<text x="40" y="700" font-size="19" fill="#F2C14E">* Experimental: a general model</text>
+<text x="40" y="728" font-size="19" fill="#F2C14E">that misses things.</text>
 <text x="40" y="764" font-size="16" fill="#B9A6E3">Drawing. Zones are not to scale.</text>
 </svg>

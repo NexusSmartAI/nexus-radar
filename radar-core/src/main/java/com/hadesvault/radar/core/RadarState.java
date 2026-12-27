@@ -27,9 +27,12 @@ public final class RadarState {
     public final boolean otherApp;
     /** The sound is on, but the player did not play the last tone. */
     public final boolean soundFailed;
+    /** No camera is set up, so there is nothing to start. */
+    public final boolean nothingSetUp;
 
     RadarState(boolean running, boolean settingUp, List<SourceView> sources, ModelFile.Status model, Alert alert,
-            Map<FeatureId, FeatureStatus> features, Motion motion, boolean otherApp, boolean soundFailed) {
+            Map<FeatureId, FeatureStatus> features, Motion motion, boolean otherApp, boolean soundFailed,
+            boolean nothingSetUp) {
         this.running = running;
         this.settingUp = settingUp;
         this.sources = Collections.unmodifiableList(sources);
@@ -39,6 +42,7 @@ public final class RadarState {
         this.motion = motion;
         this.otherApp = otherApp;
         this.soundFailed = soundFailed;
+        this.nothingSetUp = nothingSetUp;
     }
 
     /** @return null when it is not open */

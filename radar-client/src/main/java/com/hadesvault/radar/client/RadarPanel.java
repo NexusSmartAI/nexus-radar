@@ -16,6 +16,7 @@ import android.view.View;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Shows Radar's live panel in a SurfaceView of a launcher: binds, connects again, opens and closes. Main thread only; the
@@ -105,7 +106,7 @@ public final class RadarPanel {
         link.approved(now());
     }
 
-    /** Stops Radar completely. Only Radar's own screens, its widget and its notification can start it again. */
+    /** Stops Radar completely. Do not start it again without a tap by the user. */
     public void stopRadar() {
         IRadarPanel p = panel;
         if (p == null) return;
@@ -114,6 +115,28 @@ public final class RadarPanel {
         } catch (RemoteException | RuntimeException e) {
             // Radar has ended, so it is stopped.
         }
+    }
+
+    /**
+     * Starts Radar, if its owner has allowed that there with "Start with the car". Call it after a tap, or once when the
+     * launcher itself has started. The panel must be connected.
+     *
+     * @param answer called later on the main thread. False: not allowed, not connected, or a Radar older than version 3;
+     *               after a tap open {@link #radarIntent} then
+     */
+    public void startRadar(Consumer<Boolean> answer) {
+        IRadarPanel p = panel;
+        // An own thread, because the call waits for Radar.
+        new Thread(() -> {
+            boolean done = false;
+            try {
+                done = p != null && p.version() >= 3 && p.startRadar();
+            } catch (RemoteException | RuntimeException e) {
+                // Radar has ended.
+            }
+            boolean started = done;
+            main.post(() -> answer.accept(started));
+        }, "radar-start").start();
     }
 
     /** Opens Radar itself, for example after STATE_STOPPED. Null when it is not installed. */

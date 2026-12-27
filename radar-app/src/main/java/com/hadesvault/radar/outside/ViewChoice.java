@@ -22,6 +22,8 @@ final class ViewChoice {
         }
     }
 
+    private static final int LEAST_WIDTH = 160;
+
     private ViewChoice() {
     }
 
@@ -45,13 +47,25 @@ final class ViewChoice {
         return v.place == Place.TOP ? 2 : 3;
     }
 
-    /** How many views are still big enough to see something. */
+    /** How many views, at most four, are still big enough to see something. */
     static int room(int width, int height) {
-        return width < 400 || height < 240 ? 1 : 4;
+        int n = 4;
+        while (n > 1 && picture(n, columns(n, width, height), width, height) < LEAST_WIDTH) n--;
+        return n;
     }
 
+    /** The number of columns that gives the biggest pictures; with equal ones fewer columns. */
     static int columns(int count, int width, int height) {
-        return count > 2 || count == 2 && width >= height ? 2 : 1;
+        int best = 1;
+        for (int i = 2; i <= count; i++) {
+            if (picture(count, i, width, height) > picture(count, best, width, height)) best = i;
+        }
+        return best;
+    }
+
+    /** Width of a usual 4:3 picture in one of the places. */
+    private static float picture(int count, int columns, int width, int height) {
+        return Math.min((float) width / columns, (float) height / rows(count, columns) * 4 / 3);
     }
 
     static int rows(int count, int columns) {

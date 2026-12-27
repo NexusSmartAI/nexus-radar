@@ -10,8 +10,6 @@ import java.util.Map;
 final class TrackMemory {
     private static final long NOT = Long.MIN_VALUE;
     private static final float SMOOTH_S = 0.3f;
-    /** After a longer gap a speed would be guessed. */
-    private static final long MAX_GAP_MS = 2 * Tracker.KEEP_MS;
 
     static final class Entry {
         private int id;
@@ -65,7 +63,8 @@ final class TrackMemory {
 
     private final Map<String, Entry[]> sources = new HashMap<>();
 
-    Entry of(String source, Track t) {
+    /** @param keepMs see {@link Sight#keepMs}; after a longer gap than the tracker allows a speed would be guessed */
+    Entry of(String source, Track t, long keepMs) {
         Entry[] all = sources.get(source);
         if (all == null) {
             all = new Entry[Tracker.MAX];
@@ -75,7 +74,7 @@ final class TrackMemory {
         Entry oldest = all[0];
         for (Entry e : all) {
             if (e.id == t.id && e.lastMs != NOT) {
-                if (t.lastMs < e.lastMs || t.lastMs - e.lastMs > MAX_GAP_MS) e.begin(t);
+                if (t.lastMs < e.lastMs || t.lastMs - e.lastMs > Tracker.gapMs(keepMs)) e.begin(t);
                 else e.follow(t);
                 return e;
             }

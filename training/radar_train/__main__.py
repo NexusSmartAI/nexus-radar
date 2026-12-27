@@ -38,14 +38,12 @@ def parser():
     c.add_argument("--resume", action="store_true")
     c.add_argument("--no-fp16", action="store_true")
     c.add_argument("--dry", action="store_true", help="only show the command")
-    c = s.add_parser("to-ncnn", help="export the trained model and compare it")
+    c = s.add_parser("to-onnx", help="export the trained model and compare it")
     c.add_argument("--weights", type=Path, required=True)
-    c.add_argument("--pnnx", type=Path, required=True, help="the pnnx program")
     for name, text in (("predict", "run the exported model on the test pictures"),
                        ("package", "put the tested model into models/")):
         c = s.add_parser(name, help=text)
-        c.add_argument("--param", type=Path, required=True)
-        c.add_argument("--bin", type=Path, required=True)
+        c.add_argument("--model", type=Path, required=True, help="the file radar.onnx")
     c.add_argument("--facts", type=Path, required=True, help="card.json, see card.example.json")
     c = s.add_parser("report", help="misses for each class, view, light and speed")
     c.add_argument("--min-score", type=float, default=report.SCORE)
@@ -82,16 +80,15 @@ def do(a):
         return weights.run(a.weights, runs / "start.pth")
     if a.step == "train":
         return train.run(data, runs, a.weights, a.scratch, a.batch, a.resume, not a.no_fp16, a.dry)
-    if a.step == "to-ncnn":
-        files = export.to_ncnn(a.weights, a.pnnx.resolve(), runs / "ncnn")
-        return {**files, **export.compare(data, a.weights, files["param"], files["weights"])}
+    if a.step == "to-onnx":
+        path = export.to_onnx(a.weights, runs / "onnx")
+        return {"model": str(path), **export.compare(data, a.weights, path)}
     if a.step == "predict":
-        mark = export.model_mark(a.param, a.bin)
-        return detect.predict(data, detect.NcnnModel(a.param, a.bin, prepare.SIZE), mark)
+        return detect.predict(data, detect.OnnxModel(a.model, prepare.SIZE), export.model_mark(a.model))
     if a.step == "report":
         return report.run(data, runs, a.min_score)
     if a.step == "package":
-        return export.package(a.param, a.bin, runs / "report.json", a.facts)
+        return export.package(a.model, runs / "report.json", a.facts)
     return export.check_sums(REPO / "models")
 
 

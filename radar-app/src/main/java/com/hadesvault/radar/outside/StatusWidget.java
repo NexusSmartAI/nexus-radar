@@ -14,6 +14,7 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 import com.hadesvault.radar.R;
+import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.core.Base;
 
 /** Home screen widget. While Radar runs, {@link WidgetFeeder} fills it. */
@@ -26,6 +27,8 @@ public final class StatusWidget extends AppWidgetProvider {
     static final class Content {
         boolean running;
         String state = "";
+        /** See {@link Symbols}. */
+        int symbol = Symbols.NONE;
         String last = "";
         Bitmap picture;
         String pictureTime = "";
@@ -72,7 +75,7 @@ public final class StatusWidget extends AppWidgetProvider {
     static void showStopped(Context c) {
         checkLater(c, false);
         Content x = new Content();
-        x.state = c.getString(R.string.outside_stopped);
+        x.state = c.getString(RadarService.hasSource(c) ? R.string.outside_stopped : R.string.outside_no_camera);
         for (int id : ids(c)) show(c, id, WidgetSize.of(height(c, id)), x);
     }
 
@@ -89,9 +92,18 @@ public final class StatusWidget extends AppWidgetProvider {
 
     /** In dp; 0 when unknown. */
     static int height(Context c, int id) {
+        return option(c, id, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+    }
+
+    /** In dp; 0 when unknown. */
+    static int width(Context c, int id) {
+        return option(c, id, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+    }
+
+    private static int option(Context c, int id, String name) {
         AppWidgetManager m = c.getSystemService(AppWidgetManager.class);
         Bundle b = m == null ? null : m.getAppWidgetOptions(id);
-        return b == null ? 0 : b.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+        return b == null ? 0 : b.getInt(name);
     }
 
     static void show(Context c, int id, WidgetSize size, Content x) {
@@ -99,6 +111,8 @@ public final class StatusWidget extends AppWidgetProvider {
         if (m == null) return;
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.outside_widget);
         v.setTextViewText(R.id.outside_state, x.state);
+        v.setViewVisibility(R.id.outside_symbol, x.symbol == Symbols.NONE ? View.GONE : View.VISIBLE);
+        if (x.symbol != Symbols.NONE) v.setImageViewResource(R.id.outside_symbol, Symbols.drawable(x.symbol));
         boolean last = size.last && !x.last.isEmpty();
         v.setViewVisibility(R.id.outside_last, last ? View.VISIBLE : View.GONE);
         if (last) v.setTextViewText(R.id.outside_last, x.last);

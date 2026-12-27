@@ -7,8 +7,11 @@ public final class StallWatch {
     public static final long START_MS = 3000;
     private static final long NEVER = Long.MIN_VALUE;
 
-    /** FROZEN does not come from here: pictures come, but always the same one, see FrozenWatch. */
-    public enum State { STARTING, RUNNING, NO_FRAMES, FROZEN, NO_RESULTS }
+    /**
+     * Two do not come from here, but from the engine. FROZEN: pictures come, but always the same one, see FrozenWatch.
+     * TOO_SLOW: answers come, but so rarely that they are of little use.
+     */
+    public enum State { STARTING, RUNNING, NO_FRAMES, FROZEN, NO_RESULTS, TOO_SLOW }
 
     private long startMs = NEVER;
     private long frameMs = NEVER;

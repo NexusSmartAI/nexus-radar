@@ -4,5 +4,13 @@ https://hadesvault.com
 
 Licensed under the Apache License, Version 2.0.
 
-The app contains no code libraries from others. JUnit 4 (Eclipse Public License 1.0) is used only for the tests and is not
-part of the app. The tools in training/ use other programs that are not included here; training/README.md names their licences.
+The app contains these works of others:
+
+- ONNX Runtime 1.32.0 for Android, Copyright (c) Microsoft Corporation, MIT License. It runs the detection model. Its licence is
+  in licenses/onnxruntime.txt, and the notices of the parts inside it are in licenses/onnxruntime_third_party.txt.
+- YOLOX-Nano, the detection model (yolox_nano.onnx, not changed), Copyright (c) 2021-2022 Megvii Inc. All rights reserved.
+  Apache License, Version 2.0. https://github.com/Megvii-BaseDetection/YOLOX
+  It was trained by its makers with the COCO data set, https://cocodataset.org. No pictures of COCO are included.
+
+JUnit 4 (Eclipse Public License 1.0) is used only for the tests and is not part of the app. The tools in training/ use other
+programs that are not included here; training/README.md names their licences.

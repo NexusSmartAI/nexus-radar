@@ -102,6 +102,8 @@ public final class SourceHub {
     private volatile Strain strain = Strain.NONE;
     private ScreenLink screen;
     private boolean screenFailed;
+    /** Android has ended the capture. It is not asked for again by itself, so two apps never fight for the screen. */
+    private boolean screenTaken;
     private volatile Entry[] parts = {};
     /** Grows with each capture, because what was seen in the last one says nothing about the next. */
     private volatile int capture;
@@ -184,6 +186,7 @@ public final class SourceHub {
     public void forgetErrors() {
         plan.forgetErrors();
         screenFailed = false;
+        screenTaken = false;
     }
 
     /** After {@link #forgetErrors()}, when Radar starts with the car and not by a tap. */
@@ -210,12 +213,14 @@ public final class SourceHub {
         if (resultCode != Activity.RESULT_OK || data == null || parts.length == 0) return;
         closeScreen();
         screenFailed = false;
+        screenTaken = false;
         capture++;
         for (Entry e : parts) e.state = null; // Tells the new state also when it was BLOCKED.
         try {
             screen = new ScreenLink(context, resultCode, data, new ScreenLink.Listener() {
                 @Override
                 public void onScreenEnded() {
+                    screenTaken = true;
                     closeScreen();
                     applyScreen();
                 }
@@ -435,7 +440,8 @@ public final class SourceHub {
             }
         }
         SourceState state = screen != null ? SourceState.RUNNING
-                : screenFailed ? SourceState.FAILED : SourceState.NEEDS_CONSENT;
+                : screenFailed ? SourceState.FAILED
+                : screenTaken ? SourceState.SCREEN_TAKEN : SourceState.NEEDS_CONSENT;
         for (Entry e : parts) {
             // These two belong to a running capture; the pictures themselves end them.
             boolean noView = state == SourceState.RUNNING

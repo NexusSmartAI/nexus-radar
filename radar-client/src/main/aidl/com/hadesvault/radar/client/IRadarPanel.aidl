@@ -20,6 +20,14 @@ interface IRadarPanel {
     /** Returns after Radar has stopped drawing, so that the caller can release the surface. */
     void close() = 3;
 
-    /** Stops Radar, also its notification. Starting is only possible inside Radar's own screens. */
+    /** Stops Radar, also its notification. */
     oneway void stopRadar() = 4;
+
+    /**
+     * Since version 3. Starts Radar if its owner has switched on "Start with the car" there and has tested the reversing
+     * camera. From Android 11 on Radar can only show a notification to tap.
+     *
+     * @return false when the owner has not allowed it, or nothing is set up; then open Radar itself
+     */
+    boolean startRadar() = 5;
 }

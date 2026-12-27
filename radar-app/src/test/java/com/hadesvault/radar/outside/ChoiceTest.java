@@ -51,13 +51,20 @@ public class ChoiceTest {
 
     @Test
     public void grid() {
-        assertEquals(1, ViewChoice.room(399, 480));
-        assertEquals(1, ViewChoice.room(800, 239));
         assertEquals(4, ViewChoice.room(800, 480));
+        assertEquals(4, ViewChoice.room(400, 240));
+        assertEquals("small cards", 1, ViewChoice.room(280, 200));
+        assertEquals(1, ViewChoice.room(64, 64));
+        assertEquals(2, ViewChoice.room(380, 200));
+        assertEquals(2, ViewChoice.room(200, 300));
+        assertEquals("a low and wide card", 4, ViewChoice.room(800, 130));
+        assertEquals(4, ViewChoice.columns(4, 800, 130));
+        assertEquals(2, ViewChoice.columns(4, 800, 480));
         assertEquals(1, ViewChoice.columns(1, 800, 480));
         assertEquals(2, ViewChoice.columns(2, 800, 480));
         assertEquals(1, ViewChoice.columns(2, 480, 800));
-        assertEquals(2, ViewChoice.columns(3, 480, 800));
+        assertEquals(1, ViewChoice.columns(3, 480, 800));
+        assertEquals(2, ViewChoice.columns(3, 800, 480));
         assertEquals(1, ViewChoice.rows(2, 2));
         assertEquals(2, ViewChoice.rows(3, 2));
         assertEquals(1, ViewChoice.rows(0, 1));

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Own drawing with a light edge, readable from 32 dp on any picture. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="52" android:viewportHeight="52">
+    <group android:translateX="2" android:translateY="2">
+        <path android:fillColor="#F7F9FA" android:strokeColor="#F7F9FA" android:strokeWidth="3" android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M3,33 V13.4 C3,11.4 4.4,10 6.4,10 H41.6 C43.6,10 45,11.4 45,13.4 V33 C45,34.4 44.2,35 43,35 H5 C3.8,35 3,34.4 3,33 Z M7.2,35.2 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0 Z M25.2,35.2 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0 Z" />
+        <path android:fillColor="#E29A2D"
+            android:pathData="M3,33 V13.4 C3,11.4 4.4,10 6.4,10 H41.6 C43.6,10 45,11.4 45,13.4 V33 C45,34.4 44.2,35 43,35 H5 C3.8,35 3,34.4 3,33 Z" />
+        <path android:fillColor="#BFE3F5"
+            android:pathData="M3,14.4 H8.6 V24 H3 Z M11,14.4 H17 V22 H11 Z M19,14.4 H25 V22 H19 Z M27,14.4 H33 V22 H27 Z" />
+        <path android:fillColor="#33505F"
+            android:pathData="M35.4,14.4 H42 V33 H35.4 Z" />
+        <path android:fillColor="#BFE3F5"
+            android:pathData="M36.2,15.2 H38.3 V32 H36.2 Z M39.1,15.2 H41.2 V32 H39.1 Z" />
+        <path android:fillColor="#F7F9FA"
+            android:pathData="M3,25.6 H34 V27.6 H3 Z" />
+        <path android:fillColor="#FFE9A8"
+            android:pathData="M3,28.8 H5.6 V31.4 H3 Z" />
+        <path android:fillColor="#2B3238"
+            android:pathData="M7.2,35.2 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0 Z" />
+        <path android:fillColor="#C9D1D6"
+            android:pathData="M9.84,35.2 a2.16,2.16 0 1,0 4.32,0 a2.16,2.16 0 1,0 -4.32,0 Z" />
+        <path android:fillColor="#2B3238"
+            android:pathData="M25.2,35.2 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0 Z" />
+        <path android:fillColor="#C9D1D6"
+            android:pathData="M27.84,35.2 a2.16,2.16 0 1,0 4.32,0 a2.16,2.16 0 1,0 -4.32,0 Z" />
+    </group>
+</vector>

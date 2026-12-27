@@ -6,7 +6,8 @@ import com.hadesvault.radar.core.source.SourceState;
 /** The one state of a source that the driver is told. Plain features can work also with NOT_AVAILABLE. */
 public enum Banner {
     OPENING, RESTING, NO_CAMERA, CAMERA_IN_USE, CAMERA_LOST, CAMERA_LIMIT, CAMERA_PAUSED, CAMERA_BLOCKED, CAMERA_FAILED,
-    CAMERA_STOPPED, SCREEN_AWAY, ASK_SCREEN, SOURCE_UNAVAILABLE, NOT_AVAILABLE, STARTING, STOPPED, WATCHING, NOTICE, WARNING, DANGER;
+    CAMERA_STOPPED, SCREEN_AWAY, ASK_SCREEN, SCREEN_TAKEN, SOURCE_UNAVAILABLE, NOT_AVAILABLE,
+    DETECTION_OFF, STARTING, STOPPED, TOO_SLOW, WATCHING, NOTICE, WARNING, DANGER;
 
     /** @param detector null when this build cannot detect anything */
     public static Banner of(SourceState source, Engine.State detector, StallWatch.State flow, AlertLevel alert) {
@@ -22,15 +23,18 @@ public enum Banner {
             case FAILED: return CAMERA_FAILED;
             case NOT_SHOWN: return SCREEN_AWAY;
             case NEEDS_CONSENT: return ASK_SCREEN;
+            case SCREEN_TAKEN: return SCREEN_TAKEN;
             case UNAVAILABLE: return SOURCE_UNAVAILABLE;
             default: break;
         }
         if (flow == StallWatch.State.NO_FRAMES || flow == StallWatch.State.FROZEN) return CAMERA_STOPPED;
         if (detector == null) return NOT_AVAILABLE;
+        if (detector == Engine.State.SWITCHED_OFF) return DETECTION_OFF;
         if (detector == Engine.State.FAILED) return STOPPED;
         switch (flow) {
             case NO_RESULTS: return STOPPED;
             case STARTING: return STARTING;
+            case TOO_SLOW: return TOO_SLOW;
             default: break;
         }
         if (detector == Engine.State.LOADING) return STARTING;
@@ -47,8 +51,14 @@ public enum Banner {
         return ordinal() >= WATCHING.ordinal();
     }
 
+    /** Only Android's question about the screen helps, and only after a tap: another app may need the screen now. */
+    public boolean asksScreen() {
+        return this == ASK_SCREEN || this == SCREEN_TAKEN;
+    }
+
     public boolean canRetry() {
         return this == NO_CAMERA || this == CAMERA_IN_USE || this == CAMERA_LOST || this == CAMERA_LIMIT
-                || this == CAMERA_PAUSED || this == CAMERA_BLOCKED || this == CAMERA_FAILED || this == CAMERA_STOPPED || this == STOPPED;
+                || this == CAMERA_PAUSED || this == CAMERA_BLOCKED || this == CAMERA_FAILED || this == CAMERA_STOPPED
+                || this == DETECTION_OFF || this == STOPPED;
     }
 }

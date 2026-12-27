@@ -39,7 +39,7 @@ public class SettingsTest {
         part.partLeft = 100;
         part.partRight = 600;
         assertTrue(s.put(left) && s.put(part));
-        s.muted = s.noticeRead = s.startWithCar = s.floating = true;
+        s.muted = s.noticeRead = s.startWithCar = s.reverseChecked = s.floating = true;
         s.theme = RadarSettings.THEME_NIGHT;
         s.setOn(FeatureId.LENS, false);
         s.setOn(FeatureId.LOW_OBSTACLE, true);
@@ -88,6 +88,21 @@ public class SettingsTest {
         assertEquals(RadarSettings.THEME_AUTO, s.theme);
         assertEquals(2, s.sensitivity);
         assertFalse(s.muted);
+    }
+
+    @Test
+    public void aNewCameraNeedsANewTestOfTheReversingCamera() {
+        RadarSettings s = new RadarSettings();
+        s.put(new SourceConfig("cam:1"));
+        s.reverseChecked = true;
+        s.put(new SourceConfig("cam:1"));
+        s.put(new SourceConfig("screen:1"));
+        s.removeSource("cam:1");
+        assertTrue(s.reverseChecked);
+        assertTrue(RadarSettings.from(s.toMap()).reverseChecked);
+        s.put(new SourceConfig("cam:2"));
+        assertFalse(s.reverseChecked);
+        assertFalse(RadarSettings.from(new HashMap<>()).reverseChecked);
     }
 
     @Test

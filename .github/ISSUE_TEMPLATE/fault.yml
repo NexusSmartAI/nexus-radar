@@ -7,7 +7,7 @@ body:
       value: |
         **Everyone can read this.** Do not post your location, and no pictures with licence plates or people.
         For a security problem do not use this form; see SECURITY.md.
-        Features that recognise people and vehicles do not work yet, because there is no trained model.
+        People, vehicles and animals are recognised with a small general model. It misses things and sees things that are not there; that is known. Notes on when it does so are still welcome.
   - type: textarea
     id: what
     attributes:
@@ -19,7 +19,7 @@ body:
     id: device
     attributes:
       label: Player, Android version and Radar version
-      placeholder: Brand and model, Android 10, NexusRadar 0.1.1
+      placeholder: Brand and model, Android 10, NexusRadar 0.2.0
     validations:
       required: true
   - type: input

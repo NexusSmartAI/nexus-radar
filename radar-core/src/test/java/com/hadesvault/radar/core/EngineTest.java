@@ -65,11 +65,14 @@ public class EngineTest {
     }
 
     /** Test double; exists only in the tests. */
-    private final class Scripted implements Detector {
+    private class Scripted implements Detector {
         int calls;
         int closed;
         boolean broken;
         byte first;
+        boolean keepsShape;
+        String size;
+        long takes = 50;
 
         @Override
         public int inputWidth() {
@@ -82,14 +85,20 @@ public class EngineTest {
         }
 
         @Override
-        public int detect(byte[] rgb, Detection[] out) throws DetectorException {
+        public int detect(byte[] rgb, int width, int height, Detection[] out) throws DetectorException {
             calls++;
             first = rgb[0];
+            size = width + "x" + height;
             assertEquals(24, rgb.length);
             if (broken) throw new DetectorException("test");
-            now += 50;
+            now += takes;
             out[0].set(PostProcessTest.PERSON, 0.9f, 0.4f, 0.2f, 0.6f, 0.95f);
             return 1;
+        }
+
+        @Override
+        public boolean keepsShape() {
+            return keepsShape;
         }
 
         @Override
@@ -199,6 +208,161 @@ public class EngineTest {
         assertEquals(3, d.calls);
         assertEquals(1, d.closed);
         assertEquals("[detect, detect, detector]", faults.toString());
+    }
+
+    @Test
+    public void pictureKeepsItsShapeWhenTheModelWantsIt() {
+        for (boolean keeps : new boolean[]{true, false}) {
+            Scripted d = new Scripted();
+            d.keepsShape = keeps;
+            Engine e = new Engine(worker::add, () -> now, engineListener(), only(FeatureId.CLOSE_OBJECTS));
+            e.sources(Collections.singletonList(config(ID, Place.REAR)));
+            e.detector(PostProcessTest.LABELS, () -> d);
+            work();
+            // The input is 4x2.
+            e.offer(ID, new Picture(1) {
+                @Override
+                public int width() {
+                    return 480;
+                }
+
+                @Override
+                public int height() {
+                    return 480;
+                }
+            });
+            work();
+            assertEquals(keeps ? "2x2" : "4x2", d.size);
+        }
+    }
+
+    private Engine.Listener engineListener() {
+        return new Engine.Listener() {
+            @Override
+            public void onChange() {
+            }
+
+            @Override
+            public void onFault(String tag, Throwable t) {
+                faults.add(tag);
+            }
+        };
+    }
+
+    /** A detection that takes most of a second must neither stop the plain features nor look like a fault. */
+    @Test
+    public void slowDetectionBecomesRarer() {
+        Scripted d = new Scripted();
+        d.takes = 900;
+        Engine e = plain();
+        e.sources(Collections.singletonList(config("cam:1", Place.LEFT)));
+        e.state("cam:1", SourceState.RUNNING);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        work();
+        long start = now;
+        boolean stopped = false;
+        while (now < start + 30_000) {
+            now += 33;
+            e.offer("cam:1", new Picture(50));
+            stopped |= now > start + 5000 && e.flow("cam:1") != StallWatch.State.RUNNING;
+            work();
+        }
+        // About 60 % of the time, so about every 1.5 seconds.
+        assertTrue(d.calls + "", d.calls >= 17 && d.calls <= 22);
+        assertTrue(dark.log.size() + "", dark.log.size() > 3 * d.calls);
+        assertFalse(stopped);
+    }
+
+    /** A detector that always finds one still person. While it works, all cameras go on giving pictures. */
+    private Engine shared(int cameras, long[] cost) {
+        Engine[] e = {new Engine(worker::add, () -> now, engineListener(), only(FeatureId.CLOSE_OBJECTS))};
+        List<SourceConfig> all = new ArrayList<>();
+        for (int i = 0; i < cameras; i++) all.add(config("cam:" + i, Place.values()[i]));
+        e[0].sources(all);
+        for (SourceConfig c : all) e[0].state(c.id, SourceState.RUNNING);
+        e[0].detector(PostProcessTest.LABELS, () -> new Scripted() {
+            @Override
+            public int detect(byte[] rgb, int width, int height, Detection[] out) throws DetectorException {
+                long end = now + cost[0];
+                for (; now + 33 < end; now += 33) offerAll(e[0], cameras);
+                now = end - takes;
+                return super.detect(rgb, width, height, out);
+            }
+        });
+        work();
+        return e[0];
+    }
+
+    private static void offerAll(Engine e, int cameras) {
+        for (int i = 0; i < cameras; i++) e.offer("cam:" + i, new Picture(50));
+    }
+
+    /** Runs, and tells which part of the time was "running" and in which part of that a camera did not show the person. */
+    private float[] watch(Engine e, int cameras, long ms) {
+        int looks = 0;
+        int running = 0;
+        int missed = 0;
+        for (long end = now + ms; now < end; now += 33) {
+            offerAll(e, cameras);
+            work();
+            for (int i = 0; i < cameras; i++) {
+                looks++;
+                StallWatch.State flow = e.flow("cam:" + i);
+                assertTrue(flow + "", flow == StallWatch.State.RUNNING || flow == StallWatch.State.TOO_SLOW);
+                if (flow != StallWatch.State.RUNNING) continue;
+                running++;
+                if (e.scene("cam:" + i).count == 0) missed++;
+            }
+        }
+        return new float[]{(float) running / looks, running == 0 ? 0 : (float) missed / running};
+    }
+
+    /** "Running" and yet never showing anything would be the worst fault of all. */
+    @Test
+    public void aStillPersonIsShownOrDetectionIsNotCalledRunning() {
+        for (int cameras = 1; cameras <= 4; cameras++) {
+            for (long takes = 100; takes <= 1500; takes += 50) {
+                Engine e = shared(cameras, new long[]{takes});
+                watchAny(e, cameras, 30_000);
+                float[] r = watch(e, cameras, 30_000);
+                String at = cameras + " cameras, " + takes + " ms: ";
+                assertEquals(at + "missed", 0, r[1], 0);
+                // Working takes 60 % of the time, the rest is at most 1.5 s, and a camera waits for its next picture.
+                long round = cameras * (takes + Math.min(1500, takes * 2 / 3));
+                if (round < Engine.USEFUL_MS * 0.75) assertEquals(at + "running", 1, r[0], 0);
+                if (round > Engine.USEFUL_MS) assertEquals(at + "running", 0, r[0], 0);
+            }
+        }
+        assertTrue(faults.toString(), faults.isEmpty());
+    }
+
+    @Test
+    public void detectionIsRunningAgainWhenItGetsFaster() {
+        long[] takes = {600};
+        Engine e = shared(4, takes);
+        watchAny(e, 4, 20_000);
+        assertEquals(StallWatch.State.TOO_SLOW, e.flow("cam:0"));
+        takes[0] = 60;
+        watchAny(e, 4, 20_000);
+        assertEquals(1, watch(e, 4, 5000)[0], 0);
+    }
+
+    private void watchAny(Engine e, int cameras, long ms) {
+        for (long end = now + ms; now < end; now += 33) {
+            offerAll(e, cameras);
+            work();
+        }
+    }
+
+    @Test
+    public void switchedOffDetectionLeavesThePlainFeatures() {
+        Engine e = plain();
+        e.state("cam:2", SourceState.RUNNING);
+        e.switchedOff();
+        assertTrue(show(e, "cam:2", 5));
+        assertEquals(AlertLevel.WARNING, e.alert().level);
+        assertEquals(StallWatch.State.RUNNING, e.flow("cam:2"));
+        assertEquals(Banner.DETECTION_OFF, Banner.of(SourceState.RUNNING, e.state(), e.flow("cam:2"), AlertLevel.NONE));
     }
 
     @Test

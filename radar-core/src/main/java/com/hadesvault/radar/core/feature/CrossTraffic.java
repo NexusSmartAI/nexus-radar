@@ -27,7 +27,7 @@ final class CrossTraffic implements Feature {
         Zone zone = s.source.zone();
         for (int i = 0; i < s.objects.count; i++) {
             Track t = s.objects.tracks[i];
-            TrackMemory.Entry m = memory.of(s.source.id, t);
+            TrackMemory.Entry m = memory.of(s.source.id, t, s.keepMs);
             AlertLevel level = t.confirmed ? level(t, m.speed(), turning, zone) : AlertLevel.NONE;
             if (!m.lasts(level != AlertLevel.NONE, s.now, Thresholds.CROSS_HOLD_MS)) continue;
             t.raise(level);

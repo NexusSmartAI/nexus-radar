@@ -36,6 +36,7 @@ final class AboutPage extends Page {
         part(l, R.string.about_aid_title, R.string.notice_text);
         part(l, R.string.setup_reverse_title, R.string.reverse_warning);
         part(l, R.string.about_privacy_title, R.string.notice_privacy);
+        part(l, R.string.about_model_title, R.string.about_model);
         part(l, R.string.about_permissions_title, R.string.about_permissions);
         LinearLayout licence = part(l, R.string.about_licence_title, R.string.about_licence);
         Look.add(licence, Look.button(a, R.drawable.ui_ic_report, R.string.legal_read, false,

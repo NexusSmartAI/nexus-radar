@@ -9,7 +9,9 @@ import android.os.Process;
 import android.os.SystemClock;
 
 import com.hadesvault.radar.core.detect.DetectorRuntime;
+import com.hadesvault.radar.core.detect.GuardedDetector;
 import com.hadesvault.radar.core.detect.ModelFile;
+import com.hadesvault.radar.core.detect.ModelGuard;
 import com.hadesvault.radar.core.feature.Alert;
 import com.hadesvault.radar.core.feature.Feature;
 import com.hadesvault.radar.core.feature.FeatureGate;
@@ -28,6 +30,7 @@ import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.core.source.SourceHub;
 import com.hadesvault.radar.core.source.SourceState;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -57,6 +60,7 @@ public final class Radar {
     private final Base base;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final RadarSettings settings;
+    private final ModelGuard guard;
     private final SourceHub hub;
     private final SpeedSource speed;
     private final Sounder sounder;
@@ -80,6 +84,7 @@ public final class Radar {
         context = app;
         base = Base.of(app);
         settings = SettingsStore.read(app);
+        guard = new ModelGuard(new File(app.getFilesDir(), "radar_model_trial"));
         sounder = new Sounder(t -> base.report("tone", t));
         speed = new SpeedSource(app, kmh -> setMotion(motion.withSpeed(kmh)));
         hub = new SourceHub(app, new SourceHub.Listener() {
@@ -153,9 +158,11 @@ public final class Radar {
         restart();
     }
 
-    /** Opens a source again after an error, and a failed detector too. Only after a tap by the user. */
+    /** Opens a source again after an error, and a failed or switched off detector too. Only after a tap by the user. */
     public void retry(String sourceId) {
-        if (engine != null && (engine.state() == Engine.State.FAILED || !engine.broken().isEmpty())) {
+        boolean off = engine != null && engine.state() == Engine.State.SWITCHED_OFF;
+        if (off) base.io(guard::end); // Before the check of the restart, which uses the same thread.
+        if (engine != null && (off || engine.state() == Engine.State.FAILED || !engine.broken().isEmpty())) {
             hub.forgetError(sourceId);
             restart();
         } else {
@@ -221,6 +228,7 @@ public final class Radar {
         Engine.State detector = e == null ? null : e.state();
         List<SourceView> views = new ArrayList<>(open.size());
         List<String> live = new ArrayList<>(open.size());
+        boolean tooSlow = false;
         for (SourceConfig c : open) {
             if (e == null) break;
             SourceState s = e.sourceState(c.id);
@@ -228,18 +236,22 @@ public final class Radar {
             Banner banner = Banner.of(s, detector, flow, c.id.equals(alert.sourceId) ? alert.level : Alert.NONE.level);
             SourceView v = new SourceView(c, s, flow, banner, e.scene(c.id));
             views.add(v);
+            tooSlow |= flow == StallWatch.State.TOO_SLOW;
             if (v.live()) live.add(c.id);
         }
-        return new RadarState(running, trial != null, views, model, alert, statuses(e, detector, live), motion,
-                hub.otherApp(), !settings.muted && sounder.failed());
+        return new RadarState(running, trial != null, views, model, alert, statuses(e, detector, live, tooSlow), motion,
+                hub.otherApp(), !settings.muted && sounder.failed(), settings.confirmed().isEmpty());
     }
 
-    private Map<FeatureId, FeatureStatus> statuses(Engine e, Engine.State detector, List<String> live) {
+    private Map<FeatureId, FeatureStatus> statuses(Engine e, Engine.State detector, List<String> live,
+            boolean tooSlow) {
         FeatureGate.Facts f = new FeatureGate.Facts();
         f.running = running && trial == null && e != null;
         f.noModel = DetectorRuntime.installed() == null || model != null && model != ModelFile.Status.READY;
         f.modelLoading = detector == null || detector == Engine.State.LOADING;
         f.modelFailed = detector == Engine.State.FAILED;
+        f.modelOff = detector == Engine.State.SWITCHED_OFF;
+        f.modelTooSlow = tooSlow;
         f.motion = motion;
         f.sources = settings.sources();
         f.live = live;
@@ -318,11 +330,15 @@ public final class Radar {
         base.io(() -> {
             DetectorRuntime runtime = DetectorRuntime.installed();
             ModelFile file = ModelFile.inspect(context.getAssets()::open, runtime == null ? null : runtime.name());
+            boolean off = guard.wasCutOff();
             main.post(() -> {
                 if (now != round) return;
                 model = file.status;
-                if (runtime != null && file.status == ModelFile.Status.READY) {
-                    to.detector(file.labels, () -> runtime.open(context.getAssets(), file));
+                if (off && file.status == ModelFile.Status.READY) {
+                    base.report("detector_ended_app", null);
+                    to.switchedOff();
+                } else if (runtime != null && file.status == ModelFile.Status.READY) {
+                    to.detector(file.labels, () -> GuardedDetector.open(guard, () -> runtime.open(context.getAssets()::open, file)));
                 }
                 publishSoon();
             });
@@ -358,7 +374,7 @@ public final class Radar {
     /** Source threads. */
     private void onFrame(String id, RawFrame frame) {
         Engine e = engine;
-        if (e != null) e.offer(id, frame);
+        // The live picture comes first; the detection takes what is left.
         for (PictureSink s : sinks) {
             try {
                 s.onPicture(id, frame);
@@ -366,6 +382,7 @@ public final class Radar {
                 base.report("sink", t);
             }
         }
+        if (e != null) e.offer(id, frame);
     }
 
     /** Finds a stall also when no event comes any more. */

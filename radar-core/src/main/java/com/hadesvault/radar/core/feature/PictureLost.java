@@ -52,15 +52,17 @@ final class PictureLost implements Feature {
         }
         long since = bad.computeIfAbsent(s.source.id, k -> s.now);
         boolean driving = s.motion.known() && s.motion.kmh > Thresholds.REVERSE_MAX;
-        // A 360 window is often closed while driving, by the user or by itself, so that is never loud.
-        boolean loud = driving && s.state != SourceState.NOT_SHOWN && s.now - since <= Thresholds.LOST_LOUD_MS;
+        // A 360 window is often closed while driving, by the user or by itself, and another app may read the screen. That is
+        // never loud.
+        boolean loud = driving && s.state != SourceState.NOT_SHOWN && s.state != SourceState.SCREEN_TAKEN
+                && s.now - since <= Thresholds.LOST_LOUD_MS;
         out.add(loud ? AlertLevel.WARNING : AlertLevel.NOTICE, null, 1);
     }
 
     /** Not for sources that only wait for the user or for their turn. */
     private static boolean lost(SourceState s) {
         return s != null && (s.needsTap() || s == SourceState.MISSING || s == SourceState.PAUSED
-                || s == SourceState.BLOCKED || s == SourceState.NOT_SHOWN);
+                || s == SourceState.BLOCKED || s == SourceState.NOT_SHOWN || s == SourceState.SCREEN_TAKEN);
     }
 
     @Override

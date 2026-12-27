@@ -1,4 +1,6 @@
-"""Picture in, boxes out. The mathematics is plain numpy; only the two classes at the end need torch or ncnn."""
+"""Picture in, boxes out. The mathematics is plain numpy; only the two classes at the end need torch or onnxruntime."""
+import os
+
 import numpy as np
 from PIL import Image
 
@@ -7,6 +9,9 @@ from .common import Problem, by_id, load_picture, need_name, read_lines, sha256,
 from .labels import format_boxes
 from .weights import load_model
 
+# Names inside the ONNX file, the same as in the published YOLOX models.
+INPUT = "images"
+OUTPUT = "output"
 STRIDES = (8, 16, 32)
 MAX_BOXES = 32   # PostProcess.MAX of the app
 SAME = 0.55      # PostProcess.SAME of the app
@@ -121,26 +126,24 @@ class TorchModel:
             return self.model(x)[0].float().cpu().numpy()
 
 
-class NcnnModel:
-    """The files that go into the app, run with ncnn's Python package. Not run yet, see the guide."""
+class OnnxModel:
+    """The file that goes into the app, run with the same library as there. Not run yet, see the guide."""
 
-    def __init__(self, param, weights, size):
+    def __init__(self, path, size):
+        os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # Before the library is loaded; it would report its use to its maker.
         try:
-            import ncnn
+            import onnxruntime
         except ImportError:
-            raise Problem("ncnn is not installed. See the guide, part 'PC for training'.") from None
-        self.ncnn, self.size = ncnn, size
-        self.net = ncnn.Net()
-        if self.net.load_param(str(param)) or self.net.load_model(str(weights)):
-            raise Problem("ncnn cannot load the model")
+            raise Problem("onnxruntime is not installed. See the guide, part 'PC for training'.") from None
+        onnxruntime.disable_telemetry_events()
+        self.size = size
+        try:
+            self.session = onnxruntime.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        except Exception as e:  # The library has its own kinds of errors.
+            raise Problem(f"onnxruntime cannot load the model: {str(e)[:300]}") from None
 
     def __call__(self, chw):
-        with self.net.create_extractor() as ex:
-            ex.input("in0", self.ncnn.Mat(chw).clone())
-            code, out = ex.extract("out0")
-            if code:
-                raise Problem(f"ncnn failed with {code}")
-            return np.array(out)
+        return self.session.run([OUTPUT], {INPUT: chw[None]})[0][0]
 
 
 def prelabel(data, model, min_score=0.35):

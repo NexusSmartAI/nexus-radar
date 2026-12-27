@@ -58,8 +58,20 @@ public final class RadarService extends Service {
         return start(c, data, SET_UP);
     }
 
+    /** The way of "start with the car", also for a launcher. Any thread. @return false when the owner did not allow it */
+    static boolean startAsAllowed(Context c) {
+        RunPlan.CarStart how = withCar(c);
+        if (how == RunPlan.CarStart.NOTHING) return false;
+        Base.of(c).main(() -> {
+            if (Radar.get(c).running()) return;
+            if (how == RunPlan.CarStart.DIRECT) startWithCar(c);
+            else Notices.askToStart(c);
+        });
+        return true;
+    }
+
     /** Without a tap, so the cameras stay closed while another app uses one. */
-    static void startWithCar(Context c) {
+    private static void startWithCar(Context c) {
         start(c, null, WITH_CAR);
     }
 
@@ -99,7 +111,7 @@ public final class RadarService extends Service {
     static RunPlan.CarStart withCar(Context c) {
         RadarSettings s = SettingsStore.read(c);
         boolean notes = Build.VERSION.SDK_INT < 33 || granted(c, Manifest.permission.POST_NOTIFICATIONS);
-        return RunPlan.withCar(Build.VERSION.SDK_INT, s.startWithCar, s.noticeRead, has(s, true),
+        return RunPlan.withCar(Build.VERSION.SDK_INT, s.startWithCar, s.reverseChecked, s.noticeRead, has(s, true),
                 granted(c, Manifest.permission.CAMERA), notes);
     }
 
@@ -107,6 +119,10 @@ public final class RadarService extends Service {
     static boolean ready(Context c) {
         RadarSettings s = SettingsStore.read(c);
         return s.noticeRead && has(s, true) && granted(c, Manifest.permission.CAMERA);
+    }
+
+    static boolean hasSource(Context c) {
+        return !SettingsStore.read(c).confirmed().isEmpty();
     }
 
     static void widgetChanged() {

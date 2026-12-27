@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
+import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.R;
 import com.hadesvault.radar.core.Banner;
@@ -60,8 +61,8 @@ final class PicturePane extends ViewGroup implements PictureSink {
         addView(overlay);
         addView(cover);
         name = Look.text(c, label, Look.TEXT, R.color.text);
-        name.setTextColor(OverlayView.color(AlertLevel.NONE));
-        name.setBackgroundColor(OverlayView.PLATE);
+        name.setTextColor(Marks.color(AlertLevel.NONE));
+        name.setBackgroundColor(Marks.PLATE);
         int pad = Look.dp(c, 8);
         name.setPadding(pad, pad / 4, pad, pad / 4);
         addView(name);
@@ -99,7 +100,7 @@ final class PicturePane extends ViewGroup implements PictureSink {
         super.dispatchDraw(canvas);
         float width = Look.dp(getContext(), OverlayView.border(level));
         if (width == 0) return;
-        border.setColor(OverlayView.color(level));
+        border.setColor(Marks.color(level));
         border.setStrokeWidth(width);
         canvas.drawRect(width / 2, width / 2, getWidth() - width / 2, getHeight() - width / 2, border);
     }

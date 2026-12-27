@@ -40,12 +40,13 @@ final class RunPlan {
     }
 
     /**
-     * After the player has started. From Android 11 on a service started in the background gets no camera, so the user has
+     * After the player has started, or when a launcher asks for it. Both only if the owner has switched it on and has tested
+     * the reversing camera. From Android 11 on a service started in the background gets no camera, so the user has
      * to tap a notification. A part of the screen always needs Android's question, so alone it cannot start.
      */
-    static CarStart withCar(int sdk, boolean wanted, boolean noticeRead, boolean cameras, boolean granted,
-            boolean notifications) {
-        if (!wanted || !noticeRead || !cameras || !granted) return CarStart.NOTHING;
+    static CarStart withCar(int sdk, boolean wanted, boolean reverseChecked, boolean noticeRead, boolean cameras,
+            boolean granted, boolean notifications) {
+        if (!wanted || !reverseChecked || !noticeRead || !cameras || !granted) return CarStart.NOTHING;
         if (sdk < 30) return CarStart.DIRECT;
         return notifications ? CarStart.ASK : CarStart.NOTHING;
     }

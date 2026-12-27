@@ -118,7 +118,8 @@ public class CameraFeaturesTest {
         for (SourceState s : SourceState.values()) {
             tick.sight.state = s;
             boolean lost = s.needsTap() || s == SourceState.MISSING || s == SourceState.PAUSED
-                    || s == SourceState.BLOCKED || s == SourceState.NOT_SHOWN;
+                    || s == SourceState.BLOCKED || s == SourceState.NOT_SHOWN
+                    || s == SourceState.SCREEN_TAKEN;
             assertEquals(s.name(), lost ? AlertLevel.NOTICE : AlertLevel.NONE, tick.picture(null, 250));
         }
         tick.sight.state = SourceState.RUNNING;

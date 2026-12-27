@@ -9,13 +9,14 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.R;
-import com.hadesvault.radar.core.Banner;
+import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -41,6 +42,9 @@ final class LivePage extends Page {
     // Null while there is nothing to show.
     private LinearLayout strip;
     private CarSign sign;
+    /** What was seen. */
+    private ImageView symbol;
+    private int shownSymbol;
     private TextView title;
     private TextView detail;
     private TextView help;
@@ -175,6 +179,12 @@ final class LivePage extends Page {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
         lp.rightMargin = gap;
         strip.addView(sign, lp);
+        symbol = new ImageView(a);
+        symbol.setBackgroundResource(R.drawable.kind_plate);
+        symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); // The words are beside it.
+        symbol.setVisibility(View.GONE);
+        shownSymbol = Symbols.NONE;
+        strip.addView(symbol, new LinearLayout.LayoutParams(lp));
         LinearLayout texts = new LinearLayout(a);
         texts.setOrientation(LinearLayout.VERTICAL);
         title = Look.text(a, "", Look.TITLE, R.color.text);
@@ -316,7 +326,7 @@ final class LivePage extends Page {
 
     private void help() {
         if (problem == null) return;
-        if (problem.banner == Banner.ASK_SCREEN) a.askScreen();
+        if (problem.banner.asksScreen()) a.askScreen();
         else a.radar().retry(problem.config.id);
     }
 
@@ -328,7 +338,7 @@ final class LivePage extends Page {
         else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         problem = null;
         for (SourceView v : s.sources) {
-            if (problem == null && (v.banner.canRetry() || v.banner == Banner.ASK_SCREEN)) problem = v;
+            if (problem == null && (v.banner.canRetry() || v.banner.asksScreen())) problem = v;
         }
         boolean alert = s.alert.level != AlertLevel.NONE;
         SourceView from = alert ? s.source(s.alert.sourceId) : null;
@@ -340,12 +350,18 @@ final class LivePage extends Page {
         sign.light(from == null ? null : from.config.place);
         Look.set(title, alert ? Names.of(a, s.alert, s)
                 : a.getString(s.running ? R.string.main_running : R.string.main_not_running));
+        int now = Symbols.of(s.alert);
+        if (now != shownSymbol) {
+            shownSymbol = now;
+            symbol.setImageResource(Symbols.drawable(now));
+            Look.visible(symbol, now != Symbols.NONE);
+        }
         int textColor = a.getColor(alert ? color : R.color.text);
         if (title.getCurrentTextColor() != textColor) title.setTextColor(textColor);
         Look.set(detail, detail(s));
         Look.visible(help, problem != null);
         if (problem != null) {
-            Look.set(help, a.getText(problem.banner == Banner.ASK_SCREEN ? R.string.screen_allow : R.string.try_again));
+            Look.set(help, a.getText(problem.banner.asksScreen() ? R.string.screen_allow : R.string.try_again));
         }
 
         run.show(s.running ? R.drawable.ui_ic_stop : R.drawable.ui_ic_start, s.running ? R.string.stop : R.string.start);

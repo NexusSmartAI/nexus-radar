@@ -36,11 +36,14 @@ public final class ModelFile {
     public final LabelMap labels;
     /** Paths of the model files in the order of the index. */
     public final List<String> files;
+    /** See {@link Detector#keepsShape()}. */
+    public final boolean keepsShape;
 
-    private ModelFile(Status status, LabelMap labels, List<String> files) {
+    private ModelFile(Status status, LabelMap labels, List<String> files, boolean keepsShape) {
         this.status = status;
         this.labels = labels;
         this.files = Collections.unmodifiableList(files);
+        this.keepsShape = keepsShape;
     }
 
     /** Checks every byte of all files. @param runtime name of the runtime in this build, or null without one */
@@ -59,6 +62,8 @@ public final class ModelFile {
         if (!"1".equals(p.getProperty("format")) || !runtime.equals(p.getProperty("runtime"))) {
             return bad(Status.BAD_MODEL);
         }
+        String fit = p.getProperty("fit");
+        if (!"letterbox".equals(fit) && !"stretch".equals(fit)) return bad(Status.BAD_MODEL);
         List<String> files = new ArrayList<>();
         try {
             LabelMap labels = labels(assets, p);
@@ -71,7 +76,7 @@ public final class ModelFile {
                 files.add(path);
             }
             if (labels == null || files.isEmpty()) return bad(Status.BAD_MODEL);
-            return new ModelFile(Status.READY, labels, files);
+            return new ModelFile(Status.READY, labels, files, "letterbox".equals(fit));
         } catch (IOException e) {
             return bad(Status.BAD_MODEL);
         }
@@ -88,7 +93,7 @@ public final class ModelFile {
     }
 
     private static ModelFile bad(Status s) {
-        return new ModelFile(s, null, Collections.<String>emptyList());
+        return new ModelFile(s, null, Collections.<String>emptyList(), false);
     }
 
     /** A plain file name only, so that the index cannot point to another place. */

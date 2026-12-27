@@ -3,7 +3,7 @@ package com.hadesvault.radar.client;
 /** Fixed names and numbers between NexusRadar and a launcher. Values never change their meaning. */
 public final class RadarContract {
     /** Version of IRadarPanel in this library. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     public static final String PACKAGE = "com.hadesvault.radar";
     /** Bind the live panel with this action and PACKAGE. */
     public static final String ACTION_PANEL = "com.hadesvault.radar.action.PANEL";
@@ -12,7 +12,7 @@ public final class RadarContract {
 
     /** The user has not approved this app; nothing is drawn. */
     public static final int STATE_NOT_APPROVED = 0;
-    /** Radar is not running; the user has to start it. */
+    /** Radar is not running. The user starts it, or RadarPanel.startRadar() when the user has allowed that in Radar. */
     public static final int STATE_STOPPED = 1;
     /** Live pictures are drawn. */
     public static final int STATE_LIVE = 2;

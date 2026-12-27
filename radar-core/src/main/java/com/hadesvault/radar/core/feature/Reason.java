@@ -9,6 +9,8 @@ public enum Reason {
     WAITS_FOR_REVERSING,
     /** Works, but sees no lane lines now. */
     WAITS_FOR_LINES,
+    /** Works, but looks so rarely that its warnings come late or not at all. */
+    TOO_SLOW,
     /** This version does not have the feature. */
     NOT_BUILT,
     NO_MODEL,
@@ -23,5 +25,7 @@ public enum Reason {
     /** No camera that this feature could use gives pictures now. */
     NO_PICTURE,
     NO_SPEED,
-    FAILED
+    FAILED,
+    /** The library for the detection ended the app the last time. It waits for a tap. */
+    ENDED_THE_APP
 }

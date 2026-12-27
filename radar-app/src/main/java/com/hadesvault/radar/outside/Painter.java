@@ -8,8 +8,11 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.util.TypedValue;
 
+import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.R;
+import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Geometry;
@@ -17,15 +20,25 @@ import com.hadesvault.radar.core.source.Geometry;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Draws pictures, boxes and the alert for panel, window and widget. One object for each surface and one thread. */
+/**
+ * Draws pictures, boxes, symbols and the alert for panel, window and widget. One object for each surface and one thread.
+ * Memory is needed only when the content or a size changes, not for each picture.
+ */
 final class Painter {
-    // Colours on a camera picture, the same by day and night. Text stands on its own dark plate.
     private static final int BACK = 0xFF101416;
-    private static final int PLATE = 0xD9101416;
-    private static final int SEEN = 0xFFEEF1F2;
-    private static final int NOTICE = 0xFF7AB8FF;
-    private static final int WARNING = 0xFFF2C14E;
-    private static final int DANGER = 0xFFFF5449;
+    private static final float SYMBOL = 2.2f;
+    /** Height of a line with its plate. */
+    private static final float LINE = 1.4f;
+
+    /** A text that was made to fit. Kept, because measuring and cutting need memory. */
+    private static final class Line {
+        String wanted;
+        float room;
+        float wantedSize;
+        String text;
+        float size;
+        float width;
+    }
 
     private final Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -33,45 +46,92 @@ final class Painter {
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Rect target = new Rect();
     private final Scene scene = new Scene();
+    private final Marks marks;
     private final Map<String, Bitmap> bitmaps = new HashMap<>();
+    /** In the order of drawing: two for each of the four tiles, one for the alert and one for the note. */
+    private final Line[] lines = new Line[4 * 2 + 2];
+    private final Pictures.Reader reader = this::take;
     private final String old;
+    private final String oldBrief;
+    /** In pixels of the canvas; no text is smaller. */
+    private float least;
+    private int nextLine;
+    private Shown last;
+    private String reading;
 
     Painter(Context c) {
         old = c.getString(R.string.outside_no_picture);
+        oldBrief = c.getString(R.string.brief_no_picture);
+        least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TextFit.LEAST_SP, c.getResources().getDisplayMetrics());
+        marks = new Marks(c);
         line.setStyle(Paint.Style.STROKE);
-        plate.setColor(PLATE);
+        plate.setColor(Marks.PLATE);
         text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        for (int i = 0; i < lines.length; i++) lines[i] = new Line();
+    }
+
+    /** For a canvas that is not shown pixel by pixel. */
+    void leastText(float pixels) {
+        least = pixels;
     }
 
     void draw(Canvas c, int w, int h, Shown s, Pictures pictures) {
         c.drawColor(BACK);
-        float size = Math.max(14, Math.min(40, Math.min(w, h) * 0.1f));
-        bitmaps.keySet().retainAll(s.ids());
+        nextLine = 0;
+        float size = TextFit.usual(w, h, least);
+        if (last != s) {
+            last = s;
+            bitmaps.keySet().retainAll(s.ids());
+        }
         int n = s.tiles.size();
         if (n == 0) {
-            label(c, s.message, 0, w, (h - size) / 2, size, SEEN);
+            message(c, s, w, h, size);
             return;
         }
         int columns = ViewChoice.columns(n, w, h);
         int rows = ViewChoice.rows(n, columns);
         for (int i = 0; i < n; i++) {
-            int x = i % columns * w / columns;
-            int y = i / columns * h / rows;
-            tile(c, x, y, (i % columns + 1) * w / columns - x, (i / columns + 1) * h / rows - y, size,
-                    s.tiles.get(i), pictures);
+            int row = i / columns;
+            // The last row can have fewer views; they share its whole width.
+            int inRow = Math.min(columns, n - row * columns);
+            int at = i - row * columns;
+            int x = at * w / inRow;
+            int y = row * h / rows;
+            tile(c, x, y, (at + 1) * w / inRow - x, (row + 1) * h / rows - y, size, s.tiles.get(i), pictures);
         }
-        if (s.level != AlertLevel.NONE) label(c, s.alert, 0, w, h - size * 1.6f, size, color(s.level));
+        float free = s.level == AlertLevel.NONE ? h : alert(c, s, w, h, size);
+        note(c, s, w, h / rows, free, h);
+    }
+
+    /** Why there are no boxes. Once for all views, because they share one detector. */
+    private void note(Canvas c, Shown s, int w, int row, float free, int h) {
+        if (s.note().isEmpty()) return;
+        float size = Math.max(least, TextFit.usual(w, h, least) * 0.7f);
+        float height = size * LINE;
+        // The alert is more urgent, and the names of the views stay readable.
+        if (h - row + height > free - height) return;
+        label(c, s.note(), s.noteBrief(), 0, w, free - height, size, AlertLevel.NOTICE);
+    }
+
+    /** No picture at all: what is wrong and, below, what helps. */
+    private void message(Canvas c, Shown s, int w, int h, float size) {
+        boolean two = !s.hint.isEmpty() && h >= size * 4;
+        label(c, s.message, s.message, 0, w, two ? h / 2f - size * 1.7f : (h - size * 1.4f) / 2, size * 1.2f, AlertLevel.NONE);
+        if (two) label(c, s.hint, s.hint, 0, w, h / 2f + size * 0.3f, size, AlertLevel.NONE);
+    }
+
+    private void take(int[] pixels, int w, int h) {
+        Bitmap b = bitmaps.get(reading);
+        if (b == null || b.getWidth() != w || b.getHeight() != h) {
+            b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            bitmaps.put(reading, b);
+        }
+        b.setPixels(pixels, 0, w, 0, 0, w, h);
     }
 
     private void tile(Canvas c, int x, int y, int w, int h, float size, Shown.Tile t, Pictures pictures) {
-        boolean live = t.problem == null && pictures.read(t.id, (pixels, pw, ph) -> {
-            Bitmap b = bitmaps.get(t.id);
-            if (b == null || b.getWidth() != pw || b.getHeight() != ph) {
-                b = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888);
-                bitmaps.put(t.id, b);
-            }
-            b.setPixels(pixels, 0, pw, 0, 0, pw, ph);
-        });
+        reading = t.id;
+        boolean live = t.problem == null && pictures.read(t.id, reader);
         c.save();
         c.clipRect(x, y, x + w, y + h);
         if (live) {
@@ -82,55 +142,75 @@ final class Painter {
             target.set(0, 0, fw, fh);
             target.offset(x + (w - fw) / 2, y + (h - fh) / 2);
             c.drawBitmap(b, null, target, smooth);
-            if (t.scene != null) boxes(c, t.scene, size);
+            if (t.scene != null) {
+                t.scene.copyTo(scene);
+                float mark = Math.max(32, size * 1.6f);
+                marks.draw(c, scene, target.left, target.top, fw, fh, mark, mark * 1.8f, Math.max(1.5f, size * 0.1f));
+            }
         } else {
-            label(c, t.problem == null ? old : t.problem, x, w, y + (h - size) / 2, size * 0.8f, SEEN);
+            boolean known = t.problem != null;
+            float middle = Math.max(least, size * 0.8f);
+            label(c, known ? t.problem : old, known ? t.problemBrief : oldBrief, x, w, y + (h - size) / 2, middle, AlertLevel.NONE);
         }
         // Always the place: a view must not be taken for another one.
-        label(c, t.place, x, w, y, size * 0.7f, SEEN);
-        if (live && t.note != null) label(c, t.note, x, w, y + size, size * 0.6f, NOTICE);
+        label(c, t.place, t.place, x, w, y, Math.max(least, size * 0.7f), AlertLevel.NONE);
         if (t.level.compareTo(AlertLevel.WARNING) >= 0) {
             float width = size * (t.level == AlertLevel.DANGER ? 0.5f : 0.3f);
-            line.setColor(color(t.level));
+            line.setColor(Marks.color(t.level));
             line.setStrokeWidth(width);
             c.drawRect(x + width / 2, y + width / 2, x + w - width / 2, y + h - width / 2, line);
         }
         c.restore();
     }
 
-    private void boxes(Canvas c, Scene from, float size) {
-        from.copyTo(scene);
-        line.setStrokeWidth(Math.max(2, size * 0.12f));
-        for (int i = 0; i < scene.count; i++) {
-            line.setColor(color(scene.levels[i]));
-            c.drawRect(target.left + scene.boxes[i * 4] * target.width(), target.top + scene.boxes[i * 4 + 1] * target.height(),
-                    target.left + scene.boxes[i * 4 + 2] * target.width(),
-                    target.top + scene.boxes[i * 4 + 3] * target.height(), line);
-        }
+    /** The symbol, and the words beside it, at the lower edge. @return its upper edge */
+    private float alert(Canvas c, Shown s, int w, int h, float size) {
+        float symbol = s.symbol == Symbols.NONE ? 0 : size * SYMBOL;
+        Line l = fit(s.alert, s.alertBrief, w - size * 1.5f - symbol, size);
+        float height = Math.max(symbol, size * 1.4f);
+        float left = (w - l.width - symbol) / 2;
+        float top = h - height - size * 0.2f;
+        c.drawRect(left - size * 0.4f, top, left + symbol + l.width + size * 0.6f, top + height, plate);
+        if (symbol > 0) marks.symbol(c, s.symbol, left - size * 0.2f, top, symbol);
+        write(c, l, left + symbol, top + height / 2, s.level);
+        return top;
     }
 
-    /** One centred line on a dark plate, smaller when it is long. */
-    private void label(Canvas c, String s, int x, int w, float top, float size, int color) {
-        float room = w - size;
-        text.setColor(color);
+    /** One centred line on a dark plate, see {@link #fit}. */
+    private void label(Canvas c, String s, String brief, int x, int w, float top, float size, AlertLevel color) {
+        Line l = fit(s, brief, w - size, size);
+        float left = x + (w - l.width) / 2;
+        c.drawRect(left - size * 0.4f, top, left + l.width + size * 0.4f, top + size * 1.4f, plate);
+        write(c, l, left, top + size * 0.7f, color);
+    }
+
+    private void write(Canvas c, Line l, float left, float middle, AlertLevel color) {
+        text.setColor(Marks.color(color));
+        text.setTextSize(l.size);
+        c.drawText(l.text, left, middle - (text.ascent() + text.descent()) / 2, text);
+    }
+
+    /** A long text gets a little smaller; when that is not enough, the brief one stands for it. */
+    private Line fit(String s, String brief, float room, float size) {
+        Line l = lines[nextLine++ % lines.length];
+        if (s.equals(l.wanted) && l.room == room && l.wantedSize == size) return l;
+        l.wanted = s;
+        l.room = room;
+        l.wantedSize = size;
+        l.text = s;
         text.setTextSize(size);
-        float width = text.measureText(s);
-        if (width > room) {
-            text.setTextSize(size * Math.max(0.6f, room / width));
-            s = TextUtils.ellipsize(s, text, room, TextUtils.TruncateAt.END).toString();
-            width = text.measureText(s);
+        l.size = TextFit.size(text.measureText(s), room, size, least);
+        if (l.size == 0) {
+            l.text = brief;
+            l.size = TextFit.size(text.measureText(brief), room, size, least);
         }
-        float left = x + (w - width) / 2;
-        c.drawRect(left - size * 0.4f, top, left + width + size * 0.4f, top + size * 1.4f, plate);
-        c.drawText(s, left, top + size * 0.2f - text.ascent(), text);
-    }
-
-    private static int color(AlertLevel level) {
-        switch (level) {
-            case NOTICE: return NOTICE;
-            case WARNING: return WARNING;
-            case DANGER: return DANGER;
-            default: return SEEN;
+        if (l.size == 0) {
+            l.size = least;
+            text.setTextSize(least);
+            l.text = TextUtils.ellipsize(brief, text, Math.max(0, room), TextUtils.TruncateAt.END).toString();
         }
+        text.setTextSize(l.size);
+        l.width = text.measureText(l.text);
+        return l;
     }
 }

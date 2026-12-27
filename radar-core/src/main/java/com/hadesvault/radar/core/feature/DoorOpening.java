@@ -23,7 +23,7 @@ final class DoorOpening implements Feature {
             float size = Boxes.size(t);
             boolean comes = t.confirmed && Boxes.rolls(t) && size >= Thresholds.DOOR_MIN_SIZE
                     && t.growth >= Thresholds.DOOR_MIN_GROWTH;
-            if (!memory.of(s.source.id, t).lasts(comes, s.now, Thresholds.DOOR_HOLD_MS)) continue;
+            if (!memory.of(s.source.id, t, s.keepMs).lasts(comes, s.now, Thresholds.DOOR_HOLD_MS)) continue;
             AlertLevel level = !parking ? AlertLevel.NOTICE
                     : t.growth >= Thresholds.FAST_GROWTH && size >= Thresholds.MEDIUM ? AlertLevel.DANGER : AlertLevel.WARNING;
             t.raise(level);

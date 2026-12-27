@@ -41,6 +41,18 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <!-- What was seen. Always on the dark plate that the symbols are made for. -->
+        <ImageView
+            android:id="@+id/outside_symbol"
+            android:layout_width="56dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="2dp"
+            android:background="@drawable/kind_plate"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
