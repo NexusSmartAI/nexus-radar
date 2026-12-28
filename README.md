@@ -139,7 +139,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
 
 ## License
 
-[Apache License 2.0](LICENSE), without any warranty. See also [NOTICE](NOTICE). In the app: **Settings**, **About and
+Copyright 2026 Prasad Madusanka, Gampaha, Sri Lanka. [Apache License 2.0](LICENSE), without any warranty. See also [NOTICE](NOTICE). In the app: **Settings**, **About and
 notices**, **Read the licences**. The app also contains ONNX Runtime (MIT, Microsoft) and
 YOLOX-Nano (Apache 2.0, Megvii).
 

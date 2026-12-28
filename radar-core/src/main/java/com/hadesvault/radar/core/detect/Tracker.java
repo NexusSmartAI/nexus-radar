@@ -1,3 +1,7 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.hadesvault.radar.core.detect;
 
 /** Follows objects from frame to frame, so that a single false frame has no effect. No allocation after the start. */

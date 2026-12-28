@@ -1,3 +1,7 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /**
  * The features, their conditions and the alerts. All numbers are in {@link com.hadesvault.radar.core.feature.Thresholds}.
  *

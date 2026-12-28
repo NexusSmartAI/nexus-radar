@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Step 1: reads the ZIP files of the recorder. A ZIP is untrusted: nothing is unpacked under a name from the ZIP,
 only known kinds of files are read, and every size is counted while reading instead of believed.

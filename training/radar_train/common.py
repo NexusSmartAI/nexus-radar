@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared helpers: errors with a clear text, limited reading, whole-file writing, folders."""
 import hashlib
 import io

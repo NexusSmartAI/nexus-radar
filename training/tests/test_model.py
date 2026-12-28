@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Boxes, report, start weights, packaging and the command line."""
 import contextlib
 import io

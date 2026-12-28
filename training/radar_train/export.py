@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Steps 9 and 11: PyTorch to ONNX, and the folder that goes into the app with its checksums."""
 import re
 import shutil

@@ -1,3 +1,7 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.hadesvault.radar.core.source;
 
 /** Chooses camera picture sizes that are good enough and cheap. Sizes are pairs in one array: w, h, w, h. */

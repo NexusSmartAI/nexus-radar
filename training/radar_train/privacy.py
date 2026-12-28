@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Step 5: makes faces and number plates unreadable. Works only on pictures that a person has checked."""
 import hashlib
 

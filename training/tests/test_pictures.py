@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Cutting, labels, blurring, split and the data set."""
 import json
 from pathlib import Path

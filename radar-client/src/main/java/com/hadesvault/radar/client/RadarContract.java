@@ -1,3 +1,7 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.hadesvault.radar.client;
 
 /** Fixed names and numbers between NexusRadar and a launcher. Values never change their meaning. */

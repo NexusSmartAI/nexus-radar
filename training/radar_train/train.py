@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Step 8b: checks that everything is there and starts the training program of YOLOX."""
 import importlib.util
 import os

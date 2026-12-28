@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """The class lists. Order matters: the numbers are in label files and in the trained weights."""
 
 # What the model answers. The first 13 are the names of Kind.java in radar-core; the app ignores names it does not know.

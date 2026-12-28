@@ -1,3 +1,7 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.hadesvault.radar.core.detect;
 
 /** Cleans the raw answers: only known classes, sure enough, sane boxes, and one box for each object. */

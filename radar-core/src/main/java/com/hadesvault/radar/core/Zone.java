@@ -1,3 +1,7 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.hadesvault.radar.core;
 
 /** The watched part of the picture: a shape that gets narrower to the top, like a road. Values are shares, 0 to 1. */

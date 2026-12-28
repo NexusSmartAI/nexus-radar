@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Picture in, boxes out. The mathematics is plain numpy; only the two classes at the end need torch or onnxruntime."""
 import os
 

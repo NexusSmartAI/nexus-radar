@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Settings for YOLOX: YOLOX-Nano with the classes of NexusRadar. Read by YOLOX (-f radar_nano.py), started by
 "radar_train train". Not run yet: YOLOX and torch were not installed where this was written.

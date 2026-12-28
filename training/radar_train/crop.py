@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Step 2: cuts the camera views out of the screen pictures. What is not a camera view never goes on."""
 import shutil
 

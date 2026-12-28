@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Labels: one text file per view picture, one line per object: class number, centre x, centre y, width, height, as
 shares 0 to 1 (the common YOLO text format). An empty file means: nothing is there. labels/classes.txt has the class

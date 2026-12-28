@@ -1,3 +1,7 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.hadesvault.radar.core.feature;
 
 /** What is known about the movement of the car. Unknown stays unknown; nothing is guessed. */

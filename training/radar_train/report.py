@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Step 10: the test report. What was missed comes first, for each class, view, light and speed."""
 import math
 

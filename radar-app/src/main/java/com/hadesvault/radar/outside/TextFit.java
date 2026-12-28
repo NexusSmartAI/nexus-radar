@@ -1,3 +1,7 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.hadesvault.radar.outside;
 
 /** Text sizes for pictures of any size. A driver cannot read small texts, so a text gets shorter before it gets smaller. */

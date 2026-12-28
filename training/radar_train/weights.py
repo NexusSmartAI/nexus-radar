@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Step 8a: start weights. Takes the published 80-class weights and keeps the answers for our classes."""
 import math
 import pickle

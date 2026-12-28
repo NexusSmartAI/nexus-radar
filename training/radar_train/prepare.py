@@ -1,3 +1,6 @@
+# Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
 """Step 7: writes the data set that YOLOX reads (COCO layout), with the pictures as the app will give them."""
 import shutil
 
