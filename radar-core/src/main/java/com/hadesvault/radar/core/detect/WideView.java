@@ -43,7 +43,7 @@ public final class WideView {
     /** To the left and right in the strip, in degrees. */
     private final double wing;
     /** The numbers of this camera are measured. Else its metres are only good for "near". */
-    final boolean measured;
+    public final boolean measured;
     private final double lens;
     private final boolean side;
     /** The left camera sees the own front at its right edge, the right camera at its left edge. */
@@ -153,6 +153,13 @@ public final class WideView {
         double away = flat < 1e-9 ? 0 : Math.atan2(flat, cz) / (Math.PI / 2) / flat;
         x = 0.5 + dx * away * quarterX / FROM_W;
         y = 0.5 + cy * away * quarterY / FROM_H;
+    }
+
+    /** Where a place in the strip is in the picture, both as shares. Not for two threads at once. @param out gets x and y */
+    public void toPicture(double column, double row, double[] out) {
+        project(column, row);
+        out[0] = x;
+        out[1] = y;
     }
 
     /**

@@ -1,0 +1,314 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.hadesvault.radar.core.around;
+
+import com.hadesvault.radar.core.detect.Detection;
+import com.hadesvault.radar.core.detect.Kind;
+
+/**
+ * One thing around the car: its place and its speed over the ground in the axes of the own car, and how sure they are (a
+ * Kalman filter with four numbers). Reused; no memory is taken after the start.
+ */
+final class Body {
+    /** Usual change of its speed in metres per second, each second: aside, and along. */
+    private static final double SWERVES = 0.8, SPEEDS_UP = 2.5;
+    /** Metres that a place gets less sure in a second for each metre of distance: the road is not flat and the car nods. */
+    private static final double NODS = 0.02;
+    /** First guess of the speeds: standing, or as fast as any vehicle. */
+    private static final double ASIDE = 1.2, ALONG = 9;
+
+    /** So many votes for a two-wheeler make a person a rider: one good look. */
+    private static final float RIDES = 0.4f;
+    private static final Kind[] KINDS = Kind.values();
+
+    int id;
+    Kind kind;
+    private final float[] votes = new float[KINDS.length];
+    float score;
+    double x, y, vx, vy;
+    /** Covariance of x, y, vx, vy. */
+    final double[] p = new double[16];
+    private final double[] h = new double[16];
+    /** The place that it is compared with, see {@link #aim}. */
+    private double txx, txy, tyy;
+    double tx, ty;
+    /** From the moment of a picture to that of this record: seconds, own way, and own turn, see {@link #since}. */
+    private double sinceS, sinceWay, sinceCos = 1, sinceSin;
+    /** The own speed that was taken off last. */
+    private double taken;
+    private double axle;
+    /** How sure the place was after the last look. */
+    private double lookX, lookY;
+    /** The place is of this moment. */
+    long atMs;
+    long firstMs;
+    /** The last picture in which it was seen, or followed. */
+    long seenMs;
+    int hits;
+    boolean confirmed, shown;
+    /** Its picture was lost, and no other camera has it yet. */
+    boolean lost;
+    /** The last look at the view where it was seen last did not find it. */
+    boolean missed;
+    boolean across;
+    /** The last look gave a place that fits. */
+    boolean fits;
+    /** Its speed is the one over the ground; else the one against the own car, because the own speed was not known. */
+    boolean ground;
+    /** The last look at each view: the angles there, the number in the tracker of that view, and where its foot was. */
+    final Spot[] spots = {new Spot(), new Spot(), new Spot(), new Spot(), new Spot(), new Spot()};
+    final int[] tracks = new int[spots.length];
+    final double[] footX = new double[spots.length];
+    final double[] footY = new double[spots.length];
+    /** The view that saw it last. */
+    int view;
+    /** Only during a look: it was seen in it, in this box. */
+    boolean matched;
+    Detection from;
+    final LaneRule lane = new LaneRule();
+
+    void begin(int id, Spot s, int view, long ms, OwnWay own) {
+        this.id = id;
+        for (int i = 0; i < votes.length; i++) votes[i] = 0;
+        vote(s);
+        x = s.x;
+        y = s.y;
+        vx = vy = 0;
+        for (int i = 0; i < 16; i++) p[i] = 0;
+        p[0] = s.xx;
+        p[1] = p[4] = s.xy;
+        p[5] = s.yy;
+        p[10] = ASIDE * ASIDE;
+        p[15] = ALONG * ALONG;
+        atMs = firstMs = seenMs = ms;
+        hits = 1;
+        score = s.score;
+        confirmed = shown = lost = missed = false;
+        across = s.across;
+        fits = s.fits;
+        ground = own.known(ms);
+        taken = own.speed(ms);
+        lookX = p[0];
+        lookY = p[5];
+        for (int i = 0; i < tracks.length; i++) tracks[i] = 0;
+        saw(s, view);
+        lane.clear();
+    }
+
+    private void saw(Spot s, int view) {
+        this.view = view;
+        spots[view].copy(s);
+        matched = true;
+        from = s.from;
+    }
+
+    private void vote(Spot s) {
+        votes[s.kind.ordinal()] += s.score;
+        choose();
+    }
+
+    /** The word with the most votes. Somebody with a two-wheeler is its rider, also when mostly only he is seen. */
+    private void choose() {
+        int best = 0;
+        int cycle = -1;
+        for (int i = 0; i < votes.length; i++) {
+            if (votes[i] > votes[best]) best = i;
+            if (KINDS[i].group == Kind.Group.CYCLE && votes[i] >= RIDES && (cycle < 0 || votes[i] > votes[cycle])) cycle = i;
+        }
+        kind = KINDS[KINDS[best] == Kind.PERSON && cycle >= 0 ? cycle : best];
+    }
+
+    void end() {
+        kind = null;
+        hits = 0;
+    }
+
+    /** Moves it to a later moment. */
+    void carry(long ms, OwnWay own, double axle) {
+        double dt = (ms - atMs) / 1000.0;
+        if (dt <= 0) return;
+        double turn = own.turned(ms) - own.turned(atMs);
+        x += vx * dt;
+        y += vy * dt - (ground ? own.way(ms) - own.way(atMs) : 0);
+        boolean known = own.known(ms);
+        if (known != ground) {
+            // The same movement, from now on told against something else.
+            vy += known ? own.speed(ms) : -taken;
+            ground = known;
+        }
+        if (known) taken = own.speed(ms);
+        // F * P * F' for a place that moves on with its speed.
+        for (int i = 0; i < 4; i++) {
+            p[i] += dt * p[8 + i];
+            p[4 + i] += dt * p[12 + i];
+        }
+        for (int i = 0; i < 4; i++) {
+            p[4 * i] += dt * p[4 * i + 2];
+            p[4 * i + 1] += dt * p[4 * i + 3];
+        }
+        grow(0, SWERVES, dt);
+        grow(1, SPEEDS_UP, dt);
+        double away = NODS * NODS * (x * x + y * y) * dt;
+        p[0] += away;
+        p[5] += away;
+        if (turn != 0) rotate(Math.cos(turn), Math.sin(turn), axle);
+        atMs = ms;
+    }
+
+    private void grow(int i, double change, double dt) {
+        double q = change * change * dt * dt;
+        p[5 * i] += q * dt * dt / 4 + 0.02 * dt;
+        p[5 * i + 2] += q * dt / 2;
+        p[5 * i + 8] += q * dt / 2;
+        p[5 * i + 10] += q;
+    }
+
+    /** The own car turns to the right, so everything else turns to the left around its rear axle. */
+    private void rotate(double c, double s, double axle) {
+        double ox = x;
+        double oy = y - axle;
+        x = c * ox - s * oy;
+        y = s * ox + c * oy + axle;
+        ox = vx;
+        vx = c * ox - s * vy;
+        vy = s * ox + c * vy;
+        for (int i = 0; i < 4; i++) {
+            for (int k = 0; k < 4; k += 2) {
+                double a = p[4 * k + i];
+                double b = p[4 * (k + 1) + i];
+                h[4 * k + i] = c * a - s * b;
+                h[4 * (k + 1) + i] = s * a + c * b;
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            for (int k = 0; k < 4; k += 2) {
+                double a = h[4 * i + k];
+                double b = h[4 * i + k + 1];
+                p[4 * i + k] = c * a - s * b;
+                p[4 * i + k + 1] = s * a + c * b;
+            }
+        }
+    }
+
+    /**
+     * The next places come from a picture of that moment. It can be older than what is known already, because a look takes time
+     * and another view may have been faster.
+     */
+    void since(long ms, OwnWay own, double axle) {
+        sinceS = Math.max(0, (atMs - ms) / 1000.0);
+        sinceWay = sinceS > 0 && ground ? own.way(atMs) - own.way(ms) : 0;
+        double turn = sinceS > 0 ? own.turned(atMs) - own.turned(ms) : 0;
+        sinceCos = turn == 0 ? 1 : Math.cos(turn);
+        sinceSin = turn == 0 ? 0 : Math.sin(turn);
+        this.axle = axle;
+    }
+
+    /** Prepares to compare it with a place: that is brought to the moment of this record, as {@link #carry} does, and is less sure. */
+    void aim(Spot s) {
+        double c = sinceCos;
+        double n = sinceSin;
+        double back = s.y - sinceWay - axle;
+        // The speed is told in the axes of now already.
+        tx = c * s.x - n * back + vx * sinceS;
+        ty = n * s.x + c * back + axle + vy * sinceS;
+        txx = c * c * s.xx - 2 * c * n * s.xy + n * n * s.yy + p[10] * sinceS * sinceS;
+        txy = c * n * (s.xx - s.yy) + (c * c - n * n) * s.xy;
+        tyy = n * n * s.xx + 2 * c * n * s.xy + c * c * s.yy + p[15] * sinceS * sinceS;
+    }
+
+    /** How badly the aimed place fits, in squared usual errors. */
+    double misfit() {
+        double xx = p[0] + txx;
+        double xy = p[1] + txy;
+        double yy = p[5] + tyy;
+        double dx = tx - x;
+        double dy = ty - y;
+        return (yy * dx * dx - 2 * xy * dx * dy + xx * dy * dy) / (xx * yy - xy * xy);
+    }
+
+    /** Log of the area in which both can be; an unsure one must not win only because it fits to everything. */
+    double unsure() {
+        double xy = p[1] + txy;
+        return Math.log((p[0] + txx) * (p[5] + tyy) - xy * xy);
+    }
+
+    /** One more look at it, after {@link #aim}. */
+    void look(Spot s, int view, long ms) {
+        vote(s);
+        measure(1);
+        lookX = p[0];
+        lookY = p[5];
+        across = s.across;
+        fits = s.fits;
+        score += (s.score - score) / 2;
+        hits++;
+        lost = missed = false;
+        seenMs = Math.max(seenMs, ms);
+        saw(s, view);
+    }
+
+    /**
+     * Its picture was followed. All these places lean on the same look, so they tell where it goes, but do not make its place
+     * surer than that look did.
+     */
+    void follow(double weaker) {
+        measure(weaker);
+        p[0] = Math.max(p[0], lookX);
+        p[5] = Math.max(p[5], lookY);
+    }
+
+    /** Takes over the aimed place. @param weaker so many times less sure than it says */
+    private void measure(double weaker) {
+        double xx = p[0] + txx * weaker;
+        double xy = p[1] + txy * weaker;
+        double yy = p[5] + tyy * weaker;
+        double all = xx * yy - xy * xy;
+        double dx = tx - x;
+        double dy = ty - y;
+        for (int i = 0; i < 4; i++) {
+            // Gain for each number, kept in the rows of h.
+            h[2 * i] = (p[4 * i] * yy - p[4 * i + 1] * xy) / all;
+            h[2 * i + 1] = (p[4 * i + 1] * xx - p[4 * i] * xy) / all;
+        }
+        x += h[0] * dx + h[1] * dy;
+        y += h[2] * dx + h[3] * dy;
+        vx += h[4] * dx + h[5] * dy;
+        vy += h[6] * dx + h[7] * dy;
+        for (int k = 0; k < 4; k++) {
+            double a = p[k];
+            double b = p[4 + k];
+            for (int i = 0; i < 4; i++) p[4 * i + k] -= h[2 * i] * a + h[2 * i + 1] * b;
+        }
+        // Both halves stay the same.
+        for (int i = 0; i < 4; i++) for (int k = 0; k < i; k++) p[4 * i + k] = p[4 * k + i] = (p[4 * i + k] + p[4 * k + i]) / 2;
+    }
+
+    /** Takes over what another record of the same thing knows. */
+    void join(Body o) {
+        for (int i = 0; i < votes.length; i++) votes[i] += o.votes[i];
+        choose();
+        hits += o.hits;
+        confirmed |= o.confirmed;
+        shown |= o.shown;
+        firstMs = Math.min(firstMs, o.firstMs);
+        if (!matched && o.matched) {
+            matched = true;
+            from = o.from;
+        }
+        for (int i = 0; i < tracks.length; i++) {
+            if (tracks[i] != 0 || o.tracks[i] == 0) continue;
+            tracks[i] = o.tracks[i];
+            spots[i].copy(o.spots[i]);
+            footX[i] = o.footX[i];
+            footY[i] = o.footY[i];
+        }
+        if (o.seenMs > seenMs) {
+            seenMs = o.seenMs;
+            view = o.view;
+            lost = o.lost;
+            missed = o.missed;
+        }
+    }
+}

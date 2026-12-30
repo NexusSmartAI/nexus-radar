@@ -28,11 +28,14 @@ public final class Detection {
     boolean notCar, notBig;
     /** Box as a share of the upright picture, 0 to 1. */
     public float left, top, right, bottom;
+    /** Number of the thing in the {@link Tracker} of its view that took this answer, 0 when none did. */
+    public int track;
 
     public void set(int label, float score, float left, float top, float right, float bottom) {
         this.label = label;
         kind = cycle = null;
         doubt = 0;
+        track = 0;
         notCar = notBig = rider = odd = false;
         best[0] = -1;
         this.score = score;

@@ -52,7 +52,7 @@ public final class Track {
     public boolean matched;
 
     public void begin(int id, Kind kind, Detection d, long now) {
-        this.id = id;
+        this.id = d.track = id;
         this.kind = name.begin(kind, d.rider);
         best(d);
         shape = shape(kind, d);
@@ -74,6 +74,7 @@ public final class Track {
     }
 
     public void follow(Kind kind, Detection d, long now) {
+        d.track = id;
         this.kind = name.look(kind, d.notCar, d.notBig, d.rider);
         if (PostProcess.overlap(stoodLeft, stoodTop, stoodRight, stoodBottom, d.left, d.top, d.right, d.bottom) < STANDS) stands(d, now);
         else if (d.odd && now - stoodMs >= ODD_MS) this.kind = name.begin(Kind.OBJECT, false);
