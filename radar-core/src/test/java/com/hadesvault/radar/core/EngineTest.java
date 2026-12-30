@@ -25,6 +25,7 @@ import com.hadesvault.radar.core.feature.Features;
 import com.hadesvault.radar.core.feature.Hints;
 import com.hadesvault.radar.core.feature.Motion;
 import com.hadesvault.radar.core.feature.Sight;
+import com.hadesvault.radar.core.feature.Thresholds;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.RawFrame;
 import com.hadesvault.radar.core.source.SourceConfig;
@@ -36,7 +37,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 
 public class EngineTest {
     private static final String ID = "cam:0";
@@ -256,6 +260,304 @@ public class EngineTest {
         }
         assertEquals("each one once: " + looks, 4, looks.size());
         assertEquals("[FRONT, LEFT, REAR, RIGHT]", places().toString());
+    }
+
+    /** Reading and looking take the worker longer than the four views of one picture are on their way. */
+    @Test
+    public void theLastPictureServesTheMarksOfEachView() {
+        Place[] all = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
+        Engine e = two(all);
+        for (int round = 1; round <= 10; round++) {
+            Street last = new Street(140 + round % 3, 60, now);
+            for (Place p : all) e.offer("rec:" + p, last);
+            for (int nap = 0; nap < 40; nap++) {
+                now += 10;
+                work();
+                for (Place p : all) if (e.wants("rec:" + p, last.taken)) assertTrue(e.again("rec:" + p, last));
+            }
+            for (Place p : all) assertEquals(p + " once for each picture", round, (int) greys.get(p));
+        }
+        now += Engine.OLD_MS;
+        Street old = new Street(140, 60, now - Engine.OLD_MS - 1);
+        for (Place p : all) {
+            assertFalse(e.wants("rec:" + p, old.taken) || e.offer("rec:" + p, old) || e.again("rec:" + p, old));
+        }
+        assertTrue(faults.toString(), faults.isEmpty());
+    }
+
+    /** One of four cameras gives pictures that nobody can read. */
+    @Test
+    public void aCameraThatCannotBeReadStopsOnlyItself() {
+        Shaped d = new Shaped();
+        d.takes = 200;
+        Place[] all = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
+        Engine e = two(all);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        for (long end = now + 30_000; now < end; now += 40) {
+            for (Place p : all) {
+                e.offer("rec:" + p, p != Place.LEFT ? new Street(140 + frames++ / 7 % 2) : new Street(140) {
+                    @Override
+                    public void rgb(byte[] out, int w, int h) {
+                        throw new IllegalArgumentException("form");
+                    }
+                });
+            }
+            if (!looker.isEmpty()) looker.poll().run();
+            work();
+        }
+        assertEquals("[FRONT, REAR, RIGHT]", places().toString());
+        assertTrue("the others share its looks: " + looks.size(), looks.size() > 100);
+        assertTrue("it is tried again now and then: " + faults.size(), faults.size() >= 5 && faults.size() <= 31);
+    }
+
+    /** The decoder of the player can hang, and then its thread is left behind. */
+    @Test
+    public void aSourceThatHangsHoldsUpOnlyItself() throws Exception {
+        Engine e = two(Place.FRONT);
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch free = new CountDownLatch(1);
+        Thread old = new Thread(() -> e.offer("rec:FRONT", new Street(140) {
+            @Override
+            public void grey(byte[] out, int w, int h) {
+                inside.countDown();
+                try {
+                    free.await();
+                } catch (InterruptedException x) {
+                    throw new IllegalStateException(x);
+                }
+                Arrays.fill(out, (byte) 0);
+            }
+        }));
+        old.start();
+        inside.await();
+        for (int i = 1; i <= 40; i++) {
+            now += 100;
+            e.offer("rec:FRONT", new Street(140 + i % 5));
+            work();
+            assertEquals("after " + i * 100 + " ms", i * 100 > LookStore.STUCK_MS, greys.containsKey(Place.FRONT));
+        }
+        int before = greys.get(Place.FRONT);
+        free.countDown();
+        old.join();
+        work();
+        assertEquals("what it has read is not used", before, (int) greys.get(Place.FRONT));
+        now += 200;
+        assertTrue(e.offer("rec:FRONT", new Street(140)));
+        work();
+        assertEquals(before + 1, (int) greys.get(Place.FRONT));
+    }
+
+    /** A look that took very long, or a night in the middle of it: what was seen then says nothing about now. */
+    @Test
+    public void aVeryOldAnswerIsNotUsed() {
+        for (long late : new long[]{500, 15_000, 3_600_000}) {
+            Shaped d = new Shaped();
+            d.takes = late;
+            d.thing = CLOSE;
+            Engine e = two(Place.FRONT);
+            e.motion(new Motion(0, Motion.Choice.NONE));
+            lost = 0;
+            e.detector(PostProcessTest.LABELS, () -> d);
+            looker.poll().run();
+            for (int i = 0; i < 3; i++) {
+                now += 300;
+                e.offer("rec:FRONT", new Street(140));
+                while (!looker.isEmpty()) looker.poll().run();
+                work();
+            }
+            boolean good = late <= Engine.ANSWER_MOST_MS;
+            assertEquals(late + " ms", good ? 1 : 0, e.scene("rec:FRONT").count);
+            assertEquals(good, e.alert().level != AlertLevel.NONE);
+            assertEquals(good, e.takeTone() != AlertLevel.NONE);
+            assertEquals(good ? 0 : d.calls, lost);
+        }
+    }
+
+    /** The picture of the look can be newer than the last one of the marks. Then its answer must not go back to that one. */
+    @Test
+    public void theMarksGoOnWithThePictureOfTheLookWhenItIsNewer() {
+        Detection here = PostProcessTest.d(PostProcessTest.PERSON, 0, 0.45f, 0.3f, 0.55f, 0.9f);
+        Detection there = PostProcessTest.d(PostProcessTest.PERSON, 0, 0.48f, 0.3f, 0.58f, 0.9f);
+        float to = found(there);
+        int moved = Math.round((to - found(here)) * Sight.GREY_W);
+        assertTrue(moved > 5);
+        Shaped d = new Shaped();
+        d.thing = here;
+        Engine e = seen(d);
+        Scene s = e.scene("rec:FRONT");
+        // The worker has not even begun with one picture when the detector has looked at the next one.
+        now += 400;
+        e.offer("rec:FRONT", new Street(140));
+        looker.poll().run();
+        now += 400;
+        d.thing = there;
+        Street next = new Street(140 + moved);
+        e.offer("rec:FRONT", next);
+        looker.poll().run();
+        work();
+        assertEquals(to, s.boxes[0], 2f / Sight.GREY_W);
+        assertEquals(next.taken, s.placedMs);
+        now += 100;
+        e.offer("rec:FRONT", new Street(140 + moved + 6));
+        work();
+        assertEquals(to + 6f / Sight.GREY_W, s.boxes[0], 2f / Sight.GREY_W);
+    }
+
+    private static final Detection CLOSE = PostProcessTest.d(PostProcessTest.PERSON, 0, 0.35f, 0.02f, 0.65f, 0.99f);
+
+    /** The left side of this thing in the whole picture. */
+    private float found(Detection thing) {
+        Shaped d = new Shaped();
+        d.thing = thing;
+        return seen(d).scene("rec:FRONT").boxes[0];
+    }
+
+    private Engine seen(Shaped d) {
+        d.takes = 0;
+        Engine e = two(Place.FRONT);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        for (int i = 0; i < 4; i++) {
+            now += 400;
+            e.offer("rec:FRONT", new Street(140));
+            looker.poll().run();
+            work();
+        }
+        assertEquals(1, e.scene("rec:FRONT").count);
+        return e;
+    }
+
+    /** A detector that has worked can work again, for example when the player had no memory for a moment. */
+    @Test
+    public void aDetectorThatHasWorkedIsOpenedAgain() {
+        Shaped d = new Shaped();
+        d.takes = 0;
+        int[] opened = {0};
+        boolean[] works = {true};
+        Engine e = two(Place.FRONT);
+        assertFalse(e.watches());
+        e.detector(PostProcessTest.LABELS, () -> {
+            opened[0]++;
+            if (!works[0]) throw new DetectorException("no memory");
+            return d;
+        });
+        seconds(e, 5);
+        assertTrue(e.watches());
+        d.fails = true;
+        seconds(e, 2);
+        assertEquals(Engine.State.FAILED, e.state());
+        assertFalse("nobody may believe that a side is watched", e.watches());
+        seconds(e, 7);
+        assertEquals("a pause first", 1, opened[0]);
+        d.fails = false;
+        seconds(e, 5);
+        assertEquals(2, opened[0]);
+        assertEquals(Engine.State.READY, e.state());
+        assertTrue(e.watches());
+        d.fails = true;
+        works[0] = false;
+        minutes(e, 60);
+        assertEquals("not for ever", 1 + Engine.REOPEN_MS.length, opened[0]);
+        assertEquals(Engine.State.FAILED, e.state());
+    }
+
+    @Test
+    public void afterALongGoodTimeTheTriesBeginAnew() {
+        Shaped d = new Shaped();
+        d.takes = 0;
+        int[] opened = {0};
+        Engine e = two(Place.FRONT);
+        e.detector(PostProcessTest.LABELS, () -> {
+            opened[0]++;
+            return d;
+        });
+        seconds(e, 5);
+        for (int i = 1; i <= 8; i++) {
+            d.fails = true;
+            seconds(e, 2);
+            d.fails = false;
+            minutes(e, 11);
+            assertEquals(1 + i, opened[0]);
+        }
+    }
+
+    /** A hanging look ends after all: its detector is closed and a new one goes on. */
+    @Test
+    public void afterAHangADetectorIsOpenedAgain() {
+        Shaped d = new Shaped();
+        d.takes = 0;
+        int[] opened = {0};
+        Engine e = two(Place.FRONT);
+        e.detector(PostProcessTest.LABELS, () -> {
+            opened[0]++;
+            return d;
+        });
+        seconds(e, 5);
+        while (looker.isEmpty()) {
+            now += 50;
+            e.offer("rec:FRONT", new Street(140 + frames++ / 7 % 2));
+            work();
+        }
+        for (long i = 0; i < Engine.HANG_MS / 250 + 4; i++) tick(e, 250);
+        assertEquals(Engine.State.FAILED, e.state());
+        for (int i = 0; i < 4 * 60; i++) tick(e, 250);
+        assertEquals("its thread is not free", 1, opened[0]);
+        while (!looker.isEmpty()) looker.poll().run();
+        assertEquals("all tries that waited are one", 2, opened[0]);
+        assertEquals(1, d.closed);
+        seconds(e, 2);
+        assertTrue(e.watches());
+    }
+
+    /** Pictures and looks as in the app, with both threads. */
+    private void seconds(Engine e, int n) {
+        run(e, n * 10, 100);
+    }
+
+    /** The same with few pictures. */
+    private void minutes(Engine e, int n) {
+        run(e, n * 60, 1000);
+    }
+
+    private void run(Engine e, int steps, int each) {
+        for (int i = 0; i < steps; i++) {
+            now += each;
+            e.offer("rec:FRONT", new Street(140 + frames++ / 7 % 2));
+            if (i % 3 == 0) e.tick();
+            while (!looker.isEmpty()) looker.poll().run();
+            work();
+        }
+    }
+
+    /** The car drives off, so the feature for things close to it rests. Nothing may stay red without an alert. */
+    @Test
+    public void theColourGoesWithTheAlert() {
+        Shaped d = new Shaped();
+        d.takes = 0;
+        d.thing = CLOSE;
+        Engine e = two(Place.LEFT);
+        e.motion(new Motion(0, Motion.Choice.NONE));
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        for (int i = 0; i < 20; i++) {
+            now += 200;
+            e.offer("rec:LEFT", new Street(140 + i % 2));
+            while (!looker.isEmpty()) looker.poll().run();
+            work();
+        }
+        Scene s = e.scene("rec:LEFT");
+        assertEquals(1, s.count);
+        assertTrue(s.levels[0].compareTo(AlertLevel.WARNING) >= 0);
+        long changes = s.changes();
+        e.motion(new Motion(60, Motion.Choice.NONE));
+        e.tick();
+        work();
+        assertEquals("the mark stays", 1, s.count);
+        assertEquals(AlertLevel.NONE, s.levels[0]);
+        assertTrue("so it is drawn again", s.changes() > changes);
+        tick(e, Thresholds.HOLD_MS + 1);
+        assertEquals("its words a moment later", AlertLevel.NONE, e.alert().level);
     }
 
     /** The same picture comes again when a video stops, or when the source gives its last one once more. */
@@ -886,6 +1188,8 @@ public class EngineTest {
 
     private final ArrayDeque<Runnable> looker = new ArrayDeque<>();
     private final List<String> looks = new ArrayList<>();
+    private final Map<Place, Integer> greys = new EnumMap<>(Place.class);
+    private int lost;
     private Situation situation;
 
     /** As in the app: the detector has its own thread. */
@@ -907,6 +1211,16 @@ public class EngineTest {
             }
 
             @Override
+            public void onGrey(SourceConfig view, long gapMs) {
+                greys.merge(view.place, 1, Integer::sum);
+            }
+
+            @Override
+            public void onLost() {
+                lost++;
+            }
+
+            @Override
             public void onSituation(Situation s, long passedMs) {
                 situation = s;
             }
@@ -923,6 +1237,7 @@ public class EngineTest {
         int w = 64;
         int h = 32;
         boolean calm;
+        boolean fails;
         float score = 0.9f;
         Detection thing = PostProcessTest.d(PostProcessTest.PERSON, 0, 0.45f, 0.3f, 0.55f, 0.9f);
 
@@ -948,8 +1263,9 @@ public class EngineTest {
         }
 
         @Override
-        public int detect(byte[] rgb, int width, int height, Detection[] out) {
+        public int detect(byte[] rgb, int width, int height, Detection[] out) throws DetectorException {
             calls++;
+            if (fails) throw new DetectorException("test");
             size = width + "x" + height;
             assertEquals(w * h * 3, rgb.length);
             now += takes;
@@ -959,7 +1275,8 @@ public class EngineTest {
     }
 
     /** Test double: a thing with a pattern on quiet ground, at a place that the test chooses. */
-    private final class Street extends Picture {
+    private class Street extends Picture {
+        final long taken;
         private final int x;
         private final int top;
 
@@ -968,14 +1285,19 @@ public class EngineTest {
         }
 
         Street(int x, int top) {
+            this(x, top, now - 40);
+        }
+
+        Street(int x, int top, long taken) {
             super(60);
             this.x = x;
             this.top = top;
+            this.taken = taken;
         }
 
         @Override
         public long takenMs() {
-            return now - 40;
+            return taken;
         }
 
         @Override
@@ -1076,7 +1398,7 @@ public class EngineTest {
                 Engine e = two(all);
                 Shaped d = new Shaped() {
                     @Override
-                    public int detect(byte[] rgb, int width, int height, Detection[] out) {
+                    public int detect(byte[] rgb, int width, int height, Detection[] out) throws DetectorException {
                         for (long end = now + cost - takes; now < end; now += 47) pictures(e, all);
                         return super.detect(rgb, width, height, out);
                     }

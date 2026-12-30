@@ -9,6 +9,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.around.AroundThing;
 import com.hadesvault.radar.core.around.Lane;
@@ -161,8 +162,21 @@ public class PlacedTest {
         CarState s = m.state();
         java.util.List<CarState.Camera> all = new java.util.ArrayList<>(s.cameras);
         all.add(Cars.live(Place.FRONT, Cars.add(new Scene(), 4, Kind.DOG, 0.1f, 0.4f, 0.2f, 0.6f)));
-        things.update(new CarState(all, CarState.Say.NOTHING, null, null, m, 0), stage, now);
+        things.update(new CarState(all, CarState.Say.NOTHING, null, m, 0), stage, now);
         assertEquals("the number 4 of another camera is another thing", 2, things.count);
+    }
+
+    /** As without metres: the words of the alert still stand there, but the answers come too late for all other marks. */
+    @Test
+    public void onASideThatIsTooSlowOnlyTheThingOfTheAlertStands() {
+        Scene scene = Cars.add(new Scene(), 1, Kind.CAR, 0.1f, 0.3f, 0.3f, 0.5f);
+        Cars.add(scene, 2, Kind.PERSON, 0.6f, 0.3f, 0.8f, 0.9f);
+        scene.levels[1] = AlertLevel.WARNING;
+        CarState s = new CarState(java.util.Collections.singletonList(new CarState.Camera("rec:rear", Place.REAR, true, Watch.NOT, scene,
+                true, AlertLevel.WARNING, false, true)), CarState.Say.NOTHING, null, m, 0);
+        things.update(s, stage, 0);
+        assertEquals(1, things.count);
+        assertEquals(Kind.PERSON, things.all[0].kind);
     }
 
     @Test

@@ -31,14 +31,22 @@ public final class EngineRig {
     public final List<String> faults = new ArrayList<>();
     /** Times of the answers of each view. */
     public final Map<Place, List<Long>> looks = new EnumMap<>(Place.class);
+    /** Times when the marks of each view went on with a new grey picture. */
+    public final Map<Place, List<Long>> greys = new EnumMap<>(Place.class);
+    /** The last time at which a view did not count as watched, and why. */
+    public long unwatchedAt;
+    public String unwatched = "";
+    /** How long each view did not count as watched, in ms. */
+    public final Map<Place, Long> unwatchedMs = new EnumMap<>(Place.class);
     /** From the picture of a look to its answer. */
     public long worstLookAge;
     /** The same for each look, and to the begin of its run. */
     public final List<Long> ages = new ArrayList<>();
     public final List<Long> agesBefore = new ArrayList<>();
-    /** What lets the time of a run and of an answer pass, on their threads. */
+    /** What lets the time of a run, of an answer and of a grey picture pass, on their threads. */
     public Runnable running = () -> { };
     public Runnable answering = () -> { };
+    public Runnable stepping = () -> { };
     /** What all threads have worked; below 0: not known. */
     public LongSupplier cpu = () -> -1;
     /** Begins of the runs that have no answer yet. */
@@ -75,9 +83,24 @@ public final class EngineRig {
                 agesBefore.add(begins.poll() - takenMs);
                 answering.run();
             }
+
+            @Override
+            public void onWatched(SourceConfig view, boolean watched, long passedMs) {
+                if (watched) return;
+                unwatchedAt = clock.getAsLong();
+                unwatchedMs.merge(view.place, passedMs, Long::sum);
+                unwatched = view.place + " " + engine.flow(view.id) + ", " + passedMs + " ms";
+            }
+
+            @Override
+            public void onGrey(SourceConfig view, long gapMs) {
+                greys.get(view.place).add(clock.getAsLong());
+                stepping.run();
+            }
         }, Features.create());
         for (Place p : SourceConfig.RECORDER_PLACES) {
             looks.put(p, Collections.synchronizedList(new ArrayList<>()));
+            greys.put(p, Collections.synchronizedList(new ArrayList<>()));
             SourceConfig c = SourceConfig.recorder(p);
             c.checked = true;
             views.add(c);

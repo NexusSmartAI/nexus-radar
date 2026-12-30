@@ -46,7 +46,7 @@ final class LowObstacle implements Feature {
             boolean there = t.confirmed && kinds.contains(t.kind) && zone.holds(t.left, t.right, t.bottom);
             if (!memory.of(s.source.id, t, s.keepMs).lasts(there, s.now, Thresholds.LOW_HOLD_MS)) continue;
             AlertLevel level = t.bottom >= Thresholds.LOW_NEAR_ROW ? AlertLevel.WARNING : AlertLevel.NOTICE;
-            t.raise(level);
+            t.raise(id(), level);
             out.add(level, t.kind, t.id);
         }
     }

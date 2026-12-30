@@ -16,7 +16,7 @@ public class AnswerWatchTest {
     private long now = 1000;
 
     private boolean gaps(long... all) {
-        for (long g : all) watch.answer(now += g, USEFUL);
+        for (long g : all) watch.answer(now += g, USEFUL, USEFUL);
         return watch.tooSlow(now, USEFUL);
     }
 
@@ -39,11 +39,26 @@ public class AnswerWatchTest {
         assertFalse(gaps(700, 700, 700, 2500));
     }
 
+    /** Gaps that are a little too long now and then are no reason, but only a good one ends it. */
+    @Test
+    public void aViewWithFewLooksHasSomeRoom() {
+        for (long g : new long[]{500, 1800, 2300, 2300, 1800, 2300, 2300}) {
+            watch.answer(now += g, USEFUL, USEFUL + 500);
+            assertFalse(watch.tooSlow(now, USEFUL));
+        }
+        for (int i = 0; i < 3; i++) watch.answer(now += 2700, USEFUL, USEFUL + 500);
+        assertTrue(watch.tooSlow(now, USEFUL));
+        watch.answer(now += 2300, USEFUL, USEFUL + 500);
+        assertTrue("still too late", watch.tooSlow(now, USEFUL));
+        watch.answer(now += 1900, USEFUL, USEFUL + 500);
+        assertFalse(watch.tooSlow(now, USEFUL));
+    }
+
     @Test
     public void aVeryLongWaitCountsAtOnce() {
         gaps(500, 800, 800, 800);
-        assertFalse(watch.tooSlow(now + AnswerWatch.STALL * USEFUL, USEFUL));
-        assertTrue(watch.tooSlow(now + AnswerWatch.STALL * USEFUL + 1, USEFUL));
+        assertFalse(watch.tooSlow(now + USEFUL + AnswerWatch.STALL_MS, USEFUL));
+        assertTrue(watch.tooSlow(now + USEFUL + AnswerWatch.STALL_MS + 1, USEFUL));
         assertFalse("with an answer it is over", gaps(6000));
         assertEquals(800, watch.gapMs());
     }
@@ -62,11 +77,11 @@ public class AnswerWatchTest {
     /** The fourth view has few looks by plan. When the plan changes, its old gaps are not held against it. */
     @Test
     public void eachGapIsMeasuredAgainstItsOwnPlan() {
-        for (int i = 0; i < 5; i++) watch.answer(now += 3000, 3800);
+        for (int i = 0; i < 5; i++) watch.answer(now += 3000, 3800, 3800);
         assertFalse(watch.tooSlow(now, 3800));
-        watch.answer(now += 900, USEFUL);
+        watch.answer(now += 900, USEFUL, USEFUL);
         assertFalse(watch.tooSlow(now, USEFUL));
-        watch.answer(now += 900, USEFUL);
+        watch.answer(now += 900, USEFUL, USEFUL);
         assertFalse(watch.tooSlow(now, USEFUL));
     }
 }

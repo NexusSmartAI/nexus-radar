@@ -8,6 +8,7 @@
     <string name="outside_starting_text">Not all sides are watched yet.</string>
     <string name="outside_blind">Radar has no pictures</string>
     <string name="outside_blind_text">No side of the car is watched now. Open it to see why.</string>
+    <string name="outside_unwatched_text">The detection does not work now. Open it to see why.</string>
     <string name="outside_stopped">Radar is stopped</string>
     <string name="outside_setting_up">A camera is being set up</string>
     <string name="outside_setting_up_text">Radar reads the screen only until the set-up is closed.</string>

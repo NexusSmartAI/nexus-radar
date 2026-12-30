@@ -93,7 +93,6 @@ public final class CarPainter {
         Things things = metres ? placed : sides;
         things.update(state, stage, now);
         pen.on(c);
-        CarDrawing.signal(pen, stage, state, now);
         drawing.live(pen, stage, state, things);
         return things.moving;
     }

@@ -8,7 +8,6 @@ import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.core.around.Lane;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
 
@@ -64,12 +63,15 @@ final class CarDrawing {
     private static final int LENS = 0xFFA9C0D4;
     private static final int WHEEL = 0xFF000000;
     private static final int WHITE = 0xFFFFFFFF;
-    /** Of the turn signal. Not yellow, which warns, and not green, which would look like "go". */
-    static final int SIGNAL = 0xFF1F6FB5;
-    private static final int SIGNAL_MS = 500;
-    /** On the bonnet of the own car, so that it covers nothing that was found. */
-    private static final float[] SIGNAL_LEFT = {-44, -78, -12, -98, -12, -58};
-    private static final float[] SIGNAL_RIGHT = {44, -78, 12, -98, 12, -58};
+    /**
+     * For the symbols on a small surface: from their light alone a blue-grey, like that of the figures. In their own colours an
+     * orange bus or a red motorcycle would look like an alert. Four rows for red, green, blue and alpha, as Android wants it.
+     */
+    static final float[] CALM = {
+            0.13f, 0.44f, 0.05f, 0, 60,
+            0.14f, 0.46f, 0.05f, 0, 66,
+            0.14f, 0.47f, 0.05f, 0, 76,
+            0, 0, 0, 1, 0};
     /** The light of a watched side, the same for all four: near the lens and at the far side. */
     static final int NEAR = 0xCC4F6E8A;
     private static final int FAR = 0x2E4F6E8A;
@@ -183,7 +185,8 @@ final class CarDrawing {
     /** That this side is not watched, or only partly. A side without a word is watched. */
     private void sideWords(Pen p, Stage s, CarState state, Place place) {
         Watch watch = state.side(place).watch;
-        if (watch == Watch.YES) return;
+        // The hatching says it too, and the line below names the thing and the side.
+        if (watch == Watch.YES || state.side(place).urgent) return;
         boolean aside = Stage.aside(place);
         float x = s.middleX(place);
         // Before and behind the car the words can be as wide as the picture.
@@ -211,14 +214,6 @@ final class CarDrawing {
         p.box(x - w.width / 2 - pad, y - w.height() / 2 - pad / 2, x + w.width / 2 + pad, y + w.height() / 2 + pad / 2, pad,
                 GROUND, 0);
         w.draw(p, x, y, TEXT);
-    }
-
-    /** A small arrow blinks on the own car while the side of its turn signal is surely known. It says nothing about that side. */
-    static void signal(Pen p, Stage s, CarState state, long now) {
-        if (state.turn != Turn.LEFT && state.turn != Turn.RIGHT || now / SIGNAL_MS % 2 != 0) return;
-        p.push(s.x, s.y, s.unit * Stage.CAR, 0);
-        p.area(state.turn == Turn.LEFT ? SIGNAL_LEFT : SIGNAL_RIGHT, SIGNAL, 0);
-        p.pop();
     }
 
     // --- What was found, and the words
@@ -348,7 +343,7 @@ final class CarDrawing {
         alert.draw(p, 0, middle, Marks.color(say.level));
     }
 
-    /** No picture at all: what is wrong and, below, what helps. While Radar runs, a sign that nobody overlooks stands above it. */
+    /** No side is watched: what is wrong and, below, what helps. While Radar runs, a sign that nobody overlooks stands above it. */
     private void message(Pen p, Stage s, CarState state) {
         CarState.Say say = state.say;
         boolean lost = state.lost();

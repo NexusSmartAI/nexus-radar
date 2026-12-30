@@ -29,7 +29,7 @@ final class BlindSpot implements Feature {
             boolean beside = t.confirmed && Boxes.rolls(t) && Boxes.size(t) >= Thresholds.MEDIUM
                     && zone.holds(t.left, t.right, t.bottom) && Math.abs(m.speed()) <= Thresholds.BESIDE_MAX_SPEED;
             if (!m.lasts(beside, s.now, Thresholds.BESIDE_HOLD_MS)) continue;
-            t.raise(AlertLevel.NOTICE);
+            t.raise(id(), AlertLevel.NOTICE);
             out.add(AlertLevel.NOTICE, null, t.id);
         }
     }

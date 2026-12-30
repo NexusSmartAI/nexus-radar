@@ -70,6 +70,7 @@ final class Placed extends Things {
             CarState.Camera camera = state.cameras.get(c);
             Scene scene = scenes[c];
             for (int k = 0; k < scene.count; k++) {
+                if (camera.onlyUrgent && scene.levels[k] == AlertLevel.NONE) continue;
                 if (scene.kinds[k].group == Kind.Group.SIGN) continue;
                 if (camera.measured && marked(n, camera.place, scene.ids[k], scene.levels[k])) continue;
                 int at = k * 4;

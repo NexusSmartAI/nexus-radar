@@ -8,7 +8,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.feature.Alert;
 import com.hadesvault.radar.core.feature.Motion;
 import com.hadesvault.radar.core.source.SourceConfig;
@@ -27,7 +26,7 @@ public class RadarStateTest {
             views.add(new SourceView(new SourceConfig("rec:front"), SourceState.RUNNING,
                     StallWatch.State.RUNNING, b, new Scene()));
         }
-        return new RadarState(true, false, views, null, Alert.NONE, Collections.emptyMap(), Motion.UNKNOWN, Turn.NONE, false,
+        return new RadarState(true, false, views, null, Alert.NONE, Collections.emptyMap(), Motion.UNKNOWN, false,
                 false, false, outage, null);
     }
 

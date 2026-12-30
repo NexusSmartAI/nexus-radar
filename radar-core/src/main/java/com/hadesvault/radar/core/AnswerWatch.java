@@ -16,13 +16,13 @@ final class AnswerWatch {
     private static final int LAST = 5;
     /** With fewer gaps nobody knows what is usual. */
     private static final int LEAST = 3;
-    /** Such a long wait counts at once. */
-    static final int STALL = 2;
+    /** So long after an answer has ceased to be of use, the wait for the next one counts at once. */
+    static final long STALL_MS = 1500;
     /** So a long stop of the pictures is no pace. */
     private static final long MOST_MS = 20_000;
 
     private final long[] gaps = new long[LAST];
-    /** The same as shares of the longest useful gap. */
+    /** The same as shares of the longest gap that is not too late. */
     private final float[] shares = new float[LAST];
     private final long[] sortedGaps = new long[LAST];
     private final float[] sortedShares = new float[LAST];
@@ -33,12 +33,15 @@ final class AnswerWatch {
     private long gapMs;
     private boolean slow;
 
-    /** @param usefulMs an answer for this view is of use for so long, see LookPlan */
-    synchronized void answer(long now, long usefulMs) {
+    /**
+     * @param usefulMs an answer for this view is of use for so long, see LookPlan
+     * @param lateMs   the usual gap may be so long
+     */
+    synchronized void answer(long now, long usefulMs, long lateMs) {
         if (any) {
             gaps[at] = Math.min(MOST_MS, now - lastMs);
-            shares[at] = (float) gaps[at] / usefulMs;
-            boolean late = shares[at] > 1;
+            shares[at] = (float) gaps[at] / lateMs;
+            boolean late = gaps[at] > usefulMs;
             at = (at + 1) % LAST;
             count = Math.min(LAST, count + 1);
             System.arraycopy(gaps, 0, sortedGaps, 0, count);
@@ -60,7 +63,7 @@ final class AnswerWatch {
     }
 
     synchronized boolean tooSlow(long now, long usefulMs) {
-        return any && (slow || now - lastMs > STALL * usefulMs);
+        return any && (slow || now - lastMs > usefulMs + STALL_MS);
     }
 
     /** The usual time between two answers, 0 when not known. */

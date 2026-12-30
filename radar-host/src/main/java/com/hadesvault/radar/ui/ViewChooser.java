@@ -10,13 +10,13 @@ import com.hadesvault.radar.core.source.SourceConfig;
 import java.util.List;
 
 /**
- * Which picture stands large on the live page. By itself it follows the car: rear while reversing, the side of the turn
- * signal, else front. What the driver has tapped wins for a while, or for good when "by itself" is off.
+ * Which picture stands large on the live page. By itself it follows the car: rear while reversing, else front.
+ * The turn signal changes nothing, because nobody knows its side. What the driver has tapped wins for a while, or for good when "by itself" is off.
  */
 final class ViewChooser {
     /** So long a tap wins over the car. */
     static final long TAP_MS = 20_000;
-    /** A turn signal blinks, and a gear lever passes other gears: the view does not jump with them. */
+    /** A gear lever passes other gears: the view does not jump with them. */
     static final long HOLD_MS = 1500;
     private static final long NEVER = Long.MIN_VALUE / 2;
 

@@ -94,7 +94,12 @@ public final class Symbols {
     }
 
     public void draw(Canvas c, int symbol, float left, float top, float size) {
+        draw(c, symbol, left, top, size, smooth);
+    }
+
+    /** @param with for example with other colours */
+    public void draw(Canvas c, int symbol, float left, float top, float size, Paint with) {
         at.set(left, top, left + size, top + size);
-        c.drawBitmap(pictures[symbol], null, at, smooth);
+        c.drawBitmap(pictures[symbol], null, at, with);
     }
 }

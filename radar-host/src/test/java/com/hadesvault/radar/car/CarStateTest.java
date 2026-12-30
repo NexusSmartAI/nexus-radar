@@ -14,7 +14,6 @@ import static org.junit.Assert.assertTrue;
 import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.core.Outage;
 import com.hadesvault.radar.core.Scene;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
@@ -22,6 +21,7 @@ import com.hadesvault.radar.core.source.Place;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 public class CarStateTest {
@@ -36,8 +36,6 @@ public class CarStateTest {
         assertFalse(before.same(Cars.state(Cars.live(Place.REAR, new Scene()))));
         assertFalse(before.same(Cars.state(Cars.live(Place.REAR, s, AlertLevel.WARNING, false))));
         assertFalse(before.same(new CarState(before.cameras, Cars.message("Stopped", ""))));
-        assertFalse("blinks", new CarState(before.cameras, CarState.Say.NOTHING, Turn.LEFT, null)
-                .same(new CarState(before.cameras, CarState.Say.NOTHING, Turn.LEFT, null)));
         s.clear();
         assertTrue("still nothing", before.same(Cars.state(Cars.live(Place.REAR, s))));
         Cars.add(s, 1, Kind.CAR, 0.4f, 0.4f, 0.6f, 0.6f);
@@ -87,8 +85,21 @@ public class CarStateTest {
     @Test
     public void theSignFollowsTheOutage() {
         List<CarState.Camera> all = Arrays.asList(dark(Place.LEFT), dark(Place.REAR));
-        assertFalse("a short break", new CarState(all, CarState.Say.NOTHING, Turn.NONE, Outage.State.NONE).lost());
-        assertTrue(new CarState(all, CarState.Say.NOTHING, Turn.NONE, Outage.State.NO_PICTURES).lost());
+        assertFalse("a short break", new CarState(all, CarState.Say.NOTHING, Outage.State.NONE).lost());
+        assertTrue(new CarState(all, CarState.Say.NOTHING, Outage.State.NO_PICTURES).lost());
+    }
+
+    @Test
+    public void withoutTheDetectorTheSignStandsThereUnlessSomethingMoved() {
+        CarState.Camera blind = new CarState.Camera("cam:1", Place.REAR, true, Watch.NOT, null, AlertLevel.NONE, false);
+        CarState.Say none = new CarState.Say(AlertLevel.NONE, "", "", "No side is watched now", "");
+        CarState.Say moved = new CarState.Say(AlertLevel.NOTICE, "Something moved", "Something moved", "No side is watched now", "");
+        CarState s = new CarState(Collections.singletonList(blind), none, Outage.State.NOT_WATCHED);
+        assertTrue(s.lost() && s.silent());
+        s = new CarState(Collections.singletonList(blind), moved, Outage.State.NOT_WATCHED);
+        assertFalse("the alert goes before", s.silent());
+        s = new CarState(Collections.singletonList(blind), none, Outage.State.NONE);
+        assertFalse("for a moment only", s.silent());
     }
 
     @Test
@@ -137,7 +148,7 @@ public class CarStateTest {
     public void withoutAnyAnswerNothingIsPlaced() {
         Metres m = new Metres();
         assertTrue(m.state().placed());
-        CarState dark = new CarState(java.util.Collections.singletonList(Cars.dark(Place.FRONT)), CarState.Say.NOTHING, Turn.NONE, null, m, 0);
+        CarState dark = new CarState(java.util.Collections.singletonList(Cars.dark(Place.FRONT)), CarState.Say.NOTHING, null, m, 0);
         assertFalse(dark.placed());
     }
 }

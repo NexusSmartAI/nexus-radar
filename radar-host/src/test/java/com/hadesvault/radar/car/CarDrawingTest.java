@@ -19,7 +19,6 @@ import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.around.AroundThing;
 import com.hadesvault.radar.core.around.Lane;
 import com.hadesvault.radar.core.around.Way;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
@@ -70,7 +69,6 @@ public class CarDrawingTest {
         final Map<Shape, Set<Integer>> strokes = new HashMap<>();
         int signs;
         /** Left edge of each arrow of the turn signal. */
-        final List<Float> arrows = new ArrayList<>();
         private final float[] offsets = new float[8];
         private final float[] scales = {1, 0, 0, 0, 0, 0, 0, 0};
         private int depth;
@@ -120,7 +118,6 @@ public class CarDrawingTest {
             colors.add(color);
             if (width >= 7) edges.add(color);
             areas++;
-            if (color == CarDrawing.SIGNAL) arrows.add(corners[0]);
         }
 
         @Override
@@ -249,21 +246,17 @@ public class CarDrawingTest {
         assertTrue(n.texts.contains("REAR: Partly watched"));
     }
 
+    /** Colour means an alert and nothing else, also in the small symbols. */
     @Test
-    public void onlyAKnownSideOfTheTurnSignalIsShown() {
-        Stage stage = new Stage(540, 487, 18, true);
-        for (Turn t : Turn.values()) {
-            CarState s = new CarState(Collections.singletonList(live(Place.REAR, none)), CarState.Say.NOTHING, t, null);
-            Notes lit = new Notes();
-            CarDrawing.signal(lit, stage, s, 1000);
-            Notes unlit = new Notes();
-            CarDrawing.signal(unlit, stage, s, 1500);
-            assertTrue("it blinks", unlit.arrows.isEmpty());
-            assertEquals(0, lit.depth);
-            boolean known = t == Turn.LEFT || t == Turn.RIGHT;
-            assertEquals(t.name(), known ? 1 : 0, lit.arrows.size());
-            if (known) assertEquals(t == Turn.LEFT, lit.arrows.get(0) < 0);
-            assertTrue("the cones do not change", s.looksLike(state(live(Place.REAR, none))));
+    public void theSmallSymbolsHaveNoWarmColour() {
+        for (int c : new int[]{0xFFF08A24, 0xFFD33A2C, 0xFFF2C14E, 0xFF000000, 0xFFFFFFFF, 0xFF7C4A2A}) {
+            float[] in = {c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF, 255, 1};
+            float[] out = new float[4];
+            for (int i = 0; i < 20; i++) out[i / 5] += CarDrawing.CALM[i] * in[i % 5];
+            String name = Integer.toHexString(c);
+            assertTrue(name, out[0] < out[1] && out[1] < out[2] && out[2] <= 255);
+            assertTrue(name + " is nearly grey", out[2] - out[0] <= 30);
+            assertEquals(255, out[3], 0);
         }
     }
 
@@ -311,6 +304,19 @@ public class CarDrawingTest {
             Notes n = draw(540, 487, state(lost));
             assertEquals("a lost camera too, but it does not glow", one, n.edges);
             assertEquals(0, n.glows);
+        }
+    }
+
+    /** Else the figure would stand on half of the words. */
+    @Test
+    public void onASideThatIsTooSlowTheFigureOfTheAlertStandsInsteadOfTheWords() {
+        Scene s = add(new Scene(), 1, Kind.PERSON, 0.2f, 0.3f, 0.4f, 0.9f);
+        for (AlertLevel l : new AlertLevel[]{AlertLevel.NONE, AlertLevel.WARNING}) {
+            s.levels[0] = l;
+            Notes n = draw(540, 487, state(new CarState.Camera("rec:right", Place.RIGHT, true, Watch.NOT, s, true, l, false)));
+            assertEquals("all sides are dark", 4, n.hatched);
+            assertEquals(l == AlertLevel.NONE, n.texts.contains("RIGHT: Not watched"));
+            assertTrue(n.texts.contains("LEFT: Not watched"));
         }
     }
 
@@ -432,7 +438,7 @@ public class CarDrawingTest {
         List<CarState.Camera> all = new ArrayList<>(m.state().cameras);
         all.set(2, dark(Place.LEFT));
         for (int[] z : new int[][]{{540, 423}, {256, 487}, {1096, 540}, {320, 180}, {240, 160}}) {
-            Notes n = draw(z[0], z[1], new CarState(all, CarState.Say.NOTHING, Turn.NONE, null, m, 0));
+            Notes n = draw(z[0], z[1], new CarState(all, CarState.Say.NOTHING, null, m, 0));
             assertEquals(1, n.hatched);
             assertTrue(z[0] + "", String.join(" ", n.texts).toUpperCase(Locale.ROOT).contains("NOT WATCHED"));
             assertTrue("Radar can miss things", n.texts.contains("Radar can miss things. Look yourself.") || n.texts.contains("It can miss things"));

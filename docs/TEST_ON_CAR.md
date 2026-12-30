@@ -90,7 +90,8 @@ The model is a general one, so notes about what it misses are the most useful re
 5. Car from above: can you tell person, two-wheeler, car, bus, lorry and animal apart from your seat, by day and at night, also in the launcher card and in the floating window?
 6. With all cameras on: does a side say "not watched"? Tap it to read why, and note with how many cameras it comes and with how many it goes away.
 7. Start Radar while the factory app holds the cameras, switch the ignition off after a minute and start again: "Detection is off" must **not** come.
-8. After 30 minutes: is the player hot, and is the time between two frames longer?
+8. Does one side change between "not watched" and watched again and again while you drive? Note which one, and save the report: `unwatched_s`, `gap_ms`, `answer_ms` and `grey_gap_ms` in it tell why.
+9. After 30 minutes: is the player hot, and is the time between two frames longer?
 
 **The live picture:**
 1. Does it move well, and how far is it behind? Wave in front of a camera and count, or film the screen and the hand together.

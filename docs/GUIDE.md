@@ -1,7 +1,8 @@
 # NexusRadar: guide
 
-Radar is **only an aid**. It can miss things, react late or be wrong. When it gives no alert, something can still be there. It is experimental, was tried
-in one car only, and it recognises people, vehicles and animals only with a small [general model](../models/MODEL_CARD.md). What that means for each feature is in the table [below](#features).
+Radar is **only an aid**. It can miss things, react late or be wrong. When it gives no alert, something can still be there. It is experimental.
+Earlier versions were tried in one car, and the detection was tested with recordings of its cameras. This version has not been tried in a car yet.
+People, vehicles and animals are recognised only with a small [general model](../models/MODEL_CARD.md). What that means for each feature is in the table [below](#features).
 
 ## Install
 
@@ -76,15 +77,15 @@ not made for car cameras, so all of them are **experimental**: they miss things,
 |---|---|---|---|---|
 | Something moved near the car | any outside | standing | plain | needs no set-up with the recorder; in recordings of a standing car all 36 reports were real movement, but small or far things are missed |
 | Leaving the lane | front | over 60 km/h | plain | experimental: **off** until you switch it on under **Features**; never tried at this speed |
-| Lens dirty, covered, dazzled or too dark | all | any | plain | written, tested with drawn pictures only |
-| Picture frozen or camera lost | all | any | plain | written, tested with drawn pictures only |
-| People, animals, vehicles close to the car | any outside | up to 15 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
-| Crossing traffic while reversing | rear | up to 10 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
-| Vehicle beside you | left, right | over 20 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
-| Traffic from behind before opening a door | left, right, rear | standing | model | experimental; it ran in one car, but how often it is right was not counted |
-| Car ahead has driven off | front | standing | model | experimental; it ran in one car, but how often it is right was not counted |
-| Closing in fast on what is ahead | front | over 20 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
-| Too close behind the vehicle ahead | front | over 40 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
+| Lens dirty, covered, dazzled or too dark | all | any | plain | tested with drawn pictures only |
+| Picture frozen or camera lost | all | any | plain | tested with drawn pictures only |
+| People, animals, vehicles close to the car | any outside | up to 15 km/h | model | experimental, not tried in a car in this version |
+| Crossing traffic while reversing | rear | up to 10 km/h | model | experimental, not tried in a car in this version |
+| Vehicle beside you | left, right | over 20 km/h | model | experimental, not tried in a car in this version |
+| Traffic from behind before opening a door | left, right, rear | standing | model | experimental, not tried in a car in this version |
+| Car ahead has driven off | front | standing | model | experimental, not tried in a car in this version |
+| Closing in fast on what is ahead | front | over 20 km/h | model | experimental, not tried in a car in this version |
+| Too close behind the vehicle ahead | front | over 40 km/h | model | experimental, not tried in a car in this version |
 | Low obstacle such as a pole or kerb | any outside | up to 10 km/h | model | not in this version; the model does not know them |
 | Tired driver | inside | over 20 km/h | own face model | not in this version |
 
@@ -102,14 +103,20 @@ Of the plain features only the two about the camera itself (lens, frozen or lost
 
 Vehicle and Animal warn just like an exact name. A plain word is no fault: more exact names come with a model that is trained with pictures from the car.
 
-**Symbols.** Each person, vehicle or animal that Radar finds gets a frame and a symbol: walking person, bicycle, motorcycle, car, bus, lorry, train, dog, cat, cow, horse
-or sheep. The plain words have symbols of their own. The symbol stands on the object, or beside it when it is small. A thicker frame in another colour means more urgent. A question mark with lines behind it means that something moved
+**Boxes, names and symbols.** Each person, vehicle or animal that Radar finds has **one** mark. Which one depends on the place:
+
+- In the car from above it is a figure seen from above. In a very small window it is a small symbol instead, in calm blue-grey.
+- On the large live picture it is a box with the name above it.
+- On the small camera pictures it is a box with a symbol: walking person, bicycle, motorcycle, car, bus, lorry, train, dog, cat, cow, horse or sheep. The plain words have symbols of their own.
+  The symbol stands on the thing, or beside it when it is small.
+
+A thicker line in amber or red means an alert. A question mark with lines behind it means that something moved
 and Radar does not know what it is. The model does not know three-wheelers and vans: they are shown as Vehicle, sometimes wrongly as a car, a bus or a lorry, or not at all. About one of nine exact names of vehicles is wrong, mostly a van called Car, and such a mistake can stay as long as the thing is seen.
 An exact name can come a moment after the plain one.
 An Object never gives an alert, and this model finds no road signs. In moving traffic Radar misses many things: in a test with recordings only about half of the near ones had a frame at a given moment. No symbol never means that nothing is there.
 
 **Lines of the lane.** With the recorder nothing has to be set up. Three things are needed: Radar may use the location, the front picture stands large on **Live**, and the car drives at least 20 km/h. Then Radar puts thin light lines over the painted lines of your lane in the large front picture, and only while it surely sees them. One line is enough.
-The warning **Leaving the lane** is off at first. Switch it on under **Features** if you want to try it. Over 60 km/h it then warns once when the car runs over such a line, **also when you overtake or change the lane on purpose**. It is silent when the turn signal to that side is on, or was on in the last 5 seconds, if your player tells Radar the signal.
+The warning **Leaving the lane** is off at first. Switch it on under **Features** if you want to try it. Over 60 km/h it then warns once when the car runs over such a line, **also when you overtake or change the lane on purpose**. It is silent when the turn signal is on, or was on in the last 5 seconds, if your player tells Radar the signal. Radar does not know which side the signal is for.
 In one daylight drive it found the lines in about 7 of 10 pictures that had some; about one of 11 shown lines was in a wrong place, mostly on a kerb. Wet roads, worn paint, short dashes and bends are often missed. Night was not tested. No line, or no warning, says nothing about the road.
 
 **Road signs and other obstacles.** Do not count on Radar for road signs, walls, posts, gates or kerbs: it finds nearly none of them. Simple ways to find them were tried with real recordings: the sign finder marked shop boards and vehicles and no real sign, and walls behind the car were taken for ground. This needs a model trained with such pictures.
@@ -119,10 +126,19 @@ Do not wait for a mark when you park.
 use it once more. If this comes again, leave it off and report it.
 
 **"Front: not watched".** Radar does not look at this side now, or too seldom to help you: there is no picture, the picture stands still, the detection is off, or the player is too slow at the moment. Look yourself. The other sides go on.
-Tap **Show why** or the line of text on **Live**: **Cameras** then says the reason for each camera. "Too slow" means that the answers for this camera usually come too late to be of use, after 2 to 4 seconds. A warning can still come from there, but late or not at all.
+Tap **Show why** or the line of text on **Live**: **Cameras** then says the reason for each camera.
+"Too slow" means that the answers for this camera usually come too late to be of use, or that none has come for a while: 3.5 seconds for a view with many looks, up to 5.5 seconds for one with few, for example the rear on a normal road, and 6 seconds in a standing car.
+**So Radar needs some seconds to notice that it does not watch a side.** A warning can still come from there, but late or not at all.
 "The player is too slow for all pictures, and others matter more now" is no fault: on a slow player Radar leaves out the sides that matter least at the moment, and says so. This does not happen with the four views of the recorder that Radar sets up by itself.
 
 **"Radar has no pictures".** Nothing at all is watched. After 3 seconds Radar shows one large sign and makes one short sound. In a standing car the sound comes after 15 seconds, and after a start of the player both wait up to 45 seconds. With a recorder, look whether its stick is in and whether it records.
+
+**"No side is watched now".** The pictures come, but the detection does not answer. Radar shows the same large sign with one short sound, and tries a few times to start the detection again by itself. If the sign stays, park and start Radar again.
+
+**What Radar often does not show, even near the car.** It looks at one view after the other, so each view waits for its turn.
+- **Fast things close by.** In a test with made-up pictures, a thing that crossed the picture in two seconds or less had almost never a mark. One that took three seconds or more had one for about two thirds of the time. A motorcycle that comes past can be gone before Radar has looked.
+- **Near things in general.** In recordings only about half of the near ones had a mark at a given moment by day, and about a third at night.
+- **Close behind the left rear corner of your car.** The rear camera sees your own tail lamp there, and the detection takes it for a person, so Radar leaves out what it finds in that small corner. A child of less than about 1.2 m there can be hidden by this. Look yourself.
 
 Radar does not stitch single cameras into a top view, does not show distances in metres, and controls nothing in the car.
 
@@ -136,7 +152,7 @@ Radar does not stitch single cameras into a top view, does not show distances in
 
 - **Another view:** tap a small picture, or swipe over the large one. **Show all** shows the pictures side by side, **Show one** goes back.
 - **Larger:** tap the large picture. Tap it again to go back.
-- **Auto view:** rear while reversing, the side of the turn signal, else front, as far as the player tells Radar. A view that you tap stays for 20 seconds. Tap **Auto view** to switch it off; then the view stays.
+- **Auto view:** rear while reversing, else front, as far as the player tells Radar. A view that you tap stays for 20 seconds. Tap **Auto view** to switch it off; then the view stays.
 - **Buttons and switches:** a word on a button says what a tap does. The tools with a small switch beside the icon are on or off: **Sound**, **Auto view**, **Parking** and **Reversing**. Choose the last two only when Radar cannot know it, for example in a garage without GPS. **Stop** stands apart.
 - **Colours:** white: found. Blue: near. Amber or red with a thicker line: careful or danger.
 - Recognising takes longer than showing a picture, so the boxes are moved along with the things. They can be a bit beside them. An old box gets paler and goes away.

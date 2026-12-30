@@ -41,8 +41,9 @@ public final class LayoutLook {
     private final BooleanSupplier forward;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
-    /** Thread of the recorder only. */
-    private final ViewFrame whole;
+    private final SourceConfig all = SourceConfig.recorder(Place.FRONT);
+    /** For the thread of the recorder; each new one gets its own. */
+    private volatile ViewFrame whole;
     private SourceState state = SourceState.OPENING;
     private boolean closed;
 
@@ -53,12 +54,15 @@ public final class LayoutLook {
     public LayoutLook(Context context, String series, BooleanSupplier forward, Listener listener) {
         this.forward = forward;
         this.listener = listener;
-        SourceConfig all = SourceConfig.recorder(Place.FRONT);
         all.laid = true;
         all.partLeft = all.partTop = 0;
         all.partRight = all.partBottom = 1000;
-        whole = new ViewFrame(all);
         link = new RecorderLink(context, series, true, new RecorderLink.Listener() {
+            @Override
+            public void onBegin() {
+                whole = new ViewFrame(all);
+            }
+
             @Override
             public void onRecorder(SourceState now) {
                 state = now;
@@ -87,6 +91,8 @@ public final class LayoutLook {
 
     /** Thread of the recorder. */
     private void look(RecorderPicture picture) {
+        ViewFrame whole = this.whole;
+        if (picture.over()) return;
         whole.set(picture, false);
         try {
             session.video(link.series());

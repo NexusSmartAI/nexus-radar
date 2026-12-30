@@ -11,192 +11,74 @@ import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.core.source.Place;
 
-import org.junit.Before;
 import org.junit.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.List;
 
-/** A drive with a turn signal whose values nobody has explained. */
 public class TurnSignalTest {
-    private final List<String> kept = new ArrayList<>();
     private String value = "0";
     private long now = 100_000;
-    private float bearing = 350;
-    private TurnSignal signal;
+    private final TurnSignal signal = new TurnSignal(n -> n.equals(TurnSignal.PROPERTY) ? value : "");
 
-    @Before
-    public void begin() {
-        signal = new TurnSignal(n -> n.equals(TurnSignal.PROPERTY) ? value : "", "", kept::add);
-        drive(3, 0, 40);
+    private void look(int seconds, boolean on) {
+        for (int i = 0; i < seconds * 4; i++) assertEquals(on, signal.look(now += 250));
+        assertEquals(on, signal.on());
     }
 
-    /** One answer of GPS and four looks in each second. */
-    private void drive(int seconds, float degreesEachSecond, float kmh) {
-        for (int i = 0; i < seconds; i++) {
-            for (int k = 0; k < 4; k++) signal.look(now += 250);
-            bearing = (bearing + degreesEachSecond + 360) % 360;
-            signal.course(kmh < 5 ? Float.NaN : bearing, kmh, false, now);
-        }
-    }
-
-    /** Signal, a wait at the crossing, the corner, and the lever goes back. */
-    private void corner(String v, boolean right) {
-        value = v;
-        drive(4, 0, 30);
-        drive(20, 0, 0);
-        drive(6, right ? 15 : -15, 20);
-        value = "0";
-        drive(20, 0, 40);
-    }
-
+    /** On the first player the value is "1" for both sides. */
     @Test
-    public void theSideIsLearnedFromThreeCornersOfEachValue() {
-        for (int i = 0; i < 3; i++) corner("1", false);
-        value = "1";
-        drive(1, 0, 40);
-        assertEquals("nothing stands for the other side yet", Turn.ON, signal.turn());
-        value = "0";
-        drive(3, 0, 40);
-        assertEquals(Turn.NONE, signal.turn());
-        corner("2", true);
-        corner("2", true);
-        value = "1";
-        drive(1, 0, 40);
-        assertEquals("two are not enough", Turn.ON, signal.turn());
-        value = "0";
-        drive(3, 0, 40);
-        corner("2", true);
-        value = "1";
-        drive(1, 0, 40);
-        assertEquals(Turn.LEFT, signal.turn());
-        value = "0";
-        drive(3, 0, 40);
-        value = "2";
-        drive(1, 0, 40);
-        assertEquals(Turn.RIGHT, signal.turn());
-        assertEquals("1=-3,2=3", kept.get(kept.size() - 1));
-        TurnSignal next = new TurnSignal(n -> value, kept.get(kept.size() - 1), kept::add);
-        value = "0";
-        next.look(0);
-        value = "1";
-        assertEquals("known at the next start", Turn.LEFT, next.look(250));
-    }
-
-    /** As on the first player: "1" for both sides. Many corners to one side in a row are only chance. */
-    @Test
-    public void aSignalThatIsOnlyOnOrOffNeverHasASide() {
-        for (int i = 0; i < 12; i++) {
-            corner("1", false);
-            value = "1";
-            drive(1, 0, 40);
-            assertEquals(Turn.ON, signal.turn());
-            Attention both = Attention.of(signal.turn(), false);
-            assertTrue(both.urgent(Place.LEFT) && both.urgent(Place.RIGHT));
+    public void everyValueButRestMeansOnlyOn() {
+        for (String v : new String[]{"1", "2", "left"}) {
             value = "0";
-            drive(3, 0, 40);
+            look(3, false);
+            value = v;
+            look(20, true);
+            Attention a = Attention.of(signal.on(), false);
+            assertTrue(a.urgent(Place.LEFT) && a.urgent(Place.RIGHT));
+            value = "0";
+            signal.look(now += TurnSignal.HOLD_MS + 1);
         }
-        // Learned by an older version, and still there after an update.
-        TurnSignal old = new TurnSignal(n -> value, "1=-3", kept::add);
-        old.look(0);
-        value = "1";
-        assertEquals(Turn.ON, old.look(250));
+        assertFalse(signal.on());
     }
 
     @Test
-    public void aContradictionTakesItBack() {
-        for (int i = 0; i < 4; i++) corner("1", false);
-        assertEquals("1=-3", kept.get(kept.size() - 1));
-        assertEquals("nothing is written without news", 3, kept.size());
-        corner("1", true);
-        assertEquals("", kept.get(kept.size() - 1));
-        value = "1";
-        drive(1, 0, 40);
-        assertEquals(Turn.ON, signal.turn());
-    }
-
-    @Test
-    public void bendsAndSmallTurnsAndMissingCoursesTeachNothing() {
-        value = "1";
-        drive(40, 3, 50);
-        value = "0";
-        drive(20, 0, 40);
-        value = "1";
-        drive(3, 13, 30);
-        value = "0";
-        drive(20, 0, 40);
-        drive(6, 15, 30);
-        assertTrue("a corner without a signal", kept.isEmpty());
-        value = "2";
-        for (int i = 0; i < 10; i++) signal.course(bearing += 15, 20, true, now += 1000);
-        assertTrue("backwards", kept.isEmpty());
-    }
-
-    @Test
-    public void blinkingValuesAreOneSignalAndHazardLightsHaveNoSide() {
-        for (int i = 0; i < 3; i++) corner("1", false);
-        for (int i = 0; i < 3; i++) corner("2", true);
-        for (int i = 0; i < 20; i++) {
-            value = i % 4 < 2 ? "1" : "0";
-            signal.look(now += 250);
-            assertEquals(Turn.LEFT, signal.turn());
-        }
-        value = "0";
-        drive(3, 0, 40);
-        int before = kept.size();
+    public void blinkingValuesAreOneSignal() {
+        look(1, false);
         for (int i = 0; i < 40; i++) {
-            value = i % 4 < 2 ? "1" : "2";
-            signal.look(now += 250);
-            if (i > 1) assertEquals(Turn.ON, signal.turn());
+            value = i % 4 < 2 ? i % 8 < 4 ? "1" : "2" : "0";
+            assertTrue(signal.look(now += 250));
         }
-        value = "2";
-        drive(6, -15, 20);
-        // Soon after them the lever counts again, but one corner alone changes only what it contradicts.
         value = "0";
-        drive(20, 0, 40);
-        assertTrue(kept.size() <= before + 1);
+        look(1, true);
+        now += 1000;
+        look(3, false);
     }
 
     @Test
     public void aValueThatNeverChangesIsNoSignal() {
-        TurnSignal other = new TurnSignal(n -> "5", "", kept::add);
-        for (int i = 0; i < 100; i++) assertEquals(Turn.NONE, other.look(i * 250L));
-        TurnSignal none = new TurnSignal(n -> "", "", kept::add);
-        assertEquals(Turn.NONE, none.look(0));
+        TurnSignal other = new TurnSignal(n -> "5");
+        for (int i = 0; i < 100; i++) assertFalse(other.look(i * 250L));
+        assertFalse(new TurnSignal(n -> "").look(0));
+        look(1, false);
         value = "3";
-        drive(100, 0, 40);
-        assertEquals(Turn.ON, signal.turn());
-        drive(100, 0, 40);
-        assertEquals("nobody signals for so long", Turn.NONE, signal.turn());
+        look(100, true);
+        now += TurnSignal.STUCK_MS;
+        look(100, false);
         signal.stop();
-        assertEquals(Turn.NONE, signal.turn());
-    }
-
-    @Test
-    public void twoValuesForOneSideAreNotBelieved() {
-        TurnSides s = TurnSides.of("1=3,2=3,4=-3,x y=3,5=9,6=,=2");
-        assertEquals("1=3,2=3,4=-3", s.toString());
-        assertEquals(Turn.ON, s.side("1"));
-        assertEquals(Turn.LEFT, s.side("4"));
-        assertEquals(Turn.ON, s.side("9"));
-        assertEquals("", TurnSides.of(null).toString());
+        assertFalse(signal.on());
     }
 
     @Test
     public void attentionIsOnlyAHint() {
-        assertSame(Attention.NONE, Attention.of(Turn.NONE, false));
-        Attention left = Attention.of(Turn.LEFT, false);
-        assertTrue(left.urgent(Place.LEFT));
-        assertFalse(left.urgent(Place.RIGHT));
-        Attention both = Attention.of(Turn.ON, true);
-        assertTrue(both.urgent(Place.LEFT) && both.urgent(Place.RIGHT) && both.urgent(Place.REAR));
-        assertTrue(left.signal() && both.signal());
-        assertFalse(Attention.NONE.signal() || Attention.of(Turn.NONE, true).signal());
-        assertEquals(left, Attention.of(Turn.LEFT, false));
+        assertSame(Attention.NONE, Attention.of(false, false));
+        Attention all = Attention.of(true, true);
+        assertTrue(all.urgent(Place.LEFT) && all.urgent(Place.RIGHT) && all.urgent(Place.REAR));
+        assertTrue(all.signal());
+        assertFalse(Attention.NONE.signal() || Attention.of(false, true).signal());
+        assertEquals(all, Attention.of(true, true));
     }
 
     @Test

@@ -127,6 +127,27 @@ public class WatchedTest {
         assertEquals("the first picture is there", Title.STARTING, w.title());
     }
 
+    /** The detector has stopped while driving, and the pictures go on. */
+    @Test
+    public void picturesThatNobodyLooksAtGetTheLargeSignToo() {
+        Watched w = new Watched();
+        for (Place p : SIDES) w.add(p, true, Watch.NOT);
+        assertFalse("for a moment only", w.lost());
+        w.outage(Outage.State.NOT_WATCHED);
+        assertEquals(Title.NO_SIDE, w.title());
+        assertTrue(w.lost());
+        w = new Watched();
+        for (Place p : SIDES) w.add(p, true, Watch.STARTING);
+        w.outage(Outage.State.NOT_WATCHED);
+        assertEquals("the detector is tried again", Title.NO_SIDE, w.title());
+        assertTrue(w.lost());
+        w = new Watched();
+        w.add(Place.FRONT, true, Watch.YES);
+        w.outage(Outage.State.NOT_WATCHED);
+        assertEquals("the first answer is there", Title.ONLY, w.title());
+        assertFalse(w.lost());
+    }
+
     @Test
     public void theViewFromAboveIsForSidesWithoutACameraOfTheirOwn() {
         Watched w = new Watched();

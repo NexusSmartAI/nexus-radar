@@ -6,6 +6,7 @@ package com.hadesvault.radar.car;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -21,6 +22,7 @@ final class CanvasPen implements Pen {
     private final Context context;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint calm = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Path[] shapes = new Path[Shape.values().length];
     private final Path area = new Path();
@@ -32,6 +34,7 @@ final class CanvasPen implements Pen {
     CanvasPen(Context c) {
         context = c;
         fill.setDither(true);
+        calm.setColorFilter(new ColorMatrixColorFilter(CarDrawing.CALM));
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
@@ -158,7 +161,7 @@ final class CanvasPen implements Pen {
     @Override
     public void symbol(int symbol, float left, float top, float size) {
         if (symbols == null) symbols = new Symbols(context);
-        symbols.draw(canvas, symbol, left, top, size);
+        symbols.draw(canvas, symbol, left, top, size, calm);
     }
 
     private Path path(float[] corners) {

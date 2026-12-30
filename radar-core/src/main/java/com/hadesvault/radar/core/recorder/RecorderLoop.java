@@ -197,6 +197,7 @@ final class RecorderLoop implements Runnable {
     /** Any thread. The loop ends soon; nothing is told any more. */
     void close() {
         closed = true;
+        picture.close();
     }
 
     /** Any thread. The stick will be taken out: Android ends an app that keeps a file on it open. */
@@ -616,6 +617,7 @@ final class RecorderLoop implements Runnable {
         }
         picture.set(decoder, size.width, size.height, taken, (int) (number - shown));
         open = true;
+        if (closed) return;
         try {
             listener.picture(picture);
         } catch (RuntimeException e) {

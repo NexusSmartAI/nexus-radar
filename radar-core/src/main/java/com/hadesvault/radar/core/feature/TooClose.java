@@ -35,7 +35,7 @@ final class TooClose implements Feature {
         TrackMemory.Entry m = memory.of(s.source.id, ahead, s.keepMs);
         AlertLevel level = level(gap(ahead.bottom, s.source, s.motion.kmh));
         if (!m.lasts(level != AlertLevel.NONE, s.now, Thresholds.GAP_HOLD_MS)) return;
-        ahead.raise(level);
+        ahead.raise(id(), level);
         out.add(level, null, ahead.id);
     }
 

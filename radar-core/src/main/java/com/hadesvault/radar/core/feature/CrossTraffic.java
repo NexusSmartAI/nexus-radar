@@ -34,7 +34,7 @@ final class CrossTraffic implements Feature {
             TrackMemory.Entry m = memory.of(s.source.id, t, s.keepMs);
             AlertLevel level = t.confirmed && t.kind.moves() ? level(t, m.speed(), turning, zone) : AlertLevel.NONE;
             if (!m.lasts(level != AlertLevel.NONE, s.now, Thresholds.CROSS_HOLD_MS)) continue;
-            t.raise(level);
+            t.raise(id(), level);
             out.add(level, t.kind, t.id);
         }
     }

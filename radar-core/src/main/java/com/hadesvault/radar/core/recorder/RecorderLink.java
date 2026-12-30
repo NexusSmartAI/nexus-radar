@@ -25,6 +25,9 @@ import android.os.SystemClock;
  */
 public final class RecorderLink {
     public interface Listener {
+        /** Main thread: a new thread will hand over the pictures. The one before may still hold what it got from here. */
+        void onBegin();
+
         /** Main thread; not called any more after close(). */
         void onRecorder(SourceState state);
 
@@ -136,6 +139,7 @@ public final class RecorderLink {
 
     private void begin() {
         if (closed) return;
+        listener.onBegin();
         RecorderLoop[] mine = new RecorderLoop[1];
         mine[0] = new RecorderLoop(series, new Volumes(context), HardDecoder.FACTORY, TIME, new RecorderLoop.Listener() {
             @Override

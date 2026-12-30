@@ -78,6 +78,10 @@ A launcher should run all of Radar in a process of its own (`android:process`), 
   So a slow detection holds up neither the plain features nor the marks.
 - For the detector **one picture waits ready**: during a look the source thread already makes the picture of the view that comes next, so the next look begins at once. `LookStore` has two sets of buffers and knows who owns each one; every
   change of the owner is under one lock. The picture is made just before the detector is free, so it is new and the work is done once. Nothing is made for a view that does not come next, and no view is looked at twice in the same picture.
+  A picture that hangs in a source is given up after 3 s, and its buffers are not used again until that thread is back. A view whose picture throws rests for 1 s, so that the others go on.
+- **Grey pictures** come on another way (`GreyStore`, also two buffers): `Turns` gives each view a turn, the source thread fills one while the worker still works, and may use half of its time for that. A recorder writes several pictures at once and then nothing, so
+  the last picture is offered again until each view has had its grey one. In `PaceTest` each view gets one about every 0.2 s with even pictures, and 0.4 s when the recorder writes every 0.4 s; the marks can follow only so often. `Engine.place` first brings the tracks to the picture of the look or beyond it, then takes the
+  answer; one that is older than 3 s is not used.
 - **Everybody gets copies of the picture; nobody gives a Surface to the camera.** So one camera output feeds analysis and all displays, old
   players with few camera outputs work, and screen parts work the same way as cameras. The price is processor time for converting: take small
   sizes and low rates.
@@ -160,11 +164,11 @@ The player's recorder writes one video after the other, on the first player H.26
   loop opens a video that goes on again, because its clock may have stood still. `HangWatch` and the engine count only the time awake, and `Nap` keeps such times out of the averages. `DriveTest` plays whole days with all of this.
 - States: `BLOCKED` (permission), `NO_STICK` (see below), `NOT_RECORDING`, `UNAVAILABLE` (cannot be read or another form), `FAILED` (decoder; again after 1, 2, 4 ... 60 s). After three faults Android's own decoder shows only key pictures; after 20 s, then 40, 80 ... s the usual one is tried again, and when it works everything is as before.
 - Without a recorder the folders are looked at every 0.3 s for one minute, then every 2 s. Empty files (0 bytes) are never taken for the newest video.
-- **No pictures at all** (`Outage`, asked with each tick of `Radar`): 3 s after the last picture `RadarState.outage` is `NO_PICTURES` and stays so until the next one. No side is watched then; a surface shows **one** clear sign for
+- **No side is watched** (`Outage`, asked with each tick of `Radar`): 3 s after the last picture `RadarState.outage` is `NO_PICTURES`, and 5 s after the last moment in which at least one view was watched it is `NOT_WATCHED`: pictures come, but the detector is dead, hangs or is far too slow. It stays so until that is over. A surface shows **one** clear sign for
   it, not one for each side. `Sounder.outage()` plays one short sound for each outage: at once while the car surely moves, else after 15 s, because the recorder also ends with the engine, before the player. Stutters within 10 s are one outage.
   A frozen picture is no picture. There is no sound when a warning about a lost camera has just rung, or when all sources are away for a reason that the driver sees himself (`Outage.away`), for example the reversing view of the car.
   The views of the recorder are always lost together, so `PictureLost` says nothing for one side then (`Sight.blind`).
-  After a start of the player, a sleep or a dark screen there are 45 s without a sign (`STARTING`); meanwhile `NOT_RECORDING` and `NO_STICK` are shown as `OPENING`. After a tap these 45 s are 10 s, and the reason is shown at once.
+  After a start of the player, a sleep or a dark screen in a standing car there are 45 s without a sign (`STARTING`); meanwhile `NOT_RECORDING` and `NO_STICK` are shown as `OPENING`. After a tap these 45 s are 10 s, and the reason is shown at once.
 - `VideoAccess` knows which permission each Android wants. `Volumes.allowed()` is true only with it or with a chosen folder. A choice of single videos (Android 14) is not enough.
 - `Shelf` is how folders are listed and videos are read; there is no way to write. `Shelf.PLAIN` works by paths. `TreeShelf` works in the folder that the owner has chosen in Android's page (`FolderAccess`, `ChosenDocs`), under made-up paths that begin with
   `/chosen`. The series of a video is made from the place where the folder really lies, so a set-up stays good when the folder is chosen later. Each list there is a question to another app, so it is asked again only after four times the time that the last one took (at least 0.25 s, at most 5 s). Up to Android 10 the same folder is read by its path where that works, because it costs less. From Android 11 on it is not: a list by the path has only files that Android's index of media knows, and the newest video can be missing there.
@@ -180,8 +184,7 @@ The player's recorder writes one video after the other, on the first player H.26
 
 #### Other recorders
 The first player is known: its folder, its names, its four views and its lens. Nothing else is ever taken for it. For any other recorder the user goes through a set-up (`LayoutLook`), and Radar then follows only what he has said yes to.
-- **Which video:** `FolderWalk` goes through all readable folders, at most four deep and a few in each look, by the path or in the chosen folder. `AnyName` reads the time and the camera out of many forms of names; its `series` is the same text for all videos of one camera, without the name of the stick, so another stick
-  changes nothing. A
+- **Which video:** `FolderWalk` goes through all readable folders, at most four deep and a few in each look, by the path or in the chosen folder. `AnyName` reads the time and the camera out of many forms of names; its `series` is the same text for all videos of one camera, without the name of the stick, so another stick changes nothing. A
   recorder that writes one video for each camera has several series, and `SourceHub` opens one `RecorderLink` for each. When two videos of the same series grow together for five seconds, the names do not tell the cameras apart; then nothing can be
   confirmed, because a picture of the wrong side is worse than none.
 - **Which kind:** `VideoKind` looks at the first bytes. `AnyTail` reads transport streams (188 or 192 bytes) and mp4 in pieces (`Mp4Tail`), with H.264 or H.265. **Not possible:** an mp4 with its index at the end (nobody can read it before
@@ -238,28 +241,24 @@ One large picture with a box and a name for each found thing, and a small pictur
   (`RawFrame.rgb565`), and the graphics chip brings it to its size. Two bitmaps take turns, so no memory is taken for a picture. A large one comes after the detector has taken its small one (`PictureSink.last`).
   Drawing the decoder's memory with an own OpenGL program would cost less processor time, but needs a second drawing thread and the player's own graphics code for its private picture forms. It can come later when the numbers from the car ask for it.
 - `Page.stop()` takes all panes out of `Radar.addSink`; then nothing is read out any more.
-- **Which view.** `ViewChooser`: a tap wins for 20 s, then `RadarHost.wantedView()` decides: rear while reversing, the side of the turn signal, else front. It holds a side for 1.5 s, because the lamp blinks. The signal comes from
-  Radar itself (`RadarState.turn`); a launcher that knows more about reversing overrides only `reversing()`. With "Auto view" off the page never changes by itself.
+- **Which view.** `ViewChooser`: a tap wins for 20 s, then `RadarHost.wantedView()` decides: rear while reversing, else front. The turn signal does not change it, because nobody knows its side. A launcher that knows more about reversing overrides only `reversing()`. With "Auto view" off the page never changes by itself.
 - **Not live:** the cover says "Front: not watched"; why stands in the list of the cameras. A live picture that nobody looks at keeps this as its name. The pane covers a picture older than 1 s by itself, and writes "late" beside the name of the view from 0.5 s on. The real age can be higher, see above.
 
 ### Numbers: `Stats`
 One line of JSON a minute in `files/radar/stats.jsonl`, at most 1 MB. Pairs are middle and worst. `cpu` is in percent of one core. `age_ms` is the age of a picture when it was used, from below; `age_hidden_max` is the most that can be missing. `road_ms` is one look for the lines of the lane.
-For each view: `looks_s`, `gap_ms` (from one answer to the next), `look_age_ms` (age of the picture when its run began), `answer_ms` (age when the answer was there) and `unwatched_s` (so long the detection did not really watch it). For the detector: `wait_ms` (from the
+For each view: `looks_s`, `gap_ms` (from one answer to the next), `look_age_ms` (age of the picture when its run began), `answer_ms` (age when the answer was there), `grey_gap_ms` (from one grey picture that moved the marks to the next) and `unwatched_s` (so long the detection did not really watch it). For the detector: `wait_ms` (from the
 picture to its run), `idle_ms` (so long it rested or had nothing to do before a run), `after_ms` (from the run to the answer) and `lost` (runs without an answer that could be used). `situation_s` has the seconds of each situation, `decoder_waiting` the newer pictures that were still in the decoder.
-Fixed `events` about being there: `start_tap`, `start_car`, `start_again` (after its process had ended), `first_answer_<view>_<ms since the player started>`, `no_pictures` and `pictures_again_after_<seconds>_s`.
+Fixed `events` about being there: `start_tap`, `start_car`, `start_again` (after its process had ended), `first_answer_<view>_<ms since the player started>`, `no_pictures` and `pictures_again_after_<seconds>_s`, `not_watched` and `watched_again_after_<seconds>_s`.
 
 `UnsureLog` makes the lines for `files/radar/unsure.jsonl`, also at most 1 MB: a thing that stayed "vehicle", "animal" or "object", changed its name, or vanished near the car. A line has the time of the picture, the view, the box, the best three names with their values and the speed band; no picture and no place. At most 8 lines a minute, and 3 of them are kept for people, animals and two-wheelers that vanished. The app around Radar must also make the file `files/radar/unsure.on`; without it nothing is written. The training cuts these moments out of the videos, see `training/README.md`.
 
 ### Signals of the car: `core/car`
 - `PlayerProps` is the one reader of system properties in a process: an answer is used again for 0.2 s, and nothing is read while nobody asks.
 - `TurnSignal` reads `sys.xy.backcar.lrstatus` with each tick of `Radar`, 0.25 s, only while Radar runs. "0" is rest. On the first player it is "1" for **both** sides: the videos show the lamps blinking on the left as well as
-  on the right. So a value that stands alone means "on" and never a side. Only when a player has two values, `TurnSides` learns which is which: a value that was on
-  while the car turned a corner (`CornerWatch`: 50 degrees or more in 12 s of driving, 8 to 70 km/h, not backwards) gets one vote. A side is known when its value has three votes without a contradiction
-  **and** another value has three votes for the other side; one contradiction deletes the votes of a value.
-  Until then, and with two values in turn (hazard lights), it is `Turn.ON`. After 3 minutes without a change it counts as no signal. The votes are kept in the preferences `radar_car`.
-- `Radar.attention()` gives `Attention`: which views are urgent now. The rear while reversing, the side of the signal, both sides while it is not known. It is only a hint for the order of the looks, see `LookPlan`.
+  on the right. So a value means "on" and never a side; nothing is learned and nothing is saved. After 3 minutes without a change it counts as no signal.
+- `Radar.attention()` gives `Attention`: which views are urgent now. The rear while reversing, both sides while the signal is on. It is only a hint for the order of the looks, see `LookPlan`.
 - `SituationWatch` decides between reversing, a normal road, heavy traffic and parked, for the same order. Heavy traffic: slower than 20 km/h for 20 s with vehicles close on at least two sides; it ends above 30 km/h for 10 s. Parked: standing for 60 s, in heavy traffic for 5 minutes. Without a speed it is a normal road. These limits are first values.
-- `RadarState.turn` is for the drawing: a small blinking arrow on the bonnet of the own car (`CarDrawing.signal`), only for a known side.
+- The signal is not drawn: an arrow would need a side.
 
 ### Features: `core/feature`
 ```java
@@ -336,23 +335,37 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
   | Parked | 25 % | 25 % | 25 % | 25 % |
 
   With fewer views each one gets more; several views of the same side divide its share. A view moves up one place with something close, approaching or moving in it (nobody is passed twice by these), and when it stands large on the live page (`Radar.watched`). With the turn signal on
-  both sides move up and get the same share, because the signal does not tell the side for sure. While reversing nothing comes before the rear. When the car moves off after a stop in heavy traffic, the front comes first for 3 s.
+  both sides move up and get the same share, because the signal does not tell the side. While reversing nothing comes before the rear. When the car moves off after a stop in heavy traffic, the front comes first for 3 s.
 - **Nothing new, no look:** in a standing car a view that is still the same as at its last look (`Stir.still`) is left out, but for 2.5 s at the most, and never while reversing. In the dark a much smaller change counts.
 - **The limit of the processor:** after each look the detector rests until all threads of the app stay below a quarter of all cores on average, so two of eight; at most 10 looks a second. When the runs get more than a quarter longer than usual, others need the player, and it rests longer.
 - **Between two looks** `BoxMover` moves the known objects with each grey picture and makes them bigger or smaller with it, and an answer is moved from its own picture to the newest one. On recordings of a drive this raised the overlap with a new detection
   from 0.64 to 0.69 after 0.4 s. Moving is not seeing: `Track.lastMs` and `Scene.seenMs` only change with a look, and an object that is not seen for 1.2 s, or 1.5 times of the pace if that is longer, vanishes. One that `BoxMover` has lost (`Track.lost`) is not drawn from that picture on, and is forgotten when the next look does not find it again.
 - **Lost** means: at the best place that `BoxMover` finds, the average miss of a point is above 0.75 of the detail of the thing (`MOST_OF_DETAIL`), or above 30. An answer whose thing was lost between its own picture and the newest one is left out, but a vehicle in it still counts as close beside the car (`SituationWatch`), because it was there.
   `BoxMover` also tries the thing a tenth bigger and smaller, so a thing that comes nearer is not lost, and it takes no place that lies mostly outside of the picture. What can be followed stays for at least 1.2 s without a new look.
-  Replays of recorded drives, 35 minutes in all, compared with version 0.4.1 (2.3 looks a second, the same for each side, pictures 0.65 s old). Now with 3.5 looks a second, more of them to the front, and pictures 0.55 s old:
-  marks at a wrong place while driving fell from 40 to 11 for each 100 views by day, from 45 to 15 at dusk and from 21 to 10 at night. Near things that have a mark at a given moment: 54 before and 53 % now by day, 43 and 39 % at dusk, 35 and 36 % at night.
-  All limits were chosen with these drives. On 18 minutes of other drives the wrong marks fell from 33 to 12, from 40 to 13 and from 21 to 9; the near things went from 60 to 57 %, from 58 to 56 % and stayed at 34 %. With 3 looks a second the near things are 3 to 6 points lower than with 3.5.
+  Replays of recorded drives, compared with version 0.4.1 (2.3 looks a second, the same for each side, pictures 0.65 s old). Now with 3.5 looks a second, more of them to the front, and pictures 0.55 s old. How often a view gets a grey picture depends on
+  how the recorder writes, which is not known for the player, so both were played. All limits were chosen with the first set (35 minutes); the second one (18 minutes of other drives) only checks them.
+
+  | While driving, day / dusk / night | Grey picture each | 0.4.1 | Now |
+  |---|---|---|---|
+  | Marks at a wrong place for 100 views, first set | 0.2 s | 40 / 45 / 21 | 11 / 15 / 10 |
+  | | 0.4 s | 39 / 45 / 20 | 10 / 14 / 9 |
+  | the same, second set | 0.2 s | 33 / 40 / 21 | 12 / 13 / 9 |
+  | | 0.4 s | 30 / 38 / 18 | 12 / 13 / 9 |
+  | Near things that have a mark at a given moment, first set | 0.2 s | 54 / 43 / 35 % | 53 / 39 / 36 % |
+  | | 0.4 s | 51 / 40 / 33 % | 50 / 36 / 33 % |
+  | the same, second set | 0.2 s | 60 / 58 / 34 % | 57 / 56 / 34 % |
+  | | 0.4 s | 58 / 55 / 32 % | 51 / 53 / 30 % |
+
+  So the wrong marks are a quarter to a half of what they were, and the price is up to 4 points of the near things, 7 by day when the grey pictures come seldom. With 3 looks a second instead of 3.5 the wrong marks are up to 3 higher and the near things about the same.
   "Wrong" and "near" are judged by the same model on every picture, not by eye, and the pace of the looks was assumed, not measured in a car.
+  Fast things close by were tried only with made-up pictures: one that crosses up to about a third of the picture in a second had a mark for 64 to 75 % of the time, one that crosses half of it or more for 0 to 4 %.
 - **First sight**: what is 0.05 above the least score is drawn after the first look (`Track.shown`): in traffic many things are gone before the second one. Alerts wait for the second look (`Track.confirmed`), except for something near (a quarter of the picture) with a score from 0.65. An answer that is up to 0.15 below the least score keeps a known object
   alive but starts none, so marks do not blink.
 - **The fastest way** (`AutoDetector`, `Way`, `WayTrial`, `WayStore`): the processor code of ONNX Runtime or XNNPACK, with 2, 3 or 4 threads. The first start uses XNNPACK with two threads; `cpu2` is the fallback. Five minutes after the detector is ready, in a calm time and not
   while reversing, the ways are compared in turns with the first one, in blocks of 5 ordinary looks: A B A B. So a load that comes and goes meets both. Another way must be 15 % faster and win once more at the end; when the times jump too much nothing is changed. The result is kept in `radar_ways.txt` with the version of the app, the checksum of the model and its time. It is
   measured again when the looks need 1.5 times of the kept time for 10 minutes. A way that fails, or that ended the app twice, is not used again.
-- A look that does not come back after 20 s means a hanging library: the detection is `FAILED`, the plain features go on.
+- A look that does not come back after 20 s means a hanging library: the detection is `FAILED`, the plain features go on. The same after three faults in a row. A detector that has worked before is then opened again by itself, after 10 s, 30 s, 2 min and 10 min, and no more after that;
+  10 good minutes begin the count anew. After a hang this waits until the library comes back: when it never does, only a new process helps. `ModelGuard` still decides whether the model may be used at all.
 - `OrtRuntime`: processor only, threads that sleep between pictures, buffers made once, the file is read into memory outside of Java's heap. ONNX Runtime sends reports about its use to its maker by default. Here
   `ORT_DISABLE_TELEMETRY` is set **before** the library is loaded, and `setTelemetry(false)` after it; if the first fails, there is no detection. Its provider and its
   two internet permissions are taken out of the manifest. The library works without them.
@@ -368,15 +381,15 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
   may also end the app for another reason in that moment; then detection is off without need.
 - The sources share one detector. `AnswerWatch` knows the time between two answers for the same source, as the middle of the last five. 1.5 times of it goes to `Tracker` (but always enough until the answer of the next look is there, at most 5 s); with a fixed time a slow player would never see an object twice and so never
   show one. While the picture of a view does not change, its objects stay up to 5 s.
-- **Too slow** (`StallWatch.State.TOO_SLOW`): a view counts as not watched when the middle of its last five times is longer than an answer is of use, or when no answer came for twice this time. That time is 2 s, and longer for a view that has few looks by plan (half a second divided by its share, at most 4 s) or that was
-  left out because nothing had changed. One stall does not count, and the first answer in time ends it. Meanwhile there are no boxes, the side counts as not watched (`Watch`), and the model features say "too slow". Their warnings still come, but late or not at all.
+- **Too slow** (`StallWatch.State.TOO_SLOW`): a view counts as not watched when the middle of its last five times is longer than an answer is of use (`LookPlan.lateMs`: a view with few looks gets the time of one more look, because its gaps go up in whole looks), or when no answer came for 1.5 s longer than that. That time is 2 s, and longer for a view that has few looks by plan (half a second divided by its share, at most 4 s) or that was
+  left out because nothing had changed. One stall does not count, and the first answer in time ends it. In numbers: the front on a normal road counts as not watched after 3.5 s without an answer, a view with few looks after up to 5.5 s, one that was left out in a standing car after 6 s. In `PaceTest` no view does so while a run of the network takes 350 ms or less; at about 500 ms some do. Meanwhile there are no boxes, except for the thing of an alert that is still told (`CarState.Camera.onlyUrgent`), the side counts as not watched (`Watch`), and the model features say "too slow". Their warnings still come, but late or not at all.
   `SELDOM` is not this: such a view is left out by plan, see "Speed of the player".
   Below that limit, something that moves fast can still be missed, because it is somewhere else at the next look.
 - `PaceTest` plays the recorder, the loop, the gates and the engine with a simulated clock and the times of a slow player; `RADAR_PACE=1` prints its table. It compares two versions of the code; it does not tell how fast a player is.
 
 ### Symbols
 - `Symbols` has one drawing for each `Kind` (`kind_*.xml`, own work), and one for "something moved". `Marks` draws boxes and symbols on Radar's screen, in panel, window and widget,
-  so all look the same. `MarkSpot` decides the place: on a big box, beside a small one.
+  so all look the same. In the car from above they are in one calm blue-grey (`CarDrawing.CALM`), because an orange bus looks like an alert there. `Painter` draws the symbol of the alert beside its words only when no picture on the surface has marked that thing (`Shown.marked`). `MarkSpot` decides the place: on a big box, beside a small one.
 - `Scene.placedMs` is the time of the picture that the boxes fit to, `seenMs` the last look at each object. A surface can compare them with the picture it draws.
 - `Scene` has the most urgent object first; it is drawn last, on top. The level shows in the colour **and** in the width of the line.
 - No text of `Painter` and `CarDrawing` is smaller than 18 sp. `TextFit` first makes a text smaller, then takes the brief one of `Names.brief`, and only then cuts it. The reason for missing boxes
@@ -396,7 +409,7 @@ RadarState --CarReading--> CarState --+--> CarDrawing.ground (cones, own car)  -
 ```
 - The normal display of panel, widget and window (`RadarSettings.display`). The live page shows it after a tap on **Show car**. `Shown.car` is null for camera pictures. With the car, `Shown.ids()` is empty, so no picture is
   converted for the surface; `Shown.tiles` has all outside views, so `STATE_LIVE`, `STATE_NO_PICTURE` and `onDetection` speak of all of them.
-- `CarDrawing.ground` draws a side by its `Watch`: light, or dark with hatching and "Front: not watched". During an alert the words of the other sides stay. INSIDE never appears. TOP counts for each side that has no camera of its own.
+- `CarDrawing.ground` draws a side by its `Watch`: light, or dark with hatching and "Front: not watched". During an alert the words of the other sides stay. On a side that is too slow the figure of an alert that is still told takes the place of the words; the hatching stays. INSIDE never appears. TOP counts for each side that has no camera of its own.
 - `Figure` has the figures seen from above: one for each kind, made of a few parts of `Shape`, with its size against the own car and its outline in the colour of the alert. It knows nothing about places; `Things` says where, how large and turned how far. So a better place
   needs no new drawing. Vehicles share one blue-grey, far from the cream of the own car. People are the lightest. Never a second symbol for the same thing.
 - `Tags` puts the words below near things, the most urgent first. A word that has no room beside the car, the other figures and words is left out; the figure stays.
@@ -405,7 +418,7 @@ RadarState --CarReading--> CarState --+--> CarDrawing.ground (cones, own car)  -
   - `Press` puts metres on the drawing: true to scale up to 2 m before and behind the car and 3.7 m aside, then more and more pressed, 20 m at the edge. It only goes up, so order and side are always right. A figure has the real size of its kind near the car and at least 55 % of it far away; a person or two-wheeler never gets smaller than about 30 pixels on the card.
   - One figure for each record. A thing never leaves the band of its lane: OWN stays inside, the others outside. UNCLEAR stands at its place on a pale patch with a "?"; so does LEFT or RIGHT before the car when `ownPossible` says that it could be in the own lane. Own lane bright, next lane calmer, farther aside grey; a rough place has soft lines; `strength` fades what nobody sees now.
   - Arrow and turned figure only for `Way.ONCOMING`, confirmed, seen now, before the car, and with the side of the road known.
-  - A mark of a picture without a record is drawn as well: rough, at its side, lane unclear. The level of a figure is the highest of its marks.
+  - A mark of a picture without a record is drawn as well: rough, at its side, lane unclear. The level of a figure is the highest of its marks. On a side that is too slow or left out only the mark of an alert that is still told counts, as without metres.
   - No figure on another one or on the own car: warnings first, then the nearest. First a far one moves a nearer one towards the car, only when that is more than 1.8 m away and to 60 % of its distance at most; then each goes to the next free place in its lane. Without one a far figure gets smaller, and only then it is counted ("+2"), never one with an alert.
   - `Placed` needs no memory for a drawing. It says `moving` only while a figure moves by a pixel or more.
 - **Without them places are rough.** `Things` says which edge of the picture is which side of the car. The boxes come from the picture that the driver has confirmed, so turn and mirror are done already. A big or low box is near. Three things for each side,
@@ -456,7 +469,8 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
   - A launcher that has Radar built in holds a connection to `RadarService` without `BIND_AUTO_CREATE`. It starts nothing and keeps nothing alive, it only tells when the process ends. Then the launcher calls `RadarService.again()` after a pause that grows.
   - `StartReceiver.ask()`: the launcher asks each time when its **own** process starts, also when another app is in front. A player that ends all apps with the engine also throws away the restart by Android,
     and the card on the home screen can ask only while it is seen.
-  - From Android 11 on all this ends in the notification to tap, see `RunPlan.comeBack`.
+  - From Android 11 on all this ends in the notification to tap, unless a page of the app is in front (`OpenScreens.inFront`), see `RunPlan.comeBack`.
+  - `StartOnce.Memory` counts how often Radar has come back. A tap, the start with the car and each new start of the player forget the old count, so what went wrong in one drive says nothing about the next.
 - When Radar's process ends, `PanelLink` unbinds and binds again after a pause of 1 s that grows to 30 s. A connection left alone would start the process again at once, each time.
 - Two screens of one app share one session, and the newest surface counts. `closeMine()` (version 4) ends the panel only when it is still the caller's own, and waits until his surface is not drawn any more (`DrawLoop.awaitGone`).
 - Draw with a `PictureSink` into the surface, at a low rate.

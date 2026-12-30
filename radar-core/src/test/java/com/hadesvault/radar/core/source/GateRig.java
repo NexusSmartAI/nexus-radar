@@ -4,9 +4,9 @@
  */
 package com.hadesvault.radar.core.source;
 
-/** The gate of one source for tests of other packages. */
+/** The gate of one view of the recorder for tests of other packages. */
 public final class GateRig {
-    private final FrameGate gate = new FrameGate();
+    private final FrameGate gate = new FrameGate(true);
 
     public boolean due(long now, boolean wanted) {
         return gate.due(now, wanted);

@@ -129,6 +129,14 @@ final class Shown {
         return new Shown(s.running, s.nothingSetUp, taken, tiles, level, alert, alertBrief, symbol, title, hint, detection(live), from);
     }
 
+    /** The thing of the alert has its mark in this picture, so its symbol beside the words would be one too many. */
+    static boolean marked(Scene drawn, int symbol, AlertLevel level) {
+        for (int i = 0; i < drawn.count; i++) {
+            if (level != AlertLevel.NONE && drawn.levels[i] == level && drawn.kinds[i].ordinal() == symbol) return true;
+        }
+        return false;
+    }
+
     /** The worst of all live pictures. */
     static int detection(List<Banner> live) {
         if (live.isEmpty()) return DETECTION_UNKNOWN;

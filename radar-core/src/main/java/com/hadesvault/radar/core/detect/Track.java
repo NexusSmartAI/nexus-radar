@@ -5,6 +5,9 @@
 package com.hadesvault.radar.core.detect;
 
 import com.hadesvault.radar.core.feature.AlertLevel;
+import com.hadesvault.radar.core.feature.FeatureId;
+
+import java.util.Arrays;
 
 /** One object followed over several frames. Objects are reused. */
 public final class Track {
@@ -33,6 +36,8 @@ public final class Track {
     /** Speed of getting bigger: 0.5 means about 50 % more side length in a second. Negative when it goes away. */
     public float growth;
     public AlertLevel level = AlertLevel.NONE;
+    /** What each feature has raised it to. */
+    private final AlertLevel[] levels = new AlertLevel[FeatureId.values().length];
 
     public int hits;
     public long firstMs;
@@ -65,7 +70,7 @@ public final class Track {
         bottom = d.bottom;
         confirmed = shown = lost = false;
         growth = 0;
-        level = AlertLevel.NONE;
+        calm();
         hits = 1;
         firstMs = now;
         lastMs = now;
@@ -143,8 +148,22 @@ public final class Track {
     }
 
     /** Features raise it; the highest one is drawn. */
-    public void raise(AlertLevel to) {
+    public void raise(FeatureId by, AlertLevel to) {
+        if (to.compareTo(levels[by.ordinal()]) > 0) levels[by.ordinal()] = to;
         if (to.compareTo(level) > 0) level = to;
+    }
+
+    public void calm() {
+        level = AlertLevel.NONE;
+        Arrays.fill(levels, AlertLevel.NONE);
+    }
+
+    /** Takes back what this one has raised. @return true when another level is drawn now */
+    boolean calm(FeatureId by) {
+        AlertLevel before = level;
+        levels[by.ordinal()] = level = AlertLevel.NONE;
+        for (AlertLevel l : levels) if (l.compareTo(level) > 0) level = l;
+        return level != before;
     }
 
     public float width() {

@@ -11,7 +11,6 @@ import com.hadesvault.radar.core.around.Lane;
 import com.hadesvault.radar.core.around.Places;
 import com.hadesvault.radar.core.around.Traffic;
 import com.hadesvault.radar.core.around.Way;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
@@ -56,9 +55,9 @@ final class Metres implements Places {
     CarState state() {
         List<CarState.Camera> c = new ArrayList<>();
         for (Place p : CarState.SIDES) {
-            c.add(new CarState.Camera("rec:" + p, p, true, Watch.YES, scenes[p.ordinal()], AlertLevel.NONE, false, true));
+            c.add(new CarState.Camera("rec:" + p, p, true, Watch.YES, scenes[p.ordinal()], false, AlertLevel.NONE, false, true));
         }
-        return new CarState(c, CarState.Say.NOTHING, Turn.NONE, null, this, 0);
+        return new CarState(c, CarState.Say.NOTHING, null, this, 0);
     }
 
     @Override

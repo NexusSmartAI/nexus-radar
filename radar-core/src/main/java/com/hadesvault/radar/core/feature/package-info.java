@@ -25,7 +25,7 @@
  * MOVED_NEAR       an area with hard borders changes and moves              notice; large and near: 4 s warning, again
  *                                                                           only after 30 s without movement
  * LANE_LEAVING     was 2 s in the middle between two lines, now at a line   warning, once until in the middle again
- *                  recorder: 2 s well inside of one line, now over it       the same; silent with the signal to that side
+ *                  recorder: 2 s well inside of one line, now over it       the same; silent with the turn signal
  * TOO_CLOSE        time gap class from the drawn lines for 1.5 s            low notice, very low warning
  * AHEAD_DROVE_OFF  stood 3 s ahead, now clearly smaller, way not taken by   notice for 5 s; never a tone, because it could
  *                  anything else                                            be taken for "go"
