@@ -246,7 +246,7 @@ Finds the painted lines of the own lane in the recorder's front view, without se
 - *Standing obstacles by movement:* how the ground moves between two pictures, from above, in 280 pairs of slow driving. Smooth walls behind the car, gates and bushes counted as ground, flat concrete as an obstacle. Needs a model trained for "free ground" with slow parking by day, at night and in rain, at walls, posts, gates, bars and kerbs; or distance sensors.
 
 ### Detector: `core/detect`
-From the values of the model to a name: `Naming` (one line: group and exact kind) - `PostProcess` (one box for one thing, a rider and his two-wheeler are one) - `SizeProof` (a bus must be big, a car low and not tiny, a person not a wall; also notes in `Detection` what a thing is surely not and how much surer the model must be) - `InTheWay` (an Object must be near; works in the strip, so before `toPicture`) -
+From the values of the model to a name: `Naming` (one line: group and exact kind) - `PostProcess` (one box for one thing, a rider and his two-wheeler are one; a two-wheeler that `YoloxOutput` saw only weakly gives its name to the person above it and is never handed on itself) - `SizeProof` (a bus must be big, a car low and not tiny, a person not a wall; also notes in `Detection` what a thing is surely not and how much surer the model must be) - `InTheWay` (an Object must be near; works in the strip, so before `toPicture`) -
 `Tracker` and `Name` (the word is voted over the looks). `Kind.plain` is the word of a group.
 
 ```java

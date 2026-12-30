@@ -182,16 +182,20 @@ public final class WideView {
         float bottom = (float) (from + d.bottom * (to - from));
         float top = (float) (from + d.top * (to - from));
         boolean big = kind.group == Kind.Group.VEHICLE && !kind.vulnerable || kind.group == Kind.Group.THING;
+        boolean person = kind == Kind.PERSON || d.rider;
         if (!side) {
             // Behind it is the own tail. Before it only the road and the own bumper: a vehicle there reaches higher.
             float across = d.right - d.left;
-            return down > Math.toRadians(40) ? across > 0.45f && bottom > 30 : big && across > 0.7f && bottom > 30 && top > -10;
+            if (down <= Math.toRadians(40)) return big && across > 0.7f && bottom > 30 && top > -10;
+            // The own tail lamp in the lower left corner looks like somebody. It ends below the horizon, so only a child of less
+            // than 1.2 m could be hidden in this narrow corner. At the right edge nothing like it was seen.
+            return across > 0.45f && bottom > 30 || person && d.left < 0.01f && across < 0.15f && bottom > 39 && top > 0;
         }
         float outer = carAtRight ? d.right : 1 - d.left;
         float inner = carAtRight ? d.left : 1 - d.right;
         if (outer <= 0.977f || bottom <= 25) return false;
         // Lower than the camera there is only a child of less than 1.1 m, and the camera of the front view sees it too.
-        if (inner > 0.784f && top > -1) return true;
+        if (inner > 0.784f && (top > -1 || person && top > -4 && bottom > 33)) return true;
         // With the mirrors folded in much more of it is seen. So near, any real vehicle reaches higher; a two-wheeler may not.
         return big && (inner > 0.75f && top > 0.7f || inner > 0.64f && bottom > 35 && top > -9);
     }

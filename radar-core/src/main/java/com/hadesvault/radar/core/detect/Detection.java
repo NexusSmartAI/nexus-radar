@@ -11,6 +11,10 @@ public final class Detection {
     public float score;
     /** What it is, by all values of the model together; null when the detector gives only one class number. */
     public Kind kind;
+    /** For a person: the two-wheeler that was seen below, too weakly to be a thing of its own; or null. */
+    Kind cycle;
+    /** Named after that two-wheeler; the box is still the one of the person. */
+    boolean rider;
     /** So many classes with the highest values are remembered, for {@link UnsureLog}. */
     static final int BEST = 3;
     /** Their numbers, the best first; -1 when not known. */
@@ -25,9 +29,9 @@ public final class Detection {
 
     public void set(int label, float score, float left, float top, float right, float bottom) {
         this.label = label;
-        kind = null;
+        kind = cycle = null;
         doubt = 0;
-        notCar = notBig = false;
+        notCar = notBig = rider = false;
         best[0] = -1;
         this.score = score;
         this.left = left;

@@ -77,7 +77,7 @@ class StripTest(FolderTest):
     def test_the_own_car_as_in_the_app(self):
         """The same boxes and answers as in WideViewTest.java, so that neither of the two changes alone."""
         java = (REPO / "radar-core/src/test/java/com/hadesvault/radar/core/detect/WideViewTest.java").read_text("utf-8")
-        groups = {"CAR": "vehicle", "VEHICLE": "vehicle", "PERSON": "person", "VEHICLE_OR_CYCLE": "cycle"}
+        groups = {"CAR": "vehicle", "VEHICLE": "vehicle", "PERSON": "person", "VEHICLE_OR_CYCLE": "cycle", "MOTORCYCLE": "cycle"}
         found = re.findall(r"assert(True|False)\((?:\"[^\"]*\", )?(?:WideView\.of\(Place\.)?(\w+)\)?\.ownCar\(box\(([^)]*)\), "
                            r"Kind\.(\w+)\)\)", java)
         self.assertEqual(java.count(".ownCar("), len(found))

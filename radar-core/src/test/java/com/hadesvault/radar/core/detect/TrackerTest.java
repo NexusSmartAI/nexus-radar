@@ -219,6 +219,19 @@ public class TrackerTest {
         assertEquals(0, tracker.tracks[0].growth, 0.02f);
     }
 
+    /** A rider who is only now and then seen with his motorcycle grows without a break, so that a warning comes as early as for a person. */
+    @Test
+    public void aWeakTwoWheelerDoesNotHoldUpAWarning() {
+        for (int i = 0; i <= 25; i++) {
+            Detection d = named(Kind.PERSON, 0.2f * (float) Math.exp(0.5 * i / 10));
+            if (i % 5 < 3) d.cycle = Kind.MOTORCYCLE;
+            see(i * 100, d);
+        }
+        assertEquals(1, tracker.count);
+        assertEquals(Kind.MOTORCYCLE, tracker.tracks[0].kind);
+        assertEquals(0.5f, tracker.tracks[0].growth, 0.1f);
+    }
+
     @Test
     public void somethingWithoutANameIsNeverSureAtOnce() {
         Detection weak = named(Kind.OBJECT, 0.5f);

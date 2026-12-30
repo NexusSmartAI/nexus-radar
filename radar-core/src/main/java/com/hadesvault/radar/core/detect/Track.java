@@ -43,9 +43,9 @@ public final class Track {
 
     public void begin(int id, Kind kind, Detection d, long now) {
         this.id = id;
-        this.kind = name.begin(kind);
+        this.kind = name.begin(kind, d.rider);
         best(d);
-        shape = kind.group;
+        shape = shape(kind, d);
         otherShape = false;
         score = d.score;
         left = d.left;
@@ -63,13 +63,14 @@ public final class Track {
     }
 
     public void follow(Kind kind, Detection d, long now) {
-        this.kind = name.look(kind, d.notCar, d.notBig);
+        this.kind = name.look(kind, d.notCar, d.notBig, d.rider);
         best(d);
         score += (d.score - score) * 0.5f;
         hits++;
         lost = false;
         matched = true;
-        boolean other = shape != kind.group && !(kind.rolls() && (shape == Kind.Group.CYCLE || shape == Kind.Group.VEHICLE));
+        Kind.Group seen = shape(kind, d);
+        boolean other = shape != seen && !(rolls(seen) && rolls(shape));
         if (other && !otherShape) {
             // The box of a rider is not the box of his motorcycle: only its place counts, else it would seem to grow.
             otherShape = true;
@@ -79,7 +80,7 @@ public final class Track {
         }
         otherShape = false;
         if (other) {
-            shape = kind.group;
+            shape = seen;
             fast = slow = logSize(d);
         }
         left += (d.left - left) * FOLLOW;
@@ -93,6 +94,15 @@ public final class Track {
         slow += (size - slow) * (1 - (float) Math.exp(-dt / SLOW_S));
         growth = (fast - slow) / (SLOW_S - FAST_S);
         lastMs = now;
+    }
+
+    /** The box of a rider who was named after his two-wheeler is still that of a person, so it goes on to grow without a break. */
+    private static Kind.Group shape(Kind kind, Detection d) {
+        return d.rider ? Kind.Group.PERSON : kind.group;
+    }
+
+    private static boolean rolls(Kind.Group g) {
+        return g == Kind.Group.CYCLE || g == Kind.Group.VEHICLE;
     }
 
     private void best(Detection d) {

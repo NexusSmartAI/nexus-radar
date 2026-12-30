@@ -18,6 +18,8 @@ public final class PostProcess {
     /** Something without a name is only of use where nothing else was found. */
     private static final float APART = 0.3f;
     private static final float MIN_SIDE = 0.01f;
+    /** Where the box of a weakly seen two-wheeler must be, as shares of the width and the height of its rider. */
+    private static final float ASIDE = 0.3f, LOWER = 0.35f, COVERS = 0.4f, LEAST_HIGH = 0.3f, MOST_WIDE = 4;
 
     /** The result of the last call, best score first. */
     public final Detection[] found = new Detection[MAX];
@@ -53,6 +55,7 @@ public final class PostProcess {
         count = 0;
         removeDoubles(false);
         removeRiders();
+        nameRiders();
         removeDoubles(true);
         if (labels.knowsTheRoads) return;
         for (int i = count - 1; i >= 0; i--) {
@@ -132,6 +135,31 @@ public final class PostProcess {
             }
             if (rides) remove(i);
         }
+    }
+
+    /**
+     * Seen from before or behind, a rider hides his two-wheeler: the model is sure of the person and sees only a trace of the
+     * rest. The mark stays where the person is, so somebody who only stands beside a parked one loses nothing but his name.
+     */
+    private void nameRiders() {
+        for (int i = 0; i < count; i++) {
+            if (kinds[i] != Kind.PERSON || found[i].cycle == null) continue;
+            kinds[i] = found[i].cycle;
+            found[i].rider = true;
+        }
+    }
+
+    /** Whether the box of a two-wheeler is at the lower part of a person. Rougher than {@link #rides}, for weak answers. */
+    static boolean sits(Detection person, Detection cycle) {
+        float left = clamp(person.left);
+        float right = clamp(person.right);
+        float w = right - left;
+        float h = clamp(person.bottom) - clamp(person.top);
+        float middle = (cycle.left + cycle.right) / 2;
+        return middle > left - ASIDE * w && middle < right + ASIDE * w
+                && Math.abs(cycle.bottom - clamp(person.bottom)) < LOWER * h
+                && Math.min(right, cycle.right) - Math.max(left, cycle.left) > COVERS * w
+                && cycle.bottom - cycle.top > LEAST_HIGH * h && cycle.right - cycle.left < MOST_WIDE * w;
     }
 
     private static boolean rides(Detection person, Detection cycle) {

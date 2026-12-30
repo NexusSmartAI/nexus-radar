@@ -5,6 +5,7 @@
 package com.hadesvault.radar.core.detect;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -119,6 +120,50 @@ public class PostProcessTest {
         assertEquals("a person before a car is never left out", 2, p.count);
         p = run(named(Kind.BICYCLE, 0.9f, 0.4f, 0.4f, 0.6f, 0.6f), named(Kind.PERSON, 0.6f, 0.42f, 0.4f, 0.58f, 0.8f));
         assertEquals("nor one before a bicycle", 2, p.count);
+    }
+
+    @Test
+    public void aPersonOnAWeaklySeenTwoWheelerIsARider() {
+        Detection rider = named(Kind.PERSON, 0.8f, 0.43f, 0.3f, 0.57f, 0.8f);
+        rider.cycle = Kind.MOTORCYCLE;
+        PostProcess p = run(rider, named(Kind.PERSON, 0.7f, 0.7f, 0.3f, 0.8f, 0.8f));
+        assertEquals(2, p.count);
+        assertSame(Kind.MOTORCYCLE, p.kinds[0]);
+        assertTrue(p.found[0].rider);
+        assertEquals("as sure as before", 0.8f, p.found[0].score, 0);
+        assertSame(Kind.PERSON, p.kinds[1]);
+        p = run(named(Kind.MOTORCYCLE, 0.9f, 0.4f, 0.45f, 0.6f, 0.7f), rider);
+        assertEquals("beside a surely seen one his mark stays too", 2, p.count);
+    }
+
+    @Test
+    public void theOwnLampIsNoRider() {
+        Detection lamp = named(Kind.PERSON, 0.6f, 0, 0.31f, 0.13f, 0.99f);
+        WideView rear = WideView.of(com.hadesvault.radar.core.source.Place.REAR);
+        assertFalse(rear.ownCar(lamp, Kind.MOTORCYCLE));
+        lamp.rider = true;
+        assertTrue("whatever is seen below it", rear.ownCar(lamp, Kind.MOTORCYCLE));
+    }
+
+    /** So a wrong name never makes a warning weaker. */
+    @Test
+    public void aTwoWheelerIsAsCarefullyTreatedAsAPerson() {
+        for (Kind k : new Kind[]{Kind.BICYCLE, Kind.MOTORCYCLE, Kind.VEHICLE_OR_CYCLE}) {
+            assertEquals(Kind.PERSON.vulnerable, k.vulnerable);
+            assertEquals(Kind.PERSON.moves(), k.moves());
+            assertEquals(Kind.PERSON.sizeFactor, k.sizeFactor, 0);
+            assertEquals(Kind.PERSON.doubt, k.doubt, 0);
+        }
+    }
+
+    @Test
+    public void whereAWeakTwoWheelerMustBe() {
+        Detection person = d(PERSON, 0.8f, 0.4f, 0.2f, 0.5f, 0.8f);
+        assertTrue(PostProcess.sits(person, d(1, 0.1f, 0.38f, 0.5f, 0.52f, 0.85f)));
+        assertFalse("beside him", PostProcess.sits(person, d(1, 0.1f, 0.5f, 0.5f, 0.64f, 0.85f)));
+        assertFalse("behind him, further up", PostProcess.sits(person, d(1, 0.1f, 0.38f, 0.2f, 0.52f, 0.5f)));
+        assertFalse("flat", PostProcess.sits(person, d(1, 0.1f, 0.38f, 0.7f, 0.52f, 0.8f)));
+        assertFalse("a whole row of them", PostProcess.sits(person, d(1, 0.1f, 0.2f, 0.5f, 0.7f, 0.85f)));
     }
 
     @Test

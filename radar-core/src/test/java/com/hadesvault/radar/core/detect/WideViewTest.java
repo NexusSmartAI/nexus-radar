@@ -105,6 +105,24 @@ public class WideViewTest {
         assertFalse("somebody beside it is", left.ownCar(box(0.8f, 0.2f, 1, 1), Kind.PERSON));
     }
 
+    /** Red lamps and the mirror look like somebody to the detector. */
+    @Test
+    public void theOwnLampIsNobody() {
+        WideView rear = WideView.of(Place.REAR);
+        assertTrue(rear.ownCar(box(0, 0.31f, 0.13f, 0.99f), Kind.PERSON));
+        assertFalse(rear.ownCar(box(0, 0.31f, 0.13f, 0.99f), Kind.MOTORCYCLE));
+        assertFalse("somebody taller", rear.ownCar(box(0, 0.2f, 0.13f, 0.99f), Kind.PERSON));
+        assertFalse("not in the corner", rear.ownCar(box(0.05f, 0.31f, 0.15f, 0.99f), Kind.PERSON));
+        assertFalse("further away", rear.ownCar(box(0, 0.31f, 0.13f, 0.9f), Kind.PERSON));
+        assertFalse("at the other edge", rear.ownCar(box(0.87f, 0.31f, 1, 0.99f), Kind.PERSON));
+        assertFalse(WideView.of(Place.FRONT).ownCar(box(0, 0.45f, 0.13f, 0.99f), Kind.PERSON));
+        WideView left = WideView.of(Place.LEFT);
+        assertTrue(left.ownCar(box(0.88f, 0.33f, 1, 1), Kind.PERSON));
+        assertFalse(left.ownCar(box(0.88f, 0.33f, 1, 1), Kind.MOTORCYCLE));
+        assertFalse(left.ownCar(box(0.84f, 0.09f, 0.99f, 0.95f), Kind.PERSON));
+        assertFalse("in the other corner there is no car", left.ownCar(box(0, 0.33f, 0.12f, 1), Kind.PERSON));
+    }
+
     /** From 22 degrees above the horizon to 34 below before the car, to 36 beside it, and from 16 to 42 behind it. */
     @Test
     public void onlyNearThingsAreInTheWay() {

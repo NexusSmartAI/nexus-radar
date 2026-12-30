@@ -30,6 +30,8 @@ final class Naming {
     private final float[] sums = new float[GROUPS];
     private final float[] bests = new float[GROUPS];
     private final int[] labels = new int[GROUPS];
+    /** Numbers of the classes that are two-wheelers. */
+    private final int[] cycles;
     /** Results of the last call: null when it is nothing that the app uses, and how sure that is, 0 to 1. */
     Kind kind;
     float sure;
@@ -44,6 +46,27 @@ final class Naming {
             // Long walls look like trains to the present model, so a train says nothing about other vehicles.
             groups[i] = kinds[i] == null || kinds[i] == Kind.TRAIN ? -1 : kinds[i].group.ordinal();
         }
+        int n = 0;
+        int[] all = new int[kinds.length];
+        for (int i = 0; i < kinds.length; i++) {
+            if (groups[i] == CYCLE) all[n++] = i;
+        }
+        cycles = Arrays.copyOf(all, n);
+    }
+
+    /** Asks only whether it can be a two-wheeler, and leaves the likelier one in kind and label. @return how sure that is, 0 to 1 */
+    float cycle(FloatBuffer values, int at) {
+        float sum = 0;
+        float most = -1;
+        for (int i : cycles) {
+            float v = values.get(at + i);
+            sum += v;
+            if (!(v > most)) continue;
+            most = v;
+            label = i;
+        }
+        kind = most < 0 ? null : kinds[label];
+        return Math.min(1, sum);
     }
 
     /** @param at place of the first class value; @param object how sure the model is that there is any thing */

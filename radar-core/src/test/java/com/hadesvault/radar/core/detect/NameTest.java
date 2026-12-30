@@ -77,14 +77,31 @@ public class NameTest {
         assertSame(either, looks(either, either, v, v, v, v));
     }
 
+    /** Named after a two-wheeler that was only seen weakly: a real rider keeps it, somebody who walked past one gets his name back. */
+    @Test
+    public void aWeakTwoWheelerIsBelievedForSomeLooks() {
+        Kind p = Kind.PERSON;
+        assertSame(p, name.begin(p));
+        assertSame(Kind.MOTORCYCLE, name.look(Kind.MOTORCYCLE, false, false, true));
+        assertSame(Kind.MOTORCYCLE, name.look(p));
+        assertSame(Kind.MOTORCYCLE, name.look(p));
+        assertSame(Kind.MOTORCYCLE, name.look(Kind.MOTORCYCLE, false, false, true));
+        name.look(p);
+        name.look(p);
+        assertSame("three looks in a row", p, name.look(p));
+        name.look(Kind.MOTORCYCLE, false, false, true);
+        name.look(Kind.MOTORCYCLE);
+        for (int i = 0; i < 9; i++) assertSame("once surely seen", Kind.MOTORCYCLE, name.look(p));
+    }
+
     @Test
     public void aSizeThatDoesNotFitTakesTheNameAway() {
         looks(Kind.BUS, Kind.BUS);
-        assertSame("only not proved", Kind.BUS, name.look(Kind.VEHICLE, false, false));
-        assertSame(Kind.VEHICLE, name.look(Kind.VEHICLE, false, true));
+        assertSame("only not proved", Kind.BUS, name.look(Kind.VEHICLE, false, false, false));
+        assertSame(Kind.VEHICLE, name.look(Kind.VEHICLE, false, true, false));
         looks(Kind.CAR, Kind.CAR, Kind.CAR, Kind.CAR);
-        assertSame("no car can be too small for a bus", Kind.CAR, name.look(Kind.VEHICLE, false, true));
-        name.look(Kind.VEHICLE, true, false);
-        assertSame(Kind.VEHICLE, name.look(Kind.VEHICLE, true, false));
+        assertSame("no car can be too small for a bus", Kind.CAR, name.look(Kind.VEHICLE, false, true, false));
+        name.look(Kind.VEHICLE, true, false, false);
+        assertSame(Kind.VEHICLE, name.look(Kind.VEHICLE, true, false, false));
     }
 }

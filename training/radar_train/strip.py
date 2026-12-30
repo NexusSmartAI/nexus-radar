@@ -83,14 +83,19 @@ def to_strip(view, box):
 
 def own_car(view, box, group="vehicle"):
     """Whether a box in the strip is the own car, or the empty road. The same rule as WideView.ownCar."""
-    big = group in ("vehicle", "thing")
+    big, person = group in ("vehicle", "thing"), group == "person"
     down, top, bottom = VIEWS[view]
     upper, lower = (top + v * (bottom - top) for v in (box[1], box[3]))
     if view in ("front", "rear"):
         across = box[2] - box[0]
-        return across > 0.45 and lower > 30 if down > 40 else big and across > 0.7 and lower > 30 and upper > -10
+        if down <= 40:
+            return big and across > 0.7 and lower > 30 and upper > -10
+        # The own tail lamp in the lower left corner looks like somebody.
+        return across > 0.45 and lower > 30 or person and box[0] < 0.01 and across < 0.15 and lower > 39 and upper > 0
     # The left camera sees the own front at its right edge.
     outer, inner = (box[2], box[0]) if view == "left" else (1 - box[0], 1 - box[2])
     if outer <= 0.977 or lower <= 25:
         return False
-    return inner > 0.784 and upper > -1 or big and (inner > 0.75 and upper > 0.7 or inner > 0.64 and lower > 35 and upper > -9)
+    if inner > 0.784 and (upper > -1 or person and upper > -4 and lower > 33):
+        return True
+    return big and (inner > 0.75 and upper > 0.7 or inner > 0.64 and lower > 35 and upper > -9)
