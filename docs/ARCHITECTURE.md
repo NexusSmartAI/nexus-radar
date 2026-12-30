@@ -80,7 +80,7 @@ A launcher should run all of Radar in a process of its own (`android:process`), 
   change of the owner is under one lock. The picture is made just before the detector is free, so it is new and the work is done once. Nothing is made for a view that does not come next, and no view is looked at twice in the same picture.
 - **Everybody gets copies of the picture; nobody gives a Surface to the camera.** So one camera output feeds analysis and all displays, old
   players with few camera outputs work, and screen parts work the same way as cameras. The price is processor time for converting: take small
-  sizes and low rates. Whether this is fast enough on the first player has to be measured there.
+  sizes and low rates.
 - `RadarService` is the only one that calls `Radar.start()` and `Radar.stop()`. Its life is the run.
 - `beginSetUp(source)` / `endSetUp()`: one source alone for the set-up screen, also while Radar is stopped. No features, no alerts.
 
@@ -204,8 +204,8 @@ regularly and the others count as not watched. The limits are estimated; only th
 Radar looks at the live view, but it gets it through the recorder's video. "Live" means here: Radar reads the video stream **while it is being written**. It never waits for a finished file, always jumps to the newest
 picture, drops everything older than 1 s, and stores nothing.
 
-How late is it? In tests on a PC with real videos the reader itself needed about a tenth of a second. The time that the recorder keeps a picture in its own buffers comes on top. It is not known, and
-Radar cannot measure all of it (`hiddenMs` is the most that it can be). Nothing of this has been measured on the player yet.
+How late is it? In tests on a PC with real videos the reader itself needed about a tenth of a second. The time that the recorder keeps a picture in its own buffers comes on top. It is not known exactly, and
+Radar cannot measure all of it (`hiddenMs` is the most that it can be). On the first player, with version 0.4.1, an answer of the detector came 0.8 to 0.9 s after its picture was written; with the recorder's own part that is about a second.
 
 | Other way | Why it is not used |
 |---|---|

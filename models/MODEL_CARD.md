@@ -36,7 +36,7 @@ The model is often sure and wrong about which vehicle it sees, so an exact name 
 - Small, far, cut off, dark or blurred objects are often missed. So are people who are partly hidden, lie down or carry big things.
 - Animals are mixed up: a deer can become a cow or a horse, and other animals of the forest can become any of the animals above.
 - **Road signs are practically never found.** At a limit of 0.4 "traffic light" came 7 times in one drive (four views, one picture a second), and none was clearly one: a person at the roadside, a small vehicle with its lamp on, a board. In 28900 views the present rules show no sign at all. How many real ones were missed was not counted. This needs training.
-- Nothing is known about night, rain, dirt on the lens or infrared light.
+- At night it finds clearly less, see the table by light below. Nothing is known about rain, dirt on the lens or infrared light.
 
 ## What we have tried
 On a PC, with the desktop version of the same library and the app's own way from the picture to the shown object.
@@ -127,8 +127,21 @@ Measured on a PC with six short scenes of the same drive and the whole engine on
 | 150 ms | 55 % | 25 % |
 | 250 ms | 42 % | 26 % |
 
-Things that the network misses come on top of that, so the real shares are lower. A box with nothing under it mostly belongs to something that has just gone. How long one look needs on a car player is not known yet.
-- **Unknown:** night, rain, other cars and other cameras. The lens numbers in `WideView` belong to this set of cameras.
+Things that the network misses come on top of that, so the real shares are lower. A box with nothing under it mostly belongs to something that has just gone. 
+**On the player itself** (one car, Android 9, eight cores, version 0.4.1 of NexusRadar): one run of the network took 0.2 to 0.29 s, each of the four views was looked at every 1.7 to 2.6 s, and an answer came 0.8 to 0.9 s after its picture was written.
+That is slower than all lines of the table above. How often the marks were right was not counted in the car, only on a PC with recordings.
+
+**By light.** Recordings of the same car, 35 minutes in all, played on a PC at the speed of the player (one look each 0.44 s, pictures 0.65 s old), as in version 0.5.0:
+
+| | Near things that have a mark at a given moment | Marks at a wrong place, for each 100 views |
+|---|---|---|
+| Day | 48 %, other drives 56 % | 13, other drives 17 |
+| Dusk | 36 %, other drives 53 % | 16, other drives 17 |
+| Night | 30 %, other drives 28 % | 10, other drives 9 |
+
+A limit of the app was chosen with the first recordings. "Other drives" are 18 minutes of the same car that were not used for that. What is near and what is wrong was judged by the same network on every picture, not by eye.
+Things that the network misses come on top here too.
+- **Unknown:** rain, dirt on the lens, other cars and other cameras. The lens numbers in `WideView` belong to this set of cameras.
 
 ## The changed file
 Made with `python -m radar_train free-shape` from the file of its makers, SHA-256 `c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d`. Removed: the notes about the sizes inside.
