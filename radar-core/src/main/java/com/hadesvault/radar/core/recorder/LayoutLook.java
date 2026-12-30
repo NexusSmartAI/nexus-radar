@@ -120,7 +120,7 @@ public final class LayoutLook {
         return session;
     }
 
-    /** What the user sees first, or null; nothing of it counts before he has said yes. */
+    /** What the user sees first, or null; no view counts before he has said its side. */
     public LayoutChoice proposal() {
         return hint(session.proposal());
     }
@@ -134,7 +134,7 @@ public final class LayoutLook {
     private LayoutChoice hint(LayoutChoice c) {
         if (c == null || c.views.size() != 1) return c;
         Place p = AnyName.place(link.series());
-        if (p != null) c.place(c.views.get(0), p);
+        if (p != null) c.hint(c.views.get(0), p);
         return c;
     }
 

@@ -13,9 +13,9 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Which view shows which side of the car, whether it is mirrored, and through what lens. It begins with a proposal; nothing of
- * it is used before the user has looked at the pictures and said yes. A side without a view is not watched, and Radar has to
- * say so. Main thread.
+ * Which view shows which side of the car, whether it is mirrored, and through what lens. It has a {@link View#guess} for some
+ * views, but a view counts only after the user has said its side: when the recorder shows the sides in an unusual order, a
+ * guess is wrong as often as right. A side without a view is not watched, and Radar has to say so. Main thread.
  */
 public final class LayoutChoice {
     /** The sides of a car, in the order in which most recorders show them. */
@@ -24,11 +24,14 @@ public final class LayoutChoice {
     private static final float USUAL = 0.35f;
     /** With fewer pairs the movement counts less. */
     private static final float ENOUGH_PAIRS = 6;
-    /** Below this a view gets no place at all. */
+    /** Less movement says nothing. In tests with one car nearly all above it were right, but few views come so far. */
+    private static final float SEEN = 0.6f;
+    /** Below this a view gets no guess at all. */
     private static final float LEAST = 0.3f;
 
     public static final class View {
         public final ViewPart part;
+        private Place guess;
         private Place place;
         private boolean mirror;
         private boolean mirrorChosen;
@@ -38,7 +41,12 @@ public final class LayoutChoice {
             this.part = part;
         }
 
-        /** Null: not used, for example a view from above. */
+        /** Only a hint for the question to the user, or null. */
+        public Place guess() {
+            return guess;
+        }
+
+        /** What the user has said. Null: nothing yet, or not used, for example a view from above. */
         public Place place() {
             return place;
         }
@@ -63,20 +71,23 @@ public final class LayoutChoice {
         int n = Math.min(views.size(), 8);
         float[][] score = new float[n][SIDES.length];
         for (int i = 0; i < n; i++) {
-            int usual = usual(i);
-            if (usual >= 0) score[i][usual] = USUAL;
             if (sense != null) moved(sense, i, score[i]);
         }
+        boolean other = false;
+        for (int i = 0; i < n; i++) for (int k = 0; k < SIDES.length; k++) other |= score[i][k] > 0 && k != usual(i);
+        // One view at another place than usual: then the order of the others is not known either.
+        for (int i = 0; i < n && !other; i++) if (usual(i) >= 0) score[i][usual(i)] += USUAL;
         int[] best = new int[n];
         most = -1;
         choose(score, 0, 0, 0, new int[n], best);
-        for (int i = 0; i < n; i++) if (best[i] >= 0) set(views.get(i), SIDES[best[i]]);
+        for (int i = 0; i < n; i++) if (best[i] >= 0) views.get(i).guess = SIDES[best[i]];
     }
 
     /** Place of this view in the usual order, or -1 when there is none for so many. */
     private int usual(int view) {
         int all = layout.views.size() + layout.empty.size();
-        if (all > 4) return -1;
+        // A single camera can as well be the one for reversing.
+        if (all > 4 || all == 1) return -1;
         // The black places count too: the third view stays the third.
         int at = view;
         ViewPart p = layout.views.get(view);
@@ -89,10 +100,11 @@ public final class LayoutChoice {
         float out = s.outward(view) * sure;
         float right = s.toRight(view) * sure;
         // Along the side of the car all goes one way; before and behind it the two halves go against each other.
-        score[0] += out - Math.abs(right) / 2;
-        score[1] += -out - Math.abs(right) / 2;
-        score[2] += -right;
-        score[3] += right;
+        score[0] = out - Math.abs(right) / 2;
+        score[1] = -out - Math.abs(right) / 2;
+        score[2] = -right;
+        score[3] = right;
+        for (int k = 0; k < SIDES.length; k++) if (score[k] < SEEN) score[k] = 0;
     }
 
     private float most;
@@ -112,6 +124,11 @@ public final class LayoutChoice {
         }
         now[view] = -1;
         choose(score, view + 1, used, sum, now, best);
+    }
+
+    /** Something else that says which side it is, for example the name of the video. */
+    public void hint(View v, Place place) {
+        v.guess = place;
     }
 
     /** The user's choice. The view that had this side before gets the other one. @param place null: do not use this view */
@@ -151,13 +168,13 @@ public final class LayoutChoice {
         return out;
     }
 
-    /** At least one view shows a side of the car. */
+    /** The user has said the side of at least one view. */
     public boolean usable() {
         return notWatched().size() < SIDES.length;
     }
 
     /**
-     * After the yes of the user.
+     * Only the views whose side the user has said.
      *
      * @param series which videos it is, see {@link SourceConfig#series}
      * @param width  and height: size of the whole picture of the video

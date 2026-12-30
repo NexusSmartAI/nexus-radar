@@ -43,6 +43,20 @@ public class LayoutSessionTest {
         return s;
     }
 
+    private static List<Place> guesses(LayoutChoice c) {
+        List<Place> out = new ArrayList<>();
+        for (LayoutChoice.View v : c.views) out.add(v.guess());
+        return out;
+    }
+
+    /** The user says yes to each guess. */
+    private static LayoutChoice yes(LayoutChoice c) {
+        assertFalse("a guess alone counts for nothing", c.usable());
+        assertEquals(0, c.confirmed("", W, H).size());
+        for (LayoutChoice.View v : c.views) if (v.guess() != null) c.place(v, v.guess());
+        return c;
+    }
+
     private static List<Place> places(LayoutChoice c) {
         List<Place> out = new ArrayList<>();
         for (LayoutChoice.View v : c.views) out.add(v.place());
@@ -55,7 +69,7 @@ public class LayoutSessionTest {
                 cell(0, 6, 6, 12, Way.OUT, 3), cell(6, 6, 12, 12, Way.OUT, 4)), false);
         assertEquals(State.FOUND, s.state());
         assertEquals(LayoutSession.LEAST, s.pictures());
-        assertEquals(Arrays.asList(Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT), places(s.proposal()));
+        assertEquals(Arrays.asList(Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT), guesses(s.proposal()));
     }
 
     /** What passes a left camera goes from the front of the car, at its right edge, to the left. */
@@ -63,7 +77,7 @@ public class LayoutSessionTest {
     public void theMovementFindsAnotherOrder() {
         LayoutSession s = run(new DrawnVideo(W, H, cell(0, 0, 6, 6, Way.RIGHT, 1), cell(6, 0, 12, 6, Way.OUT, 2),
                 cell(0, 6, 6, 12, Way.IN, 3), cell(6, 6, 12, 12, Way.LEFT, 4)), true);
-        LayoutChoice c = s.proposal();
+        LayoutChoice c = yes(s.proposal());
         assertEquals(Arrays.asList(Place.RIGHT, Place.FRONT, Place.REAR, Place.LEFT), places(c));
         assertTrue(c.views.get(2).mirror());
         assertFalse(c.views.get(1).mirror());
@@ -72,20 +86,22 @@ public class LayoutSessionTest {
 
     @Test
     public void oneViewBehindTheCarIsNotCalledFront() {
-        LayoutChoice c = run(new DrawnVideo(W, H, cell(0, 0, 12, 12, Way.IN, 1)), true).proposal();
+        assertEquals("standing", Collections.singletonList(null),
+                guesses(run(new DrawnVideo(W, H, cell(0, 0, 12, 12, Way.OUT, 1)), false).proposal()));
+        LayoutChoice c = yes(run(new DrawnVideo(W, H, cell(0, 0, 12, 12, Way.IN, 1)), true).proposal());
         assertEquals(Collections.singletonList(Place.REAR), places(c));
         assertEquals(Arrays.asList(Place.FRONT, Place.LEFT, Place.RIGHT), c.notWatched());
     }
 
     @Test
     public void aSideWithoutACameraIsNeverInvented() {
-        LayoutChoice c = run(new DrawnVideo(W, H, cell(0, 0, 6, 6, Way.OUT, 1), cell(6, 0, 12, 6, Way.OUT, 2),
-                cell(0, 6, 6, 12, Way.OUT, 3).black(), cell(6, 6, 12, 12, Way.OUT, 4)), false).proposal();
+        LayoutChoice c = yes(run(new DrawnVideo(W, H, cell(0, 0, 6, 6, Way.OUT, 1), cell(6, 0, 12, 6, Way.OUT, 2),
+                cell(0, 6, 6, 12, Way.OUT, 3).black(), cell(6, 6, 12, 12, Way.OUT, 4)), false).proposal());
         assertEquals(Arrays.asList(Place.FRONT, Place.REAR, Place.RIGHT), places(c));
         assertEquals(Collections.singletonList(Place.LEFT), c.notWatched());
         assertEquals(3, c.confirmed("", W, H).size());
         // Three in a row have no usual order for the third.
-        LayoutChoice row = new LayoutChoice(Layout.grid(3, 1), null);
+        LayoutChoice row = yes(new LayoutChoice(Layout.grid(3, 1), null));
         assertEquals(Arrays.asList(Place.FRONT, Place.REAR, null), places(row));
         assertEquals(Arrays.asList(Place.LEFT, Place.RIGHT), row.notWatched());
     }
@@ -120,7 +136,7 @@ public class LayoutSessionTest {
 
     @Test
     public void theUserHasTheLastWord() {
-        LayoutChoice c = new LayoutChoice(Layout.grid(2, 2), null);
+        LayoutChoice c = yes(new LayoutChoice(Layout.grid(2, 2), null));
         c.place(c.views.get(0), Place.REAR);
         assertEquals("they change places", Arrays.asList(Place.REAR, Place.FRONT, Place.LEFT, Place.RIGHT), places(c));
         assertTrue(c.views.get(0).mirror());
@@ -150,6 +166,14 @@ public class LayoutSessionTest {
             assertTrue(s.same(s.copy()));
         }
         assertEquals(Collections.singletonList(Place.RIGHT), LayoutChoice.notWatched(all));
+    }
+
+    /** One view is clearly somewhere else, so nobody may say that the others are where they usually are. */
+    @Test
+    public void anUnusualOrderLeavesTheOthersOpen() {
+        LayoutChoice c = run(new DrawnVideo(W, H, cell(0, 0, 6, 6, Way.LEFT, 1), cell(6, 0, 12, 6, Way.STILL, 2),
+                cell(0, 6, 6, 12, Way.STILL, 3), cell(6, 6, 12, 12, Way.STILL, 4)), true).proposal();
+        assertEquals(Arrays.asList(Place.LEFT, null, null, null), guesses(c));
     }
 
     /** Settings from before keep their four views, whatever was written there. */
