@@ -32,7 +32,13 @@ Steps 3 and 4 below are then not needed.
 ## 2b. A player that Radar does not know
 1. After **Agree and start** the page **Cameras** must come. Nothing may ask for the camera, and no camera may be open: the reversing view works as before.
 2. **Use the recorder's video**: Android asks for files or videos now, not earlier. Refuse once: the page must say what is missing. From Android 14 on also pick single videos: the page must say that this is not enough.
-3. Does the whole picture come? Choose how it is divided and the side of each part. Swap two sides and look whether the names follow the pictures.
+3. Does the whole picture come, and how long does it take? Note the maker of the recorder and the form of its video names, without date and time. If no picture comes, note the words of the page.
+   - Does Radar mark the right division? Choose another one and go back. Give two pictures the same side: the first one must be asked again.
+   - Hold something on one side of each camera: with **Swap left and right** as it stands, is left on the left, in the rear picture as in a mirror?
+   - With a small picture in a large one, or unequal sizes: **Other sizes**. Can each border be moved with the finger, also at the edge of the screen?
+   - With one video for each camera: does the page ask for every one of them before "Yes, use it" comes?
+   - After **Yes, use it** all chosen views must go live by themselves, and still after the recorder has begun its next video, and after a restart of the player. The recorder must have no gap in its videos from the time of the set-up.
+   - Drive a little and open **Cameras**: does a side say "The player is too slow for all pictures"? Note which, and when.
 4. If the video is not found: **Choose the recorder's folder**. Does Android's page open, and does it show the stick? Note how late the picture is compared with the way without a chosen folder. Pull the stick out and put it in again.
 5. Only on a player without a 360 picture: **Use the cameras of this player**. Take the answer back under **More**: all cameras must be closed at once, and after a restart of the player none may be opened.
 

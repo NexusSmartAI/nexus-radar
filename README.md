@@ -97,7 +97,7 @@ the front on an open road. The other views follow; none is left out for long.
 ## What you need
 
 - A car player or other device with Android 8.0 or newer and an ARM processor.
-- One of these: a recorder that writes its views as one H.264 picture into `.ts` files, with day and time in their names, in the folder `DCIM/Camera` or one that you choose; at least one camera that Android gives to apps; or a 360 picture on the screen.
+- One of these: a recorder whose video can be read while it is written (`.ts`, or `.mp4` in pieces), with one to four views in one picture or one video for each camera; at least one camera that Android gives to apps; or a 360 picture on the screen.
 - For the recorder's video: the permission for files, or for photos and videos from Android 13 on. Where Android keeps the video closed all the same, choose
   [the folder of the recorder](docs/GUIDE.md#set-up) yourself. Only Android 9 was tried; the others follow from the rules of Android.
 - GPS with reception. Most hints depend on the speed.
