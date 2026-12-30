@@ -53,7 +53,7 @@ public final class SourceConfig {
      * the four views of the first player, whose numbers are measured.
      */
     public boolean laid;
-    /** Which videos these are when the recorder writes one for each camera; "" when there is only one. */
+    /** Which videos these are, see RecorderLink.series; "" only for videos with the names of the first player. */
     public String series = "";
     /** A lens that is not the measured one, see LensShape; "" when nothing is known about it. */
     public String lens = "";
