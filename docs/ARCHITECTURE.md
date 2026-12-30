@@ -197,6 +197,7 @@ One large picture with a box and a name for each found thing, and a small pictur
 
 ### Numbers: `Stats`
 One line of JSON a minute in `files/radar/stats.jsonl`, at most 1 MB. Pairs are middle and worst. `cpu` is in percent of one core. `age_ms` is the age of a picture when it was used, from below; `age_hidden_max` is the most that can be missing. `road_ms` is one look for the lines of the lane.
+Fixed `events` about being there: `start_tap`, `start_car`, `start_again` (after its process had ended), `first_answer_<view>_<ms since the player started>`, `no_pictures` and `pictures_again_after_<seconds>_s`.
 
 `UnsureLog` makes the lines for `files/radar/unsure.jsonl`, also at most 1 MB: a thing that stayed "vehicle", "animal" or "object", changed its name, or vanished near the car. A line has the time of the picture, the view, the box, the best three names with their values and the speed band; no picture and no place. At most 8 lines a minute, and 3 of them are kept for people, animals and two-wheelers that vanished. The app around Radar must also make the file `files/radar/unsure.on`; without it nothing is written. The training cuts these moments out of the videos, see `training/README.md`.
 
