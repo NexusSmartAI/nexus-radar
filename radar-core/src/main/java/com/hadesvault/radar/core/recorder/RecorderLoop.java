@@ -56,7 +56,7 @@ final class RecorderLoop implements Runnable {
         void fault(String tag, Throwable t);
     }
 
-    /** Looked into first; the first player writes there. */
+    /** The first player writes there. */
     static final String FOLDER = "DCIM/Camera";
     /** An older picture is not handed over. The same limit as for a camera that gives no pictures. */
     static final long MAX_AGE_MS = 1000;
@@ -86,8 +86,8 @@ final class RecorderLoop implements Runnable {
     /** So long after a start, a sleep or a change of the sticks a video is looked for quickly; afterwards rarely, to spare the storage. */
     static final long QUICK_MS = 60_000;
     private static final long QUICK_LOOK_MS = 300, CALM_LOOK_MS = 2000;
-    /** Nothing grows in the known folders: so often all folders are gone through again. */
-    private static final long WALK_MS = 60_000;
+    /** Nothing grows in the known folders: so often all are gone through again. Some recorders make a new one each day. */
+    private static final long WALK_MS = 10_000;
     /** A decoder that has worked so long was not the fault. */
     private static final long GOOD_MS = 20_000;
     private static final int NUMBERS = 64;
@@ -97,7 +97,8 @@ final class RecorderLoop implements Runnable {
     private final Time time;
     private final Listener listener;
     private final Tail reader = new AnyTail(this::unit);
-    private final FolderWalk walk = new FolderWalk();
+    /** Null for the first player, whose folder is known. */
+    private final FolderWalk walk;
     private final VideoSearch finder;
     private final VideoClock clock = new VideoClock();
     private final RecorderPicture picture = new RecorderPicture();
@@ -138,12 +139,13 @@ final class RecorderLoop implements Runnable {
     private IOException broken;
 
     RecorderLoop(Sticks sticks, Decoder.Factory decoders, Time time, Listener listener) {
-        this("", sticks, decoders, time, listener);
+        this(VideoSearch.USUAL, sticks, decoders, time, listener);
     }
 
-    /** @param series the videos of only one camera, see {@link AnyName#series}, or "" */
+    /** @param series which videos count, see {@link VideoSearch} */
     RecorderLoop(String series, Sticks sticks, Decoder.Factory decoders, Time time, Listener listener) {
         finder = new VideoSearch(series);
+        walk = series.equals(VideoSearch.USUAL) ? null : new FolderWalk();
         this.sticks = sticks;
         this.decoders = decoders;
         this.time = time;
@@ -203,7 +205,7 @@ final class RecorderLoop implements Runnable {
         List<File> before = null;
         if (slept) settle();
         finder.forget();
-        walk.again();
+        if (walk != null) walk.again();
         long walked = since;
         while (!closed) {
             if (letGo) {
@@ -223,7 +225,7 @@ final class RecorderLoop implements Runnable {
             if (roots == null) {
                 why = SourceState.BLOCKED;
             } else {
-                if (walk.done() && start - walked > WALK_MS) {
+                if (walk != null && walk.done() && start - walked > WALK_MS) {
                     walk.again();
                     walked = start;
                 }
@@ -234,7 +236,8 @@ final class RecorderLoop implements Runnable {
                 why = finder.onlyRefused() || !roots.isEmpty() && finder.unreadable() ? SourceState.UNAVAILABLE : missing(roots);
             }
             // At the start the stick and the recorder need some time too, and one look is too few to see a video grow.
-            boolean early = why == SourceState.NOT_RECORDING && (finder.firstLook() || !walk.done()) || !everLive && start - since < STOPPED_MS;
+            boolean early = why == SourceState.NOT_RECORDING && (finder.firstLook() || walk != null && !walk.done())
+                    || !everLive && start - since < STOPPED_MS;
             if (why == SourceState.BLOCKED || !early) tell(why);
             if (start - since > STOPPED_MS) closeDecoder(); // It holds memory that others can use now.
             long took = Nap.took(start, time.now(), 0);
@@ -260,10 +263,10 @@ final class RecorderLoop implements Runnable {
     /** Where the recorder may write: on each stick or card, and inside of the player. */
     private List<File> folders(List<File> roots) {
         List<File> out = new ArrayList<>(roots.size() + 1);
-        out.addAll(roots);
+        for (File r : roots) out.add(walk != null ? r : new File(r, FOLDER));
         File inside = sticks.inside();
-        if (inside != null && !roots.contains(inside)) out.add(inside);
-        return walk.next(out);
+        if (inside != null && !roots.contains(inside)) out.add(walk != null ? inside : new File(inside, FOLDER));
+        return walk != null ? walk.next(out) : out;
     }
 
     /** Sleeps in short pieces, so that closing does not have to wait. */

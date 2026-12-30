@@ -42,6 +42,15 @@ public class AnyNameTest {
     }
 
     @Test
+    public void knowsTheNamesOfTheFirstPlayer() {
+        assertTrue(AnyName.usual("N0000024_20260128_061840_3min.ts"));
+        assertTrue(AnyName.usual("n0000001_20200101_000000_5min.TS"));
+        assertTrue(AnyName.usual("20260128_061840.ts"));
+        assertFalse(AnyName.usual("N0000024_20260128_061840_3min.mp4"));
+        assertFalse(AnyName.usual("holiday.ts"));
+    }
+
+    @Test
     public void laterNamesAreNewer() {
         assertTrue(AnyName.compare("N9_20260101_000000.ts", "N1_20260101_000300.ts") < 0);
         assertTrue(AnyName.compare("REC_9.ts", "REC_10.ts") < 0);

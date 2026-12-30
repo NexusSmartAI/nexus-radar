@@ -20,10 +20,17 @@ final class AnyName {
     /** Year to second, with at most one sign between two numbers. */
     private static final Pattern TIME = Pattern.compile("(?<!\\d)(20\\d\\d)[-_.]?([01]\\d)[-_.]?([0-3]\\d)[-_. tT]?"
             + "([0-2]\\d)[-_.:hH]?([0-5]\\d)[-_.:mM]?([0-5]\\d)(?!\\d)");
+    /** The names of the first player, like N0000024_20260128_061840_3min.ts. */
+    private static final Pattern USUAL = Pattern.compile("[A-Za-z]{0,8}\\d*_?\\d{8}_\\d{6}(?:_[A-Za-z0-9]+)*\\.ts",
+            Pattern.CASE_INSENSITIVE);
     /** A number behind such a word is a camera and not a counter. */
     private static final Pattern CAMERA = Pattern.compile("(?:^|[^a-z])(?:cam|camera|ch|channel|view|v|c)[-_]?$");
 
     private AnyName() {
+    }
+
+    static boolean usual(String name) {
+        return USUAL.matcher(name).matches();
     }
 
     private static Matcher time(String name) {

@@ -20,6 +20,13 @@ import java.util.TreeMap;
  * thousand videos costs little. One thread.
  */
 final class VideoSearch {
+    /**
+     * Wanted: only the names of the first player. Its four views are known without asking anybody, so nothing else may be taken
+     * for them, for example a film that is just being copied.
+     */
+    static final String USUAL = "";
+    /** Wanted: any video. Only for the set-up, where the user sees the picture before it is used. */
+    static final String ANY = "*";
     /** A video that did not grow for so long is finished, or the recorder has a pause. */
     static final long QUIET_MS = 6000;
     /** Finished ones that are asked for their size in one look. */
@@ -42,7 +49,6 @@ final class VideoSearch {
         }
     }
 
-    /** Only this series counts, or "": the most likely one. */
     private final String wanted;
     private Map<String, Seen> all = new HashMap<>();
     /** Folders of the last look. What lies in another one is not new, only not seen before. */
@@ -56,7 +62,7 @@ final class VideoSearch {
     private boolean first;
     private int turn;
 
-    /** @param wanted a value of {@link #series}, or "" */
+    /** @param wanted a value of {@link AnyName#series}, {@link #USUAL} or {@link #ANY} */
     VideoSearch(String wanted) {
         this.wanted = wanted;
     }
@@ -74,7 +80,7 @@ final class VideoSearch {
         if (not == null) left = null;
         else if (!not.equals(present)) left = present;
         present = not;
-        String mine = not == null ? wanted : AnyName.series(not);
+        String mine = !wanted.equals(ANY) ? wanted : not == null ? USUAL : AnyName.series(not);
         int number = 0;
         int others = 0;
         for (File folder : in) {
@@ -87,7 +93,7 @@ final class VideoSearch {
             boolean known = folders.contains(folder.getPath());
             first |= !known;
             for (String name : names) {
-                if (!VideoKind.named(name)) continue;
+                if (wanted.equals(USUAL) ? !AnyName.usual(name) : !VideoKind.named(name)) continue;
                 File f = new File(folder, name);
                 String path = f.getPath();
                 Seen s = known ? all.get(path) : null;
@@ -175,10 +181,12 @@ final class VideoSearch {
         return unreadable;
     }
 
-    /** The last look has found videos in this folder or below it, finished ones too. */
+    /** The last look has found wanted videos in this folder or below it, finished ones too. Empty files hold nothing. */
     boolean holds(File top) {
-        for (String path : all.keySet()) {
-            for (File p = new File(path).getParentFile(); p != null; p = p.getParentFile()) if (p.equals(top)) return true;
+        for (Map.Entry<String, Seen> e : all.entrySet()) {
+            File f = new File(e.getKey());
+            if (e.getValue().size == 0 || !wanted.equals(USUAL) && !wanted.equals(ANY) && !wanted.equals(AnyName.series(f))) continue;
+            for (File p = f.getParentFile(); p != null; p = p.getParentFile()) if (p.equals(top)) return true;
         }
         return false;
     }

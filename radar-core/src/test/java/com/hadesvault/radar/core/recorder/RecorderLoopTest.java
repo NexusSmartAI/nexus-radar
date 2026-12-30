@@ -91,7 +91,11 @@ public class RecorderLoopTest {
         roots.add(root);
         camera = new File(root, RecorderLoop.FOLDER);
         assertTrue(camera.mkdirs());
-        loop = new RecorderLoop(new RecorderLoop.Sticks() {
+        loop = loop(VideoSearch.USUAL);
+    }
+
+    private RecorderLoop loop(String series) {
+        return new RecorderLoop(series, new RecorderLoop.Sticks() {
             @Override
             public boolean allowed() {
                 return allowed;
@@ -297,6 +301,7 @@ public class RecorderLoopTest {
     /** An mp4 with its index at the end: said once, and it never hides a video that can be read. */
     @Test
     public void aVideoThatCannotBeFollowedIsNamedAndLeftOut() {
+        loop = loop(VideoSearch.ANY);
         File film = new File(camera, "20260101_000000.mp4");
         byte[] head = "\0\0\0\bfree\0\0\0\0mdatxxxxxxxxxxxx".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
         for (int i = 0; i < 300; i++) at(100_000 + i * 100L, () -> write(film, head, 0, head.length));
@@ -314,6 +319,7 @@ public class RecorderLoopTest {
     /** Recorders name their folders as they like. */
     @Test
     public void findsTheVideoInAnyFolder() {
+        loop = loop(VideoSearch.ANY);
         camera = new File(roots.get(0), "My DVR/front cam/2026-01-01");
         assertTrue(camera.mkdirs());
         long end = record("REC_0001.ts", 100_000, 200, 2000);
@@ -321,6 +327,34 @@ public class RecorderLoopTest {
         runUntil(end);
         assertEquals("[OPENING, RUNNING]", states.toString());
         assertTrue(gap(102_500, end) < 450);
+    }
+
+    /** What the user has confirmed is followed, however much another video grows. */
+    @Test
+    public void onlyTheConfirmedVideosAreFollowed() {
+        camera = new File(roots.get(0), "DVR/rear");
+        assertTrue(camera.mkdirs());
+        File old = new File(camera, "20260101_000000.ts");
+        write(old, new byte[500], 0, 500);
+        loop = loop(AnyName.series(old));
+        File film = new File(roots.get(0), "DCIM/Camera/20260101_000000_film.ts");
+        for (int i = 0; i < 300; i++) at(100_000 + i * 100L, () -> write(film, new byte[90_000], 0, 90_000));
+        long end = record("20260101_000100.ts", 110_000, 200, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, NOT_RECORDING, RUNNING]", states.toString());
+        assertTrue(gap(112_500, end) < 450);
+    }
+
+    /** The folder comes into being with the first video of the day. */
+    @Test
+    public void aNewFolderIsFoundSoon() {
+        loop = loop(VideoSearch.ANY);
+        camera = new File(roots.get(0), "DVR/20260101");
+        at(130_000, () -> assertTrue(camera.mkdirs()));
+        long end = record("000000.ts", 130_001, 600, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, NOT_RECORDING, RUNNING]", states.toString());
+        assertTrue("" + gap(130_000, end), gap(130_000, end) < 20_000);
     }
 
     /** The newer kind of video goes through all parts in the same way. */
