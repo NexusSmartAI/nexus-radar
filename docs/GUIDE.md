@@ -91,8 +91,10 @@ Do not wait for a mark when you park.
 **"Detection is off: it closed the app last time."** The detection library ended the app twice soon after it began. Radar leaves it off then, and everything else runs. Tap **Try again** on **Live** to
 use it once more. If this comes again, leave it off and report it.
 
-**"Detection is too slow. Fewer cameras can help."** All cameras share one detection. When each camera is looked at less than about every 2 seconds, Radar shows no frames and says this.
-A warning can still come, but late or not at all. Remove a camera that you do not need, under **Cameras**. The features without the model are not affected.
+**"Front: not watched".** Radar does not look at this side now, or too seldom to help you: there is no picture, the picture stands still, the detection is off, or the player is too slow at the moment. Look yourself. The other sides go on.
+Tap **Show why** or the line of text on **Live**: **Cameras** then says the reason for each camera. "Too slow" means that this camera is looked at less than about every 2 seconds. A warning can still come from there, but late or not at all.
+
+**"Radar has no pictures".** Nothing at all is watched. Radar shows one large sign and rings once. With a recorder, look whether its stick is in and whether it records.
 
 Radar does not stitch single cameras into a top view, does not show distances in metres, and controls nothing in the car.
 
@@ -104,32 +106,33 @@ Radar does not stitch single cameras into a top view, does not show distances in
 
 *A drawing, not a screenshot.*
 
-- **Another view:** tap a small picture, or swipe over the large one. **All** shows the pictures side by side.
+- **Another view:** tap a small picture, or swipe over the large one. **Show all** shows the pictures side by side, **Show one** goes back.
 - **Larger:** tap the large picture. Tap it again to go back.
-- **By itself:** rear while reversing, the side of the turn signal, else front, as far as the player tells Radar. A view that you tap stays for 20 seconds. Tap **By itself** to switch it off; then it says **Stays**.
+- **Auto view:** rear while reversing, the side of the turn signal, else front, as far as the player tells Radar. A view that you tap stays for 20 seconds. Tap **Auto view** to switch it off; then the view stays.
+- **Buttons and switches:** a word on a button says what a tap does. The tools with a small switch beside the icon are on or off: **Sound**, **Auto view**, **Parking** and **Reversing**. Choose the last two only when Radar cannot know it, for example in a garage without GPS. **Stop** stands apart.
 - **Colours:** white: found. Blue: near. Amber or red with a thicker line: careful or danger.
 - Recognising takes longer than showing a picture, so the boxes are moved along with the things. They can be a bit beside them. An old box gets paler and goes away.
-- "late" beside the name of the view means that the picture is more than half a second old. A picture that is not live is covered, and the text says why.
+- "late" beside the name of the view means that the picture is more than half a second old. A picture that is not live is covered and says "not watched"; **Cameras** says why.
 - No box never means that nothing is there.
 
 ## The car from above
 
-The normal display of panel, widget and floating window: your car in the middle, front up, and a cone of light for each camera with a live picture.
+The normal display of panel, widget and floating window: your car in the middle, front up, and a cone of blue-grey light for each side that is watched.
 
 | You see | It means |
 |---|---|
-| a cone that glows | this camera gives a live picture. It does **not** mean that nothing is there |
-| a cone that glows only weakly | the picture is live, but Radar recognises nothing now; the line of text says why |
-| a hatched cone, "No picture" | a camera is chosen, but its picture is missing |
-| "Not watched" | no camera looks there |
-| a figure in a dashed frame, with a symbol | something was recognised, which is experimental |
-| a solid amber edge and a question mark | something moved there, and Radar does not know what |
-| a wide amber or red edge | "Careful" or "Danger" at this side; the line below says why |
+| a blue-grey cone | Radar looks there now. It does **not** mean that nothing is there |
+| a dark, hatched cone and "Front: not watched" | Radar does not look there now. **Cameras** says why |
+| a figure: person, two-wheeler, car, bus, lorry, animal, box | something was recognised, which is experimental. One figure for each thing |
+| a plain block with one window | a vehicle, and Radar is not sure which kind |
+| a question mark between two waves | something moved there, and Radar does not know what |
+| an amber or red cone, and the same colour around a figure | "Careful" or "Danger" at this side, because of that figure; the line below says it in words |
+| a crossed-out camera | Radar has no pictures at all |
 
 **The places are rough.** Radar guesses them from the picture; they are no distances. At most three things are drawn on each side, or two in a small window, the most urgent first.
 "+2" there means that two more were recognised.
 
-**Settings**, **Display** changes panel, widget and floating window to the camera pictures. On **Live**, tap **Car view** to see the car, and **Cameras** to go back.
+**Settings**, **Display** changes panel, widget and floating window to the camera pictures. On **Live**, tap **Show car** to see the car, and **Show pictures** to go back.
 
 ## Widget, floating window and panel
 
