@@ -332,7 +332,11 @@ public final class Engine {
     private final Runnable reopen = this::reopen;
 
     private volatile Slot[] slots = {};
-    /** Everything around the car in metres. Only views of the first player are put into it, because only its cameras were measured. */
+    private volatile boolean metres;
+    /**
+     * Everything around the car in metres. Only views of the first player are put into it, and only when the owner has said that
+     * this is the measured car, see {@link #metres}: the same recorder is in cars whose cameras sit at other places.
+     */
     private final Around around = new Around(CarCameras.first(), Traffic.UNKNOWN);
     /** Null without a detector. */
     private volatile State state;
@@ -470,9 +474,25 @@ public final class Engine {
         moved();
     }
 
-    /** One answer of GPS, each one. Its speed comes in {@link #motion} too, but only when it has changed. @param kmh NaN when not known */
-    void gps(float kmh, float bearing) {
-        around.gps(kmh, backwards(), bearing, clock.getAsLong());
+    /** One answer of GPS, each one. Its speed comes in {@link #motion} too, but only when it has changed. @param kmh NaN when not known. @param takenMs when it was measured */
+    void gps(float kmh, float bearing, long takenMs) {
+        around.gps(kmh, backwards(), bearing, takenMs, clock.getAsLong());
+    }
+
+    /** Main thread. @param on this is the car whose cameras were measured */
+    void metres(boolean on) {
+        if (metres == on) return;
+        metres = on;
+        for (Slot s : slots) {
+            if (!s.config.measured()) continue;
+            around.clear(s.config.place);
+            around.view(s.config.place, on ? s.wide : null, s.config.mirror);
+        }
+        listener.onChange();
+    }
+
+    private boolean inMetres(Slot s) {
+        return metres && s.config.measured();
     }
 
     void traffic(Traffic side) {
@@ -558,7 +578,7 @@ public final class Engine {
             if (s.config.measured()) around.view(s.config.place, null, false);
             gone.add(s);
         }
-        for (Slot s : added) if (s.config.measured()) around.view(s.config.place, s.wide, s.config.mirror);
+        for (Slot s : added) if (inMetres(s)) around.view(s.config.place, s.wide, s.config.mirror);
         slots = all;
         limits();
         if (state == State.READY) {
@@ -1060,7 +1080,7 @@ public final class Engine {
             boolean was = s.frozen.frozen();
             boolean frozen = s.frozen.look(grey, start, motion);
             boolean changed = follow(s, p, start);
-            if (changed && !frozen && s.config.measured()) around.followed(s.config.place, s.tracker, s.greyTaken);
+            if (changed && !frozen && inMetres(s)) around.followed(s.config.place, s.tracker, s.greyTaken);
             if (s.stir.look(grey, start) && !motion.moving()) plan.moved(s.config.id, start);
             plan.still(s.config.id, s.stir.still());
             sight.objects = null;
@@ -1119,7 +1139,7 @@ public final class Engine {
                     (float) shot.width / shot.height);
             if (post.has(Kind.OBJECT)) InTheWay.keep(post, wide, s.config.zone());
             // While the boxes are still shares of the strip.
-            boolean metres = wide != null && s.config.measured();
+            boolean metres = wide != null && inMetres(s);
             if (metres) around.look(s.config.place, post, start, shot.taken > 0 ? shot.taken : shot.came);
             if (wide != null) straighten(wide);
             // Before the lost ones are left out: a vehicle that has just gone past was close all the same.

@@ -1727,9 +1727,35 @@ public class EngineTest {
         assertEquals("without pictures nothing is known", 0, rig.around().read(now, out));
     }
 
+    /** The same recorder is in cars whose cameras sit at other places, so the owner must have said that it is this car. */
+    @Test
+    public void anotherCarGetsNoPlaceInMetres() {
+        EngineRig rig = new EngineRig(() -> now, looker::add, (ms, r) -> { });
+        rig.metres(false);
+        looker.poll().run();
+        assertNull(rig.around());
+        rig.state(SourceState.RUNNING);
+        now = 1000;
+        for (int i = 0; i < 8; i++) {
+            if (i == 4) rig.metres(true);
+            now += 300;
+            rig.picture(Place.FRONT, new Street(140 + i));
+            while (!looker.isEmpty()) looker.poll().run();
+            assertEquals("found in the picture all the same", 1, rig.scene(Place.FRONT).count);
+            assertEquals(i >= 4, rig.around() != null);
+        }
+        assertEquals(1, rig.things(false));
+        rig.metres(false);
+        assertNull(rig.around());
+        rig.metres(true);
+        assertEquals("begins anew", 0, rig.things(false));
+        assertEquals("[]", rig.faults.toString());
+    }
+
     @Test
     public void otherCamerasGiveNoPlaceInMetres() {
         Engine e = two(Place.FRONT);
+        e.metres(true);
         SourceConfig c = new SourceConfig("cam:1");
         c.place = Place.FRONT;
         e.sources(Collections.singletonList(c));

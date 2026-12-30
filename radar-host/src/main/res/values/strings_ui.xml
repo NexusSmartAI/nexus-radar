@@ -179,6 +179,13 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="traffic_right">Right-hand traffic</string>
     <string name="traffic_found">%1$s, found by itself</string>
     <string name="set_traffic_text">For the arrow at oncoming vehicles in the car from above. While the side is not known there is never an arrow. Not every oncoming vehicle gets one.</string>
+    <!-- Only for the car whose cameras were measured. -->
+    <string name="set_metres">Lanes and places in metres</string>
+    <string name="set_metres_on">On. The car from above shows each thing in its lane. The places are rough.</string>
+    <string name="set_metres_off">Off. Only for the car in which the cameras were measured.</string>
+    <string name="set_metres_check">The car from above can show the lanes and each thing at its place. That is right only in a car whose cameras sit as in the one that was measured: above the road about 70 cm in front, 125 cm at the rear, and 120 cm under both mirrors. Other cars can have the same 360 app with cameras at other places. There, things would stand in a wrong lane or at a wrong distance, and nothing would show it. Do the cameras of this car sit like that?</string>
+    <string name="set_metres_yes">Yes, they do</string>
+    <string name="set_metres_no">No, or not sure</string>
     <string name="set_display_text">For the panel in a launcher, the widget and the floating window. In the car from above the places of seen things are only rough.</string>
     <string name="set_speed">Speed from GPS</string>
     <string name="set_speed_on">Allowed. Used only while Radar runs, and never saved.</string>

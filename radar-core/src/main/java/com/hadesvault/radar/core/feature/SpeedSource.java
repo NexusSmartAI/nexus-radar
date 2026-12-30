@@ -22,12 +22,18 @@ import java.util.function.Consumer;
  * without GPS or without reception the speed is unknown. Main thread only.
  */
 public final class SpeedSource {
+    /** Hears about each answer of GPS that was good enough for the speed. */
+    public interface Course {
+        /** @param bearing NaN when not known. @param takenMs when it was measured, on the clock since the start of the player */
+        void onAnswer(float bearing, long takenMs);
+    }
+
     /** Also finds out that the user has just given the permission, or that answers stopped coming. */
     private static final long CHECK_MS = 1000;
 
     private final Context context;
     private final Consumer<Float> listener;
-    private final Consumer<Float> course;
+    private final Course course;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SpeedFilter filter = new SpeedFilter();
     private final Runnable check = this::check;
@@ -44,10 +50,10 @@ public final class SpeedSource {
             if (!started) return;
             float error = l.hasSpeedAccuracy()
                     ? l.getSpeedAccuracyMetersPerSecond() : Float.NaN;
+            long takenMs = l.getElapsedRealtimeNanos() / 1_000_000;
             tell(filter.position(l.hasSpeed() ? l.getSpeed() : Float.NaN, error,
-                    l.hasAccuracy() ? l.getAccuracy() : Float.NaN, l.getElapsedRealtimeNanos() / 1_000_000,
-                    SystemClock.elapsedRealtime()));
-            course.accept(l.hasBearing() ? l.getBearing() : Float.NaN);
+                    l.hasAccuracy() ? l.getAccuracy() : Float.NaN, takenMs, SystemClock.elapsedRealtime()));
+            if (filter.took()) course.onAnswer(l.hasBearing() ? l.getBearing() : Float.NaN, takenMs);
         }
 
         @Override
@@ -68,9 +74,9 @@ public final class SpeedSource {
 
     /**
      * @param listener gets km/h, or NaN as soon as the speed is not known any more
-     * @param course   gets the course of each answer of GPS, or NaN, just after the listener
+     * @param course   comes just after the listener
      */
-    public SpeedSource(Context context, Consumer<Float> listener, Consumer<Float> course) {
+    public SpeedSource(Context context, Consumer<Float> listener, Course course) {
         this.context = context;
         this.listener = listener;
         this.course = course;

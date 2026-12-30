@@ -14,6 +14,7 @@ final class SpeedFilter {
     private int count;
     private long lastMs = NEVER;
     private boolean doubted;
+    private boolean took;
     private float kmh = Float.NaN;
 
     /**
@@ -23,6 +24,7 @@ final class SpeedFilter {
      * @param atMs       when it was measured, on the same clock as now
      */
     float position(float speed, float speedError, float radius, long atMs, long now) {
+        took = false;
         if (now - atMs > Thresholds.SPEED_OLD_MS || atMs <= lastMs) return speed(now);
         float v = speed * 3.6f;
         if (!(v >= 0 && v < Thresholds.ANY) || speedError * 3.6f > Thresholds.SPEED_MAX_ERROR
@@ -36,6 +38,7 @@ final class SpeedFilter {
             }
         }
         doubted = false;
+        took = true;
         last[count % 3] = v;
         count = count == Integer.MAX_VALUE ? 3 : count + 1;
         lastMs = atMs;
@@ -45,6 +48,11 @@ final class SpeedFilter {
             if (middle < SLOW) kmh = middle;
         }
         return speed(now);
+    }
+
+    /** Whether the last position was good. What else a refused one says, its course for example, is not used either. */
+    boolean took() {
+        return took;
     }
 
     /** km/h, or NaN when there was no good answer for a while. */

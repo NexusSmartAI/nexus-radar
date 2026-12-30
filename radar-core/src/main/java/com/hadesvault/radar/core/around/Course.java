@@ -20,6 +20,7 @@ final class Course {
     /**
      * @param bearing in degrees clockwise from north, NaN when not known. Backwards it is the way of the car, not of its front
      * @param kmh     without a sign, NaN when not known
+     * @param ms      when it was measured, not when it came
      * @return degrees in a second, to the right; NaN when not known
      */
     float turn(float bearing, float kmh, boolean back, long ms) {

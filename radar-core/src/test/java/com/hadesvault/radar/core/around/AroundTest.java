@@ -516,7 +516,7 @@ public class AroundTest {
     @Test
     public void backwards() {
         for (int i = 0; i <= 6; i++) {
-            around.gps(7.2f, true, 180, i * 500);
+            around.gps(7.2f, true, 180, i * 500, i * 500);
             street.empty().with(Place.REAR, Kind.CAR, 1, -10 + i, 0.8f);
             look(Place.REAR, i * 500);
             street.empty().with(Place.FRONT, Kind.CAR, -3, 6 + i, 0.8f);

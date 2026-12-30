@@ -106,6 +106,7 @@ public final class EngineRig {
             c.checked = true;
             views.add(c);
         }
+        engine.metres(true);
         engine.sources(views);
         engine.detector(PostProcessTest.LABELS, Person::new);
     }
@@ -165,7 +166,7 @@ public final class EngineRig {
     }
 
     public void gps(float kmh) {
-        engine.gps(kmh, Float.NaN);
+        engine.gps(kmh, Float.NaN, clock.getAsLong());
     }
 
     /** How many things there are around the car now. @param behind only those behind its middle */
@@ -178,6 +179,11 @@ public final class EngineRig {
         int found = 0;
         for (int i = 0; i < n; i++) if (!behind || all[i].y < 0) found++;
         return found;
+    }
+
+    /** @param on the owner says that this is the car whose cameras were measured */
+    void metres(boolean on) {
+        engine.metres(on);
     }
 
     Around around() {

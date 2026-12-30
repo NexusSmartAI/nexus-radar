@@ -30,6 +30,8 @@ final class Rows {
         final TextView name;
         final TextView detail;
         private int shown;
+        /** Only in a choice: shows the value once more after it has changed by itself. */
+        Runnable again = () -> { };
 
         /** @param image 0 for none. @param end may be null */
         Row(Context c, int image, CharSequence title, View end, Runnable tap) {
@@ -90,10 +92,13 @@ final class Rows {
     static Row choice(LinearLayout l, int icon, int name, Supplier<String> value, Runnable next) {
         Context c = l.getContext();
         TextView now = Look.text(c, value.get(), Look.TEXT, R.color.accent);
-        return Look.add(l, new Row(c, icon, c.getText(name), now, () -> {
+        Runnable show = () -> Look.set(now, value.get());
+        Row row = Look.add(l, new Row(c, icon, c.getText(name), now, () -> {
             next.run();
-            now.setText(value.get());
+            show.run();
         }));
+        row.again = show;
+        return row;
     }
 
     /** Only shows; the row takes the tap. */

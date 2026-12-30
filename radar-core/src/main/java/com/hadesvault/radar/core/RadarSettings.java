@@ -25,6 +25,11 @@ public final class RadarSettings {
     public static final int DISPLAY_CAR = 0, DISPLAY_PICTURES = 1;
     /** TRAFFIC_AUTO: as the app around Radar says; without it nobody knows. */
     public static final int TRAFFIC_AUTO = 0, TRAFFIC_LEFT = 1, TRAFFIC_RIGHT = 2;
+    /**
+     * Whether this is the car whose cameras were measured. The 360 app of the maker is the same in many cars, so nothing tells it
+     * but the owner. METRES_ASK: he has not said anything, and then nothing is shown in metres.
+     */
+    public static final int METRES_ASK = 0, METRES_YES = 1, METRES_NO = 2;
     public static final int MAX_SOURCES = 8;
 
     public boolean noticeRead;
@@ -37,6 +42,7 @@ public final class RadarSettings {
     public int display = DISPLAY_CAR;
     /** On which side of the road one drives here. */
     public int traffic = TRAFFIC_AUTO;
+    public int metres = METRES_ASK;
     /** Start when the player starts, as far as Android allows it; with cameras it also asks for {@link #reverseChecked}. */
     public boolean startWithCar;
     /** The owner has tested that the reversing picture of the car comes while Radar runs. A new camera needs a new test. */
@@ -64,6 +70,7 @@ public final class RadarSettings {
         s.theme = number(m, "theme", s.theme, THEME_AUTO, THEME_NIGHT);
         s.display = number(m, "display", s.display, DISPLAY_CAR, DISPLAY_PICTURES);
         s.traffic = number(m, "traffic", s.traffic, TRAFFIC_AUTO, TRAFFIC_RIGHT);
+        s.metres = number(m, "metres", s.metres, METRES_ASK, METRES_NO);
         s.startWithCar = flag(m, "start_with_car", s.startWithCar);
         s.recorderSetUp = flag(m, "recorder_set_up", false);
         s.floating = flag(m, "floating", s.floating);
@@ -91,6 +98,7 @@ public final class RadarSettings {
         m.put("theme", theme);
         m.put("display", display);
         m.put("traffic", traffic);
+        m.put("metres", metres);
         m.put("start_with_car", startWithCar);
         m.put("reverse_checked", reverseChecked);
         m.put("recorder_set_up", recorderSetUp);
@@ -169,6 +177,20 @@ public final class RadarSettings {
     /** @param told what the app around Radar says */
     public Traffic traffic(Traffic told) {
         return traffic == TRAFFIC_LEFT ? Traffic.LEFT_HAND : traffic == TRAFFIC_RIGHT ? Traffic.RIGHT_HAND : told;
+    }
+
+    /** All four views of the recorder that was measured are there. Only then it makes sense to ask whether the car is the measured one. */
+    public boolean mayHaveMetres() {
+        int n = 0;
+        for (SourceConfig c : sources) if (c.checked && c.measured()) n++;
+        return n == SourceConfig.RECORDER_PLACES.length;
+    }
+
+    /** An edition that is made for the measured car says it instead of its owner, but never against him. @return true when that is new */
+    boolean inMeasuredCar() {
+        if (metres != METRES_ASK) return false;
+        metres = METRES_YES;
+        return true;
     }
 
     private static boolean flag(Map<String, ?> m, String key, boolean def) {

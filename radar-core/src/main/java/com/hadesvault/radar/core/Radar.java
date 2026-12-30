@@ -146,9 +146,9 @@ public final class Radar {
         sounder = new Sounder(t -> base.report("tone", t));
         base.io(() -> app.deleteSharedPreferences(OLD_CAR));
         signal = new TurnSignal(PlayerProps::get);
-        speed = new SpeedSource(app, kmh -> setMotion(motion.withSpeed(kmh)), bearing -> {
+        speed = new SpeedSource(app, kmh -> setMotion(motion.withSpeed(kmh)), (bearing, takenMs) -> {
             // The filtered speed has come just before. Unlike setMotion, this comes with each answer.
-            if (engine != null) engine.gps(motion.kmh, bearing);
+            if (engine != null) engine.gps(motion.kmh, bearing, takenMs);
         });
         hub = new SourceHub(app, new SourceHub.Listener() {
             @Override
@@ -559,6 +559,7 @@ public final class Radar {
         }
         engine.tune(settings.minScore(), on);
         engine.traffic(settings.traffic(told));
+        engine.metres(settings.metres == RadarSettings.METRES_YES);
     }
 
     private void applySources() {
@@ -625,17 +626,23 @@ public final class Radar {
         long now = SystemClock.elapsedRealtime();
         if (settings.traffic != RadarSettings.TRAFFIC_AUTO || now - toldMs < TRAFFIC_MS) return;
         toldMs = now;
+        readTraffic(null);
+    }
+
+    /** For a page that shows it while Radar does not run. Main thread. @param then main thread, after it was read */
+    public void readTraffic(Runnable then) {
         base.io(() -> {
             Traffic side = TrafficSide.told(context);
             main.post(() -> {
-                if (side == told) return;
+                boolean fresh = side != told;
                 told = side;
-                if (engine != null) engine.traffic(settings.traffic(told));
+                if (fresh && engine != null) engine.traffic(settings.traffic(told));
+                if (then != null) then.run();
             });
         });
     }
 
-    /** What the app around Radar says about it. Main thread, while Radar runs or has run. */
+    /** What the owner says, or the app around Radar as far as it was read, see {@link #readTraffic}. Main thread. */
     public Traffic traffic() {
         return settings.traffic(told);
     }

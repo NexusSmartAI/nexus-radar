@@ -126,8 +126,8 @@ The car from above, in the launcher and on **Live**:
 1. Is the speed state sensible under open sky, and unknown in a tunnel or garage? While driving, the camera set-up must not open.
 2. Switch **Leaving the lane** on under **Features**. On a road with clear lines over 60 km/h: does "Leaving the lane" change from waiting to working? Count right and false warnings, and warnings with the turn signal on.
    Let a passenger watch the large front picture: do the thin lines lie on the paint? Look at `road_ms` in the numbers.
-   With a 360 recorder a passenger looks at the car from above, never the driver. Count for ten minutes: vehicles of other lanes in the bright band, vehicles really ahead of you beside it, one vehicle drawn twice, the vehicle that follows you at a wrong distance, any arrow while you drive (there must be none), wrong arrows while you stand. Is the band clearly brighter than the rest in the sun and at night? Is the "?" understood without the guide?
-   **Settings**, **Side of the road**: in NexusDrive it says the side by itself once the map has found the country. Set it to "Not known" in the separate app: no arrow may come.
+   With a 360 recorder a passenger looks at the car from above, never the driver. The bright band is there only when **Settings**, **Lanes and places in metres** is on, and that is right only in the measured car. Count for ten minutes: vehicles of other lanes in the bright band, vehicles really ahead of you beside it, one vehicle drawn twice, the vehicle that follows you at a wrong distance, any arrow while you drive (there must be none), wrong arrows while you stand. Is the band clearly brighter than the rest in the sun and at night? Is the "?" understood without the guide?
+   **Settings**, **Side of the road**: in NexusDrive it says the side by itself once the map has found the country, also while Radar is stopped. Set it to "Not known" in the separate app: no arrow may come.
 3. After 30 and 60 minutes: is the player still quick? Is it hot? Does Radar still run?
 4. Switch the ignition off and on, also after a short stop: what does Radar do?
 

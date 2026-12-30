@@ -19,6 +19,9 @@ import com.hadesvault.radar.outside.ApproveActivity;
 
 /** Colours, display, speed, start with the car, floating window, and the way to "about" and to the fault report. */
 final class SettingsPage extends Page {
+    private Rows.Row side;
+    private Rows.Row metres;
+    private Switch metresOn;
     private Rows.Row speed;
     private Rows.Row floating;
     private Switch floatingOn;
@@ -52,10 +55,19 @@ final class SettingsPage extends Page {
                             : RadarSettings.DISPLAY_CAR;
                     a.radar().save();
                 }).detail(a.getText(R.string.set_display_text));
-        Rows.choice(l, R.drawable.ui_ic_turn, R.string.set_traffic, () -> traffic(o), () -> {
+        side = Rows.choice(l, R.drawable.ui_ic_turn, R.string.set_traffic, () -> traffic(o), () -> {
             o.traffic = o.traffic == RadarSettings.TRAFFIC_RIGHT ? RadarSettings.TRAFFIC_AUTO : o.traffic + 1;
             a.radar().save();
-        }).detail(a.getText(R.string.set_traffic_text));
+        });
+        side.detail(a.getText(R.string.set_traffic_text));
+        metres = null;
+        if (o.mayHaveMetres()) {
+            metresOn = Rows.toggle(a, false);
+            metres = Look.add(l, new Rows.Row(a, R.drawable.ui_ic_view_car, a.getText(R.string.set_metres), metresOn, () -> {
+                if (o.metres == RadarSettings.METRES_YES) setMetres(false);
+                else askCar();
+            }));
+        }
         speed = Rows.link(l, R.drawable.ui_ic_speed, R.string.set_speed, () -> {
             if (a.may(MainActivity.LOCATION[1])) a.openAppSettings();
             else a.ask(MainActivity.LOCATION);
@@ -99,10 +111,25 @@ final class SettingsPage extends Page {
     @Override
     void start() {
         update();
+        // Radar itself reads it only while it runs.
+        a.radar().readTraffic(side.again);
         a.radar().cameras(found -> {
             blind = found == null || found.isEmpty();
             update();
         });
+    }
+
+    /** In another car the lanes and places would be wrong, and nothing in the drawing would show it. */
+    private void askCar() {
+        new AlertDialog.Builder(a).setTitle(R.string.set_metres).setMessage(R.string.set_metres_check)
+                .setPositiveButton(R.string.set_metres_yes, (d, which) -> setMetres(true))
+                .setNegativeButton(R.string.set_metres_no, (d, which) -> setMetres(false)).show();
+    }
+
+    private void setMetres(boolean on) {
+        a.radar().settings().metres = on ? RadarSettings.METRES_YES : RadarSettings.METRES_NO;
+        a.radar().save();
+        update();
     }
 
     /** The window could lie over the factory reversing picture, so nobody may switch it on without knowing that. */
@@ -150,6 +177,10 @@ final class SettingsPage extends Page {
     private void update() {
         speed.detail(a.getText(a.may(MainActivity.LOCATION[1]) ? R.string.set_speed_on : R.string.set_speed_off));
         RadarSettings o = a.radar().settings();
+        if (metres != null) {
+            metresOn.setChecked(o.metres == RadarSettings.METRES_YES);
+            metres.detail(a.getText(o.metres == RadarSettings.METRES_YES ? R.string.set_metres_on : R.string.set_metres_off));
+        }
         if (withCar != null) {
             withCarOn.setChecked(o.startWithCar && !o.needsReverseTest());
             withCar.detail(a.getText(o.startWithCar && o.needsReverseTest() ? R.string.set_start_again

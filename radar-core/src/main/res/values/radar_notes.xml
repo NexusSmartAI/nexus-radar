@@ -2,4 +2,6 @@
 <resources>
     <!-- Whether Radar notes the moments at which it is not sure, see UnsureLog. An app that collects them says true. -->
     <bool name="radar_notes_unsure">false</bool>
+    <!-- Whether this edition is only for the car whose cameras were measured, see RadarSettings.metres. A public one says false. -->
+    <bool name="radar_measured_car">false</bool>
 </resources>

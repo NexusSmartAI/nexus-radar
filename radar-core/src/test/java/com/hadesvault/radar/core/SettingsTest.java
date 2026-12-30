@@ -48,6 +48,7 @@ public class SettingsTest {
         s.theme = RadarSettings.THEME_NIGHT;
         s.display = RadarSettings.DISPLAY_PICTURES;
         s.traffic = RadarSettings.TRAFFIC_RIGHT;
+        s.metres = RadarSettings.METRES_NO;
         s.setOn(FeatureId.LENS, false);
         s.setOn(FeatureId.LOW_OBSTACLE, true);
         RadarSettings back = RadarSettings.from(s.toMap());
@@ -75,6 +76,7 @@ public class SettingsTest {
         m.put("sensitivity", 99);
         m.put("display", 9);
         m.put("traffic", 3);
+        m.put("metres", true);
         m.put("s0_id", "x".repeat(65));
         m.put("s1_id", "cam:" + "x".repeat(SourceConfig.MAX_ID));
         m.put("s2_id", "cam:");
@@ -102,6 +104,7 @@ public class SettingsTest {
         assertEquals(1000, c.partRight);
         assertEquals(SourceConfig.NO_LINE, c.markRow);
         assertEquals(RadarSettings.THEME_AUTO, s.theme);
+        assertEquals(RadarSettings.METRES_ASK, s.metres);
         assertEquals(2, s.sensitivity);
         assertFalse(s.muted);
     }
@@ -183,6 +186,24 @@ public class SettingsTest {
         assertTrue(f.text().length() <= FaultFile.MAX_CHARS);
         String cut = FaultFile.shorten("# old\n" + "x".repeat(FaultFile.MAX_CHARS) + "\n# new\nend");
         assertEquals("# new\nend", cut);
+    }
+
+    /** Nothing tells Radar in which car it is. Only the owner does, or an edition that is made for one car. */
+    @Test
+    public void metresNeedTheWordOfTheOwner() {
+        RadarSettings s = new RadarSettings();
+        assertFalse(s.mayHaveMetres());
+        AutoSetUp.apply(s, true);
+        assertEquals("the app of the maker is no proof", RadarSettings.METRES_ASK, s.metres);
+        assertTrue(s.mayHaveMetres());
+        s.removeSource(SourceConfig.recorder(Place.LEFT).id);
+        assertFalse(s.mayHaveMetres());
+        assertTrue(s.inMeasuredCar());
+        assertEquals(RadarSettings.METRES_YES, s.metres);
+        assertFalse("said once is enough", s.inMeasuredCar());
+        s.metres = RadarSettings.METRES_NO;
+        assertFalse(s.inMeasuredCar());
+        assertEquals("never against the owner", RadarSettings.METRES_NO, s.metres);
     }
 
     /** The choice of the owner counts, else what the app around Radar has found out, else nobody knows. */

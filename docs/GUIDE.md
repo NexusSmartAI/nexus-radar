@@ -140,6 +140,9 @@ Tap **Show why** or the line of text on **Live**: **Cameras** then says the reas
 - **Near things in general.** In recordings only about half of the near ones had a mark at a given moment by day, and about a third at night.
 - **Close behind the left rear corner of your car.** The rear camera sees your own tail lamp there, and the detection takes it for a person, so Radar leaves out what it finds in that small corner. A child of less than about 1.2 m there can be hidden by this. Look yourself.
 
+**Lanes and places in metres.** The car from above can show the road with its lanes and each thing at its rough place. That needs to know where the cameras sit, and only one car was measured. Other cars can have the same 360 app with cameras at other places; things would then stand in a wrong lane.
+So it is off until you say under **Settings**, **Lanes and places in metres** that the cameras of your car sit like those: above the road about 70 cm in front, 125 cm at the rear and 120 cm under both mirrors. Without it, things are drawn at their side of the car. All alerts work without it.
+
 Radar does not stitch single cameras into a top view, does not show distances in metres, and controls nothing in the car.
 
 ## The live picture

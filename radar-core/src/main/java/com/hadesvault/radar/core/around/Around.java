@@ -114,11 +114,12 @@ public final class Around implements Places {
      * @param kmh       without a sign, NaN when not known
      * @param backwards the car drives backwards; GPS does not know it
      * @param bearing   in degrees clockwise from north, NaN when not known
-     * @param ms        when it came, on the clock of the pictures
+     * @param takenMs   when it was measured, on the clock of the pictures. A busy player hands it on late, and not always equally late
+     * @param ms        when it came
      */
-    public synchronized void gps(float kmh, boolean backwards, float bearing, long ms) {
+    public synchronized void gps(float kmh, boolean backwards, float bearing, long takenMs, long ms) {
         own.speed(ms, backwards ? -kmh : kmh);
-        own.turn(ms, course.turn(bearing, kmh, backwards, ms));
+        own.turn(ms, course.turn(bearing, kmh, backwards, takenMs));
     }
 
     /** @param kmh negative backwards, NaN when not known. @param ms when it was measured, on the clock of the pictures */

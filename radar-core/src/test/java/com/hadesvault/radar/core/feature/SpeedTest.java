@@ -5,6 +5,8 @@
 package com.hadesvault.radar.core.feature;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -62,6 +64,26 @@ public class SpeedTest {
     public void answersInTheWrongOrderAreIgnored() {
         at(5, 30);
         assertEquals(30, f.position(20, NO, 5, 4000, 5200), 0.01f);
+    }
+
+    /** The course of a refused answer must not turn the picture of the road either. */
+    @Test
+    public void saysWhetherItTookTheAnswer() {
+        assertFalse(f.took());
+        at(5, 30);
+        assertTrue(f.took());
+        f.position(8, NO, 5, 4000, 5200);
+        assertFalse("older than the last one", f.took());
+        f.position(8, NO, 80, 6000, 6100);
+        assertFalse("too rough", f.took());
+        f.position(8, NO, 5, 6000, 9500);
+        assertFalse("too late", f.took());
+        f.position(NO, NO, 5, 7000, 7100);
+        assertFalse("no speed", f.took());
+        at(6, 150);
+        assertFalse("not believed yet", f.took());
+        at(7, 31);
+        assertTrue(f.took());
     }
 
     @Test

@@ -20,7 +20,9 @@ public final class SettingsStore {
     public static synchronized RadarSettings read(Context c) {
         RadarSettings s = RadarSettings.from(prefs(c).getAll());
         AutoSetUp.Done done = AutoSetUp.apply(s, MakerApp.find(c) != null);
-        if (done == AutoSetUp.Done.NOTHING) return s;
+        // Saved, so that it stays when the public edition is installed over this one.
+        boolean car = c.getResources().getBoolean(R.bool.radar_measured_car) && s.inMeasuredCar();
+        if (done == AutoSetUp.Done.NOTHING && !car) return s;
         write(c, s);
         if (done == AutoSetUp.Done.REPLACED) {
             // One line in the report instead of a question.
