@@ -11,6 +11,8 @@ PARTS = ("train", "val", "test")
 # Written into split.json by hand only: a second test part whose drive is also in the training, so weaker proof. The end of
 # a long drive after a gap; its pictures have a session name of their own. Reported apart, never together with test.
 LATE = "day_test"
+# Also only by hand: pictures of no use for any part, such as those of the gap before a second test part.
+UNUSED = "unused"
 SHARES = {"train": 0.7, "val": 0.1, "test": 0.2}
 TRIES = 3000
 
@@ -46,7 +48,7 @@ def cost(plan, sessions, totals):
 
 def make(sessions, fixed=None, seed=1):
     """@param fixed sessions of an earlier split: they stay where they are, so that the test stays honest"""
-    late = {s: p for s, p in (fixed or {}).items() if p == LATE}
+    late = {s: p for s, p in (fixed or {}).items() if p in (LATE, UNUSED)}
     sessions = {s: p for s, p in sessions.items() if s not in late}
     fixed = {s: p for s, p in (fixed or {}).items() if s in sessions}
     if len(sessions) < 3:
@@ -80,7 +82,7 @@ def make(sessions, fixed=None, seed=1):
 
 def check_plan(value):
     plan = value.get("sessions") if isinstance(value, dict) else None
-    if not isinstance(plan, dict) or any(p not in (*PARTS, LATE) for p in plan.values()):
+    if not isinstance(plan, dict) or any(p not in (*PARTS, LATE, UNUSED) for p in plan.values()):
         raise Problem("split.json is damaged")
     return plan
 

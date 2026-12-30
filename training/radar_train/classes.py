@@ -23,6 +23,8 @@ PRIVATE = (FACE, PLATE)
 # poles, walls, signs. "object" is here only what stands in the way or can be moved: cone, bin, barrier post, big stone.
 ROUND_CLASSES = ("person", "bicycle", "motorcycle", "three_wheeler", "car", "van", "truck", "bus", "vehicle", "animal",
                  "object", UNCLEAR)
+# What a model learns: everything, or only what was labelled in the first round. The order is the one of the answers of the model.
+SETS = {"all": MODEL_CLASSES, "round": tuple(c for c in ROUND_CLASSES if c != UNCLEAR)}
 # On the sheets for checking.
 LETTERS = dict(zip(ROUND_CLASSES, ("P", "BI", "M", "3W", "C", "V", "T", "B", "VH", "A", "O", "U")))
 
@@ -91,7 +93,7 @@ def plain(name):
     return PLAIN.get(GROUPS[name], name)
 
 
-def too_rare(boxes, sessions, fewest=FEWEST):
+def too_rare(boxes, sessions, fewest=FEWEST, fewest_sessions=FEWEST_SESSIONS):
     """@param boxes, sessions how many of each class are in the training part @return the classes that learn the plain word"""
     return {c for c in MODEL_CLASSES if plain(c) != c
-            and (boxes.get(c, 0) < fewest or sessions.get(c, 0) < FEWEST_SESSIONS)}
+            and (boxes.get(c, 0) < fewest or sessions.get(c, 0) < fewest_sessions)}

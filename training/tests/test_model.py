@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 from radar_train import __main__ as program
-from radar_train import card, classes, detect, export, report, train, weights
+from radar_train import card, classes, detect, export, report, weights
 from radar_train.common import REPO, Problem, data_dir, read_json, read_lines, save_picture, sha256, write_json, write_lines, write_text
 
 from .helper import FolderTest
@@ -82,11 +82,11 @@ class DetectTest(FolderTest):
     def test_decode_and_select(self):
         car, truck = (classes.MODEL_CLASSES.index(c) for c in ("car", "truck"))
         raw = self.raw(416, [(104, 208, 208, 416, car, 0.9), (120, 208, 216, 416, truck, 0.7), (10, 10, 60, 60, 0, 0.2)], N)
-        found = detect.select(*detect.decode(raw, 416), detect.OWN_NAMES, 0.05)
+        found = detect.select(*detect.decode(raw, 416), dict(enumerate(classes.MODEL_CLASSES)), 0.05)
         # The truck is the same object as the car.
         self.assertEqual(["car", "person"], [f["class"] for f in found])
         np.testing.assert_allclose([0.25, 0.5, 0.5, 1.0], found[0]["box"], atol=1e-4)
-        self.assertEqual(1, len(detect.select(*detect.decode(raw, 416), detect.OWN_NAMES, 0.5)))
+        self.assertEqual(1, len(detect.select(*detect.decode(raw, 416), dict(enumerate(classes.MODEL_CLASSES)), 0.5)))
 
     def test_bad_output_is_refused(self):
         good = self.raw(416, [], N)
@@ -211,6 +211,15 @@ class WeightTest(FolderTest):
         self.assertIs(w, out["backbone.x"])
         self.stops("not YOLOX weights", weights.convert, {"x": w})
         self.stops("80 classes", weights.pick, w[:5], b[:5])
+        few = weights.convert(state, classes.SETS["round"])["head.cls_preds.1.bias"]
+        self.assertEqual([0, 1, 3, 2, 2, 2, 7, 5, 7, 19], few[:10].tolist())  # person, bicycle, motorcycle, three-wheeler as car ...
+
+    def test_blend(self):
+        a = {"w": np.array([0, 4], np.float32), "n": np.array(3)}
+        b = {"w": np.array([2, 0], np.float32), "n": np.array(9)}
+        out = weights.blend(a, b, 0.75)
+        self.assertEqual(([1.5, 1.0], 9, np.float32), (out["w"].tolist(), int(out["n"]), out["w"].dtype))
+        self.stops("not of the same model", weights.blend, a, {"w": b["w"]}, 0.5)
 
 
 class Tensor:
@@ -291,19 +300,21 @@ class ExportTest(FolderTest):
         self.report = self.dir / "report.json"
         write_json(self.report, {"model": export.model_mark(self.model), "text": "| person | 3 |"})
         self.facts = self.dir / "card.json"
+        self.form = {"form": "strip", "size": [480, 160], "classes": list(classes.MODEL_CLASSES), "plain_instead": []}
         self.card(licence="Apache 2.0")
 
     def card(self, **more):
         write_json(self.facts, {**dict.fromkeys(card.FACTS, "made for a test"), **more})
 
     def pack(self):
-        return export.package(self.model, self.report, self.facts, target=self.target)
+        return export.package(self.model, self.report, self.facts, self.form, self.target)
 
     def test_package_and_checksums(self):
         self.pack()
         p = dict(line.split("=") for line in (self.target / "model.properties").read_text().splitlines())
         self.assertEqual(sha256(self.target / "radar.onnx"), p["sha256.1"])
-        self.assertEqual("stretch", p["fit"])
+        # The app must not stretch what it shows to a model that has only seen true shapes.
+        self.assertEqual("letterbox", p["fit"])
         self.assertEqual(sha256(self.target / "labels.txt"), p["labels.sha256"])
         self.assertNotIn(b"\r", (self.target / "model.properties").read_bytes())
         self.assertIn("| person | 3 |", (self.models / "MODEL_CARD.md").read_text("utf-8"))
@@ -316,12 +327,22 @@ class ExportTest(FolderTest):
         self.stops("radar.onnx has changed", export.check_sums, self.models)
 
     def test_a_class_that_was_not_learned_is_not_in_the_labels(self):
-        export.package(self.model, self.report, self.facts, ["van", "kerb"], self.target)
+        self.form.update(form="stretch", size=[416, 416], plain_instead=["kerb", "van"])
+        self.pack()
+        self.assertIn("fit=stretch\n", (self.target / "model.properties").read_text())
         names = (self.target / "labels.txt").read_text().split("\n")
         self.assertEqual(len(classes.MODEL_CLASSES), len(names))
         self.assertEqual(("vehicle", "object"), tuple(names[classes.MODEL_CLASSES.index(c)] for c in ("van", "kerb")))
         self.assertNotIn("van", names)
-        self.assertIn("van (as vehicle)", (self.models / "MODEL_CARD.md").read_text("utf-8"))
+        card_text = (self.models / "MODEL_CARD.md").read_text("utf-8")
+        self.assertIn("van (as vehicle)", card_text)
+        self.assertIn("416x416", card_text)
+
+    def test_the_classes_of_the_first_round(self):
+        self.form["classes"] = list(classes.SETS["round"])
+        self.pack()
+        self.assertEqual("person bicycle motorcycle three_wheeler car van truck bus vehicle animal object",
+                         " ".join((self.target / "labels.txt").read_text().split("\n")))
 
     def test_refuses_other_reports_and_files(self):
         self.model.write_bytes(b"\x08\x08 images")
@@ -367,18 +388,13 @@ class ProgramTest(FolderTest):
                 self.assertEqual(1, code)
                 self.assertTrue(text.startswith("Stopped: "), text)
 
-    def test_train_command(self):
-        for part in ("train", "val"):
-            write_json(self.data / "coco" / "annotations" / f"{part}.json", {})
-        self.assertIn("form.json is missing", self.call("train", "--dry")[1])
+    def test_what_train_refuses(self):
+        for words, args in (("--weights, or --scratch", []), ("use --freeze none", ["--scratch"]), ("no file", ["--weights", "none.pth"]),
+                            ("Batch 1 to 256", ["--scratch", "--batch", "0"]), ("Not a usable name", ["--scratch", "--name", "../x"]),
+                            ("train.json is missing", ["--scratch", "--freeze", "none"])):
+            with self.subTest(args):
+                self.assertIn(words, self.call("train", *args)[1])
+        write_json(self.data / "coco" / "annotations" / "train.json", {})
+        self.assertIn("form.json is missing", self.call("train", "--scratch", "--freeze", "none")[1])
         write_json(self.data / "coco" / "form.json", {"form": "strip", "size": [480, 160], "plain_instead": []})
-        self.assertIn("--weights, or --scratch", self.call("train", "--dry")[1])
-        code, text = self.call("train", "--scratch", "--batch", "8", "--dry")
-        self.assertEqual(0, code)
-        self.assertIn("-b 8 --fp16", text)
-        self.assertIn("480x160", text)
-        self.stops("batch", train.command, None, 0, False, True)
-
-    def test_scripts_for_the_other_pc_are_valid_python(self):
-        path = Path(train.EXP)
-        compile(path.read_text("utf-8"), path.name, "exec")
+        self.assertIn("form.json is damaged", self.call("train", "--scratch", "--freeze", "none")[1])

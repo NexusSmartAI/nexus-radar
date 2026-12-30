@@ -235,10 +235,44 @@ class LabelTest(FolderTest):
             image = notes["images"][1]["file_name"]
             picture = np.asarray(load_picture(self.data / "coco" / part / image))
             self.assertEqual((416, 416, 3), picture.shape)
-            self.assertLess(np.abs(picture[:, :200].astype(int) - 114).max(), 4)  # unclear: painted over
+            # What nobody can tell is painted over for the training. What is measured stays as the app sees it.
+            self.assertEqual(part == "train", np.abs(picture[:, :200].astype(int) - 114).max() < 4)
         key = self.items[0]["id"]
         write_text(self.data / "labels" / f"{key}.txt", "")
         self.stops("was not blurred with its present labels", prepare.run, self.data, form="stretch")
+
+    def test_the_classes_of_the_first_round(self):
+        self.ready()
+        privacy.run(self.data)
+        split.run(self.data)
+        done = prepare.run(self.data, form="stretch", fewest=1, fewest_sessions=1, learn="round", only=("train", "val"))
+        self.assertEqual({"train", "val"}, set(done["parts"]))
+        self.assertFalse((self.data / "coco" / "test").exists())
+        names = prepare.read_form(self.data)["classes"]
+        self.assertEqual((11, "three_wheeler"), (len(names), names[3]))
+        notes = read_json(self.data / "coco" / "annotations" / "train.json")
+        self.assertEqual({1, 4}, {a["category_id"] for a in notes["annotations"]})
+        self.assertEqual([[0, 0, 0.5, 1]], read_lines(self.data / "coco" / "val.jsonl")[1]["unclear"])
+        self.label({self.crops(1, "car1-s0009")[0]: f"{number('kerb')} .5 .5 .2 .2"})
+        self.stops("does not have: kerb", prepare.run, self.data, form="stretch", learn="round")
+
+    def test_only_heads_that_could_be_recognised(self):
+        self.ready()
+        split.run(self.data)
+        prepare.run(self.data, form="stretch", heads="large", only=("train",))  # without the step blur
+        key = next(t["id"] for t in read_lines(self.data / "coco" / "train.jsonl") if t["boxes"])
+        small = np.asarray(prepare.stretch(load_picture(self.data / "crops" / f"{key}.jpg"), (416, 416))).astype(int)
+        made = np.asarray(load_picture(self.data / "coco" / "train" / f"{key}.jpg")).astype(int)
+        # The person is 0.8 of the picture high, so the upper part of the box is without detail; the rest is not touched.
+        self.assertGreater(np.abs(small - made)[60:120, 140:270].mean(), 1)
+        self.assertLess(np.abs(small - made)[200:].mean(), 1)
+        self.assertTrue(privacy.recognisable(("face", 0, 0, 0.1, 0.15), 160))
+        self.assertFalse(privacy.recognisable(("face", 0, 0, 0.1, 0.14), 160))
+
+    def test_nothing_with_a_name_is_painted_over(self):
+        pixels = np.zeros((100, 200, 3), np.uint8)
+        prepare.cover_unclear(pixels, [("unclear", 0, 0, 0.5, 1), ("car", 0.25, 0, 0.75, 0.5)])
+        self.assertEqual((114, 0, 114, 0), (pixels[10, 10, 0], pixels[10, 60, 0], pixels[80, 60, 0], pixels[80, 150, 0]))
 
     def test_metadata_does_not_survive(self):
         key = self.crops(1)[0]
@@ -276,6 +310,9 @@ class SplitTest(FolderTest):
         self.assertEqual(plan, split.make(s))
 
     def test_old_sessions_stay(self):
+        plan = split.make(self.sessions(5), {"s0": split.UNUSED, "s1": split.LATE})
+        self.assertEqual((split.UNUSED, split.LATE), (plan["s0"], plan["s1"]))
+        self.assertEqual(plan, split.check_plan({"sessions": plan}))
         first = split.make(self.sessions(10))
         second = split.make(self.sessions(20), first)
         self.assertEqual(first, {k: second[k] for k in first})

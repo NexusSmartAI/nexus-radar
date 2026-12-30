@@ -107,7 +107,7 @@ def text(counts, pictures, false, sessions, min_score):
     parts = [f"{n} test pictures of {sessions} sessions that were not used for training. Answers below a score of "
              f"{min_score} are ignored. \"Missed\" means that no box of the same kind (person, cycle, vehicle, animal, sign, "
              f"other thing) overlaps the object by {MATCH:.0%}. \"Near\" means big enough, for its kind, for the app to warn. "
-             "Heads and number plates were blurred in these pictures.",
+             "The pictures are as the app sees them.",
              "### All\n\n" + table(_rows(counts, ("all", "all")))]
     for title, dim, values in (("View", "view", VIEWS), ("Light", "light", LIGHTS), ("Speed in km/h", "speed", BANDS)):
         for v in values:

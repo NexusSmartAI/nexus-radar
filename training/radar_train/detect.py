@@ -10,6 +10,7 @@ from PIL import Image
 from .classes import COCO80, COCO_PLAIN, GROUPS, LABEL_CLASSES, MODEL_CLASSES
 from .common import Problem, by_id, load_picture, need_name, read_lines, sha256, write_lines, write_text
 from .labels import format_boxes
+from .network import build, need
 from .weights import load_model
 
 # Names inside the ONNX file, the same as in the published YOLOX models.
@@ -111,23 +112,20 @@ def select(boxes, scores, classes, names, min_score):
 
 
 COCO_NAMES = {**{number: name for name, number in COCO80.items()}, **COCO_PLAIN}
-OWN_NAMES = dict(enumerate(MODEL_CLASSES))
 
 
 class TorchModel:
-    """A YOLOX model in PyTorch. Not run yet, see the guide."""
+    """A YOLOX model in PyTorch: one of ours with so many classes, or a published one by its name."""
 
-    def __init__(self, checkpoint, exp_file=None, exp_name=None, size=None):
-        try:
-            import torch
-            from yolox.exp import get_exp
-        except ImportError as e:
-            raise Problem(f"{e.name} is not installed. See the guide, part 'PC for training'.") from None
-        self.torch = torch
-        exp = get_exp(None if exp_file is None else str(exp_file), exp_name)
-        self.size = size or tuple(exp.test_size[::-1])
+    def __init__(self, checkpoint, classes=None, exp_name=None, size=None):
+        self.torch = torch = need()[0]
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        model = exp.get_model()
+        if exp_name is None:
+            self.size, model = size, build(classes)
+        else:
+            from yolox.exp import get_exp
+            exp = get_exp(None, exp_name)
+            self.size, model = size or tuple(exp.test_size[::-1]), exp.get_model()
         state = load_model(torch, checkpoint)
         try:
             model.load_state_dict(state)
@@ -143,9 +141,10 @@ class TorchModel:
 
 
 class OnnxModel:
-    """The file that goes into the app, run with the same library as there. Not run yet, see the guide."""
+    """The file that goes into the app, run with the same library as there."""
 
-    def __init__(self, path, size):
+    def __init__(self, path, size, threads=0):
+        """@param threads 0: as many as the library likes"""
         os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # Before the library is loaded; it would report its use to its maker.
         try:
             import onnxruntime
@@ -154,7 +153,9 @@ class OnnxModel:
         onnxruntime.disable_telemetry_events()
         self.size = size
         try:
-            self.session = onnxruntime.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+            options = onnxruntime.SessionOptions()
+            options.intra_op_num_threads = threads
+            self.session = onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
         except Exception as e:  # The library has its own kinds of errors.
             raise Problem(f"onnxruntime cannot load the model: {str(e)[:300]}") from None
 
@@ -174,14 +175,14 @@ def prelabel(data, model, min_score=0.35):
     return {"views": len(crops), "suggested_boxes": count}
 
 
-def predict(data, model, model_mark, part="test", min_score=0.05):
+def predict(data, model, model_mark, names=MODEL_CLASSES, part="test", min_score=0.05):
     """Step 9: the answers for one part of the data, for the report. Low scores stay, so that limits can be compared."""
     folder = data / "coco"
     truth = by_id(read_lines(folder / f"{part}.jsonl"), f"{part}.jsonl")
     out = [{"model": model_mark, "truth": sha256(folder / f"{part}.jsonl"), "part": part}]
     for key in truth:
         x, _ = to_input(load_picture(folder / part / f"{key}.jpg"), model.size, keep_shape=False)
-        out.append({"id": key, "boxes": select(*decode(model(x), model.size), OWN_NAMES, min_score)})
+        out.append({"id": key, "boxes": select(*decode(model(x), model.size), dict(enumerate(names)), min_score)})
     write_lines(data / f"predictions-{part}.jsonl", out)
     return {"pictures": len(truth), "boxes": sum(len(o["boxes"]) for o in out[1:])}
 

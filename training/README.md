@@ -25,8 +25,9 @@ python -m unittest discover -t . -s tests
 All commands below are run in this folder. `python -m radar_train STEP --help` explains each step.
 
 For the steps marked **[PC for training]** also install, in this order: torch for your graphics card (command on pytorch.org),
-YOLOX from its source (`git clone https://github.com/Megvii-BaseDetection/YOLOX`, then `pip install -v -e .` in it),
-and `requirements-train.txt`.
+and `requirements-train.txt`. YOLOX: `git clone https://github.com/Megvii-BaseDetection/YOLOX`, then either `pip install -v -e .` in it, or only put its
+folder into the variable `PYTHONPATH`. Only its network and its loss are used, so its tensorboard is not needed.
+`measure` also needs a JDK (`javac` and `java`).
 A graphics card with 6 GB should do for YOLOX-Nano; if memory runs out, use a smaller `--batch`.
 
 ## The short way, with videos of the player's recorder
@@ -204,10 +205,15 @@ python -m radar_train prepare
   it after each change of the labels; `prepare` insists on it.
 - `split` shares out whole sessions, about 70 % training, 10 % validation, 20 % test, and tries to have each class, view and light everywhere.
   At least 3 sessions are needed. Later sessions are added; earlier ones never change place. Collect what is in `not_in_test`.
-- `prepare` makes strips of 480x160, exactly what the app gives to the network. `--form stretch` is for views from the screen: 416x416, stretched.
-  `package` writes `fit=stretch`. One model learns one form. (The published model in the app has `fit=letterbox`, because it was trained in that way.)
+- `prepare` makes strips of 480x160, as soft as those that the app gives to the network. `--form stretch` is for views from the screen: 416x416, stretched.
+  One model learns one form. `package` writes `fit=letterbox` for strips, because such a model has only seen true shapes, and `fit=stretch` for the other form.
+- `--classes round`: the model learns only the 11 classes of the sheets, see 5b. Use it for labels from sheets: with all 27 classes it would learn that poles, kerbs and signs are nothing.
+- `--heads large` needs no step `blur`. It blurs a head only when it could be recognised in the small strip (a person of half its height or more). The usual `all` blurs each head in the large
+  picture. That is the safer way for the people in it, but the model then sees every person with a field of large squares, and the app never shows it such a one.
+- Only the training pictures are blurred and painted over. What is measured stays as the app sees it, else the numbers would be too good.
+- `--parts train val` leaves the test part away until it is needed.
 - A class with fewer than 100 boxes in the training part, or from fewer than 5 drives, is **trained as its plain word** (`van` as `vehicle`, `cat` as `animal`, `pothole` as
-  `object`). `prepare` names these classes; `--fewest` changes the number. So the model does not guess a name that it has hardly seen.
+  `object`). `prepare` names these classes; `--fewest` and `--fewest-drives` change the numbers. So the model does not guess a name that it has hardly seen.
 
 ## How many examples
 Boxes that a person has checked, estimated. Only the test report decides.
@@ -249,21 +255,36 @@ and without other drives there is no honest test. So a training with these video
 ## 7. Train [PC for training]
 ```
 python -m radar_train start-weights --weights yolox_nano.pth
-python -m radar_train train --weights runs/start.pth
+python -m radar_train train --weights runs/start.pth --name first --freeze first --epochs 40
 ```
 `yolox_nano.pth` comes from the YOLOX releases page. `start-weights` keeps what it knows about our classes. Three-wheeler and van begin as a copy of car, vehicle of truck,
 animal of cow, road_sign of stop sign; what is in no published class, such as cone, pole, kerb, pothole, begins at zero.
-With `--scratch` instead of `--weights` nothing published is used (see licences), but then far more pictures are needed.
-Settings are in `radar_nano.py`. The best model is `runs/radar_nano/best_ckpt.pth`.
+With `--scratch --freeze none` instead of `--weights` nothing published is used (see licences), but then far more pictures are needed.
+- Network and loss are those of YOLOX, the loop is ours (`train.py`): all pictures lie on the graphics card and are changed there (`augment.py`), so there are no helper programs.
+- `--freeze`: `always` keeps the part that sees shapes as it was after 118000 photos, `first` for the first fifth of the time, `none` never.
+- The answers are the mean of the weights of the last epochs. In the last 15 % the pictures are only mirrored and a bit brighter or darker.
+- Pictures with something rare come up to three times as often. `--mosaics 0.5` puts four strips together in half of the batches.
+- `--minutes 25` ends in time: the plan of the learning rate is shortened, not cut off.
+- `blend --start runs/start.pth --weights runs/first/last.pth --share 0.75 --out runs/first-75/last.pth` goes a part of the way back to the start weights. What the few pictures did not
+  show, such as cows, is remembered better so.
+- `runs/NAME/last.pth` are the weights, `training.json` the loss of each epoch.
 
-## 8. Export and test [PC for training]
+## 8. Export, compare and test [PC for training]
 ```
-python -m radar_train to-onnx --weights runs/radar_nano/best_ckpt.pth
-python -m radar_train predict --model runs/onnx/radar.onnx
+python -m radar_train to-onnx --weights runs/first/last.pth --name first
+python -m radar_train measure --radar .. --models present/yolox_nano.onnx runs/onnx/first/radar.onnx
+python -m radar_train prepare ...                                              (now with the test parts)
+python -m radar_train measure --radar .. --models present/yolox_nano.onnx runs/onnx/first/radar.onnx --parts test day_test --final
+python -m radar_train predict --model runs/onnx/first/radar.onnx
 python -m radar_train report
 ```
-- `to-onnx` also makes the sizes of the file free, as the app needs it, and compares the answers of both forms on validation pictures and stops if they differ.
+- `to-onnx` writes `radar.onnx` and `labels.txt`. The file has the same steps inside as the published one. It also makes the sizes free, as the app needs it, and compares the answers
+  of both forms on validation pictures and stops if they differ.
 - `start-weights` and `to-onnx` need torch 2.5 or later.
+- `measure` compares models by what **the app** makes of their answers. It compiles the Java classes of the folder `--radar` and asks them: names, riders, own car, doubles, objects that are
+  in the way, and the real limits. So a model with 80 classes and one with 11 can be compared. The first model is the present one; copy it with its `labels.txt` into a folder of its own.
+  It prints which one is the best by a fixed rule, see `choose` in `measure.py`, and writes `runs/measured/val.md`.
+- The test parts can be measured once: `--final`. Everything must be decided before.
 - `free-shape --model a.onnx --out b.onnx` lets a finished file take pictures of each size, without any library. The published model in the app was changed with it.
 - `predict` tests the exported file with the library of the app, so exactly what the app will run.
 - `runs/report.md`: misses for each class, view, light and speed, with the rate that is still possible for so few objects.
@@ -321,6 +342,8 @@ leave out `prelabel`, and write "none" for the start weights in the model card.
 - `names`, learned from 811 things that were named by eye, mostly hard cases, and tested with other videos than it had learned from: 74 of 74 things that it surely called three-wheeler were some,
   but it was that sure of less than half of them; at the limit that `join` uses about nine of ten are right. Vans stay hard: 34 of 66 found.
 - Two sheets (12 strips) were corrected as a trial: 46 changes for 92 suggested boxes. So the suggestions alone are not good enough for training.
-- **Never run:** the window of `lanes`; labelImg; the import of an export from a car; `prelabel`, `start-weights`, `train`, `to-onnx`, `predict` with a real model, and `radar_nano.py`.
-  Their plain mathematics is tested. Expect small repairs at the first run.
+- Run with torch 2.11, onnx 1.24, onnxruntime 1.32 and a laptop card with 6 GB: `start-weights`, `train`, `blend`, `to-onnx`, `measure` with the training and validation parts of the first round.
+  An epoch of 2000 strips took 26 seconds with two trainings side by side, each with 0.7 GB on the card and a batch of 16.
+- Windows 11 slows programs without a window down. The steps switch this off for themselves (`full_speed`); else a training takes about eight times as long.
+- **Never run:** the window of `lanes`; labelImg; the import of an export from a car; `prelabel`; `predict`, `report` and `package` with a model of our own.
 - The numbers for training length, learning rate and amount of pictures are estimates.
