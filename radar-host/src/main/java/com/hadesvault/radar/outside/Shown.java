@@ -132,8 +132,9 @@ final class Shown {
     /** The worst of all live pictures. */
     static int detection(List<Banner> live) {
         if (live.isEmpty()) return DETECTION_UNKNOWN;
-        // Too slow counts as stopped: another app must not say that the detection is running.
-        if (live.contains(Banner.STOPPED) || live.contains(Banner.DETECTION_OFF) || live.contains(Banner.TOO_SLOW)) {
+        // Too slow, or left out because of that, counts as stopped: another app must not say that the detection is running.
+        if (live.contains(Banner.STOPPED) || live.contains(Banner.DETECTION_OFF) || live.contains(Banner.TOO_SLOW)
+                || live.contains(Banner.SELDOM)) {
             return RadarContract.DETECTION_STOPPED;
         }
         if (live.contains(Banner.NOT_AVAILABLE)) return RadarContract.DETECTION_NOT_AVAILABLE;

@@ -16,7 +16,7 @@ import java.util.List;
  * Which view the detector looks at next, and when. The {@link Situation} gives each side of the car its share of all looks, and
  * the views get their turns by these shares: each one saves up its share with every look, and the one that has saved most goes
  * next. So the order holds also on a slow player where every view would like to be looked at sooner, and no view is ever left
- * out. The same view never comes twice in a row while another one waits.
+ * out, except by {@link #regular(int)}. The same view never comes twice in a row while another one waits.
  *
  * <p>For a while a view can move up one place: something close, approaching or moving is in it, it stands large on the live page,
  * or it is a side and the turn signal is on. In a standing car a view in which nothing has changed since its last look is left
@@ -51,6 +51,8 @@ public final class LookPlan {
     private static final long USEFUL_MOST_MS = 4000;
     private static final long NEVER = Long.MIN_VALUE / 2;
     private static final int PLACES = Place.values().length;
+    /** For {@link #regular(int)}: no view is left out. */
+    public static final int ALL = PLACES;
 
     private static final class View {
         final String id;
@@ -129,11 +131,19 @@ public final class LookPlan {
         for (View v : views) v.saved = v.place == p ? 1 : Math.min(v.saved, 0.9f);
     }
 
-    /** @param views on a slow player not all: see PlayerSpeed. The first ones in the order of the moment are meant */
+    /** @param views on a slow player not all, see PlayerSpeed; {@link #ALL} else. The first ones in the order of the moment are meant */
     public synchronized void regular(int views) {
         if (Math.max(1, views) == regular) return;
         regular = Math.max(1, views);
         next = null;
+    }
+
+    /** This view gets no looks now, only because the player is too slow for all of them. */
+    public synchronized boolean seldom(String id) {
+        View v = regular < places ? find(id) : null;
+        if (v == null) return false;
+        for (int k = regular; k < places; k++) if (order[k] == v.place) return true;
+        return false;
     }
 
     /** What the driver is about to do. The signal says only that it is on, so both sides move up. */

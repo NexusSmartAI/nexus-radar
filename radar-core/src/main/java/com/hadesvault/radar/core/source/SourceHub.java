@@ -237,6 +237,11 @@ public final class SourceHub {
         plan.startsAlone();
     }
 
+    /** The player is hot or short of memory. */
+    public boolean strained() {
+        return strain != Strain.NONE;
+    }
+
     /** Another app has taken a camera, or uses one since Radar has started. It may be the factory reversing view. */
     public boolean otherApp() {
         return plan.otherApp(now());

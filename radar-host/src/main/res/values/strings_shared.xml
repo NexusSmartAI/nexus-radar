@@ -97,6 +97,7 @@
     <string name="state_starting">Detection is starting</string>
     <string name="state_stopped">Detection stopped</string>
     <string name="state_too_slow">The player is too slow to look at this picture in time</string>
+    <string name="state_seldom">The player is too slow for all pictures, and others matter more now</string>
     <string name="state_watching">Detection is running</string>
 
     <string name="feature_close_objects">People, animals and vehicles close to the car</string>

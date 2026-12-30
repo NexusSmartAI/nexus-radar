@@ -48,6 +48,17 @@ public class AnswerWatchTest {
         assertEquals(800, watch.gapMs());
     }
 
+    @Test
+    public void theTimeWithoutTurnsIsNoFault() {
+        gaps(500, 800, 800, 800);
+        now += 60_000;
+        assertTrue(watch.tooSlow(now, USEFUL));
+        watch.again();
+        assertFalse(watch.tooSlow(now, USEFUL));
+        assertEquals(0, watch.gapMs());
+        assertFalse(gaps(500, 800));
+    }
+
     /** The fourth view has few looks by plan. When the plan changes, its old gaps are not held against it. */
     @Test
     public void eachGapIsMeasuredAgainstItsOwnPlan() {

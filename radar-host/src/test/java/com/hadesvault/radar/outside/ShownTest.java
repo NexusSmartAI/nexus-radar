@@ -26,6 +26,7 @@ public class ShownTest {
         assertEquals(RadarContract.DETECTION_NOT_AVAILABLE, Shown.detection(Arrays.asList(Banner.NOT_AVAILABLE)));
         assertEquals(RadarContract.DETECTION_STOPPED, Shown.detection(Arrays.asList(Banner.DETECTION_OFF)));
         assertEquals(RadarContract.DETECTION_STOPPED, Shown.detection(Arrays.asList(Banner.WATCHING, Banner.TOO_SLOW)));
+        assertEquals(RadarContract.DETECTION_STOPPED, Shown.detection(Arrays.asList(Banner.WATCHING, Banner.SELDOM)));
         assertEquals(RadarContract.DETECTION_STOPPED, Shown.detection(Arrays.asList(Banner.WARNING, Banner.STOPPED)));
     }
 

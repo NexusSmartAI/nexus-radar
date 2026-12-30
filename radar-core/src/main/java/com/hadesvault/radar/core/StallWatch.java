@@ -17,10 +17,11 @@ public final class StallWatch {
     private static final long NEVER = Long.MIN_VALUE;
 
     /**
-     * Two do not come from here, but from the engine. FROZEN: pictures come, but always the same one, see FrozenWatch.
-     * TOO_SLOW: answers come, but so rarely that they are of little use.
+     * Three do not come from here, but from the engine. FROZEN: pictures come, but always the same one, see FrozenWatch.
+     * TOO_SLOW: answers come, but so rarely that they are of little use. SELDOM: pictures come, but by plan nobody looks at
+     * them, because the player is too slow for all views and others matter more now. That is no fault.
      */
-    public enum State { STARTING, RUNNING, NO_FRAMES, FROZEN, NO_RESULTS, TOO_SLOW }
+    public enum State { STARTING, RUNNING, NO_FRAMES, FROZEN, NO_RESULTS, TOO_SLOW, SELDOM }
 
     private long startMs = NEVER;
     private long frameMs = NEVER;
@@ -48,6 +49,12 @@ public final class StallWatch {
     /** The detector is loaded. */
     public synchronized void ready(long now) {
         readyMs = now;
+    }
+
+    /** The detector looks at this view again after it was left out by plan: its first answer needs time again. */
+    synchronized void again(long now) {
+        if (readyMs != NEVER) readyMs = now;
+        resultMs = NEVER;
     }
 
     public synchronized void result(long now) {
