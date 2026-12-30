@@ -173,6 +173,12 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="set_display">Display</string>
     <string name="display_car">Car from above</string>
     <string name="display_pictures">Camera pictures</string>
+    <string name="set_traffic">Side of the road</string>
+    <string name="traffic_unknown">Not known</string>
+    <string name="traffic_left">Left-hand traffic</string>
+    <string name="traffic_right">Right-hand traffic</string>
+    <string name="traffic_found">%1$s, found by itself</string>
+    <string name="set_traffic_text">For the arrow at oncoming vehicles in the car from above. While the side is not known there is never an arrow. Not every oncoming vehicle gets one.</string>
     <string name="set_display_text">For the panel in a launcher, the widget and the floating window. In the car from above the places of seen things are only rough.</string>
     <string name="set_speed">Speed from GPS</string>
     <string name="set_speed_on">Allowed. Used only while Radar runs, and never saved.</string>

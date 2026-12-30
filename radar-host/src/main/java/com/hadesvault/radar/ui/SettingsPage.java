@@ -14,6 +14,7 @@ import android.widget.Switch;
 import com.hadesvault.radar.RadarNeeds;
 import com.hadesvault.radar.host.R;
 import com.hadesvault.radar.core.RadarSettings;
+import com.hadesvault.radar.core.around.Traffic;
 import com.hadesvault.radar.outside.ApproveActivity;
 
 /** Colours, display, speed, start with the car, floating window, and the way to "about" and to the fault report. */
@@ -30,6 +31,13 @@ final class SettingsPage extends Page {
         super(a);
     }
 
+    private String traffic(RadarSettings o) {
+        Traffic now = a.radar().traffic();
+        if (now == Traffic.UNKNOWN) return a.getString(R.string.traffic_unknown);
+        String side = a.getString(now == Traffic.LEFT_HAND ? R.string.traffic_left : R.string.traffic_right);
+        return o.traffic == RadarSettings.TRAFFIC_AUTO ? a.getString(R.string.traffic_found, side) : side;
+    }
+
     @Override
     View create() {
         RadarSettings o = a.radar().settings();
@@ -44,6 +52,10 @@ final class SettingsPage extends Page {
                             : RadarSettings.DISPLAY_CAR;
                     a.radar().save();
                 }).detail(a.getText(R.string.set_display_text));
+        Rows.choice(l, R.drawable.ui_ic_turn, R.string.set_traffic, () -> traffic(o), () -> {
+            o.traffic = o.traffic == RadarSettings.TRAFFIC_RIGHT ? RadarSettings.TRAFFIC_AUTO : o.traffic + 1;
+            a.radar().save();
+        }).detail(a.getText(R.string.set_traffic_text));
         speed = Rows.link(l, R.drawable.ui_ic_speed, R.string.set_speed, () -> {
             if (a.may(MainActivity.LOCATION[1])) a.openAppSettings();
             else a.ask(MainActivity.LOCATION);

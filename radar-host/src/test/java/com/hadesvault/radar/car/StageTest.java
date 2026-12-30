@@ -50,4 +50,21 @@ public class StageTest {
         assertEquals("half as far, half as wide", s.half(Place.REAR, s.depth(Place.REAR), 1) / 2,
                 s.half(Place.REAR, s.depth(Place.REAR) / 2, 1), 0.01);
     }
+
+    /** With places in metres the road needs more room, but nothing else may change. */
+    @Test
+    public void theRoadInMetresHasRoomOnEachSurface() {
+        for (int[] z : new int[][]{{540, 423}, {540, 487}, {256, 487}, {256, 423}, {1096, 540}, {320, 180}, {240, 160}}) {
+            String size = z[0] + "x" + z[1];
+            Stage s = new Stage(z[0], z[1], 18, true, true);
+            Stage before = new Stage(z[0], z[1], 18, true);
+            assertEquals("figures and symbols on the same surfaces as before", before.little, s.little);
+            assertTrue(size + " the own car stays easy to see", 2 * Stage.CAR_END * s.unit >= (s.little ? 48 : 90));
+            assertTrue(size + " the next lane has room", s.right > 2.5f * Stage.HALF);
+            assertTrue(size + " a car before the own one", (s.bottom - Stage.CAR_END) * s.unit > (s.little ? 35 : 100));
+            assertTrue("20 m are on it", s.along.units(20) + Stage.CAR_END < s.bottom);
+            for (Place p : CarState.SIDES) for (int i = 0; i < 6; i += 2) assertTrue(size + p, Math.abs(s.cone(p)[i]) <= s.right + 0.1f && Math.abs(s.cone(p)[i + 1]) <= s.bottom + 0.1f);
+            assertTrue(before.along == null && before.aside == null);
+        }
+    }
 }

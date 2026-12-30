@@ -16,6 +16,9 @@ import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.core.Scene;
+import com.hadesvault.radar.core.around.AroundThing;
+import com.hadesvault.radar.core.around.Lane;
+import com.hadesvault.radar.core.around.Way;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -58,6 +61,7 @@ public class CarDrawingTest {
         final List<String> order = new ArrayList<>();
         int glows;
         int hatched;
+        int areas;
         /** Colours of the wide lines around the sides. */
         final List<Integer> edges = new ArrayList<>();
         /** Every colour that is laid on the surface. */
@@ -115,6 +119,7 @@ public class CarDrawingTest {
         public void area(float[] corners, int color, float width) {
             colors.add(color);
             if (width >= 7) edges.add(color);
+            areas++;
             if (color == CarDrawing.SIGNAL) arrows.add(corners[0]);
         }
 
@@ -166,8 +171,8 @@ public class CarDrawingTest {
         Notes n = new Notes();
         n.width = w;
         n.height = h;
-        Stage stage = new Stage(w, h, 18, true);
-        Things things = new Things();
+        Stage stage = new Stage(w, h, 18, true, state.places != null);
+        Things things = state.places != null ? new Placed() : new Things();
         things.update(state, stage, 0);
         CarDrawing d = new CarDrawing(TEXTS);
         d.ground(n, stage, state);
@@ -382,5 +387,55 @@ public class CarDrawingTest {
         assertFalse(draw(540, 423, state(live(Place.LEFT, far))).texts.contains("a car"));
         assertTrue(draw(540, 423, state(live(Place.LEFT, near))).texts.contains("a car"));
         assertFalse("the symbol is enough", draw(240, 160, state(live(Place.LEFT, near))).texts.contains("a car"));
+    }
+
+    // --- With places in metres
+
+    @Test
+    public void nothingWarnsWithoutAnAlertInMetres() {
+        for (Kind k : Kind.values()) {
+            Metres m = new Metres();
+            m.add(k, 0, 6, Lane.OWN);
+            m.add(k, 3.4, 9, Lane.RIGHT).way = Way.ONCOMING;
+            m.add(k, -2, -6, Lane.UNCLEAR).exact = false;
+            for (int[] z : new int[][]{{540, 423}, {240, 160}}) {
+                for (int c : draw(z[0], z[1], m.state()).colors) assertFalse(k + " " + Integer.toHexString(c), warns(c));
+            }
+        }
+    }
+
+    @Test
+    public void anUnclearLaneHasAQuestionMark() {
+        Metres m = new Metres();
+        m.add(Kind.CAR, 0, 8, Lane.OWN);
+        assertFalse(draw(540, 423, m.state()).texts.contains("?"));
+        m.add(Kind.MOTORCYCLE, 1.9, 6, Lane.UNCLEAR);
+        assertEquals(1, Collections.frequency(draw(540, 423, m.state()).texts, "?"));
+        assertEquals(1, Collections.frequency(draw(256, 487, m.state()).texts, "?"));
+    }
+
+    @Test
+    public void theArrowIsOnlyAtAnOncomingVehicle() {
+        Metres m = new Metres();
+        AroundThing t = m.add(Kind.CAR, 3.4, 9, Lane.RIGHT);
+        for (int[] z : new int[][]{{540, 423}, {1096, 540}, {240, 160}}) {
+            t.way = Way.SAME;
+            int before = draw(z[0], z[1], m.state()).areas;
+            t.way = Way.ONCOMING;
+            assertEquals(before + 1, draw(z[0], z[1], m.state()).areas);
+        }
+    }
+
+    @Test
+    public void inMetresTooASideThatIsNotWatchedSaysSo() {
+        Metres m = new Metres();
+        List<CarState.Camera> all = new ArrayList<>(m.state().cameras);
+        all.set(2, dark(Place.LEFT));
+        for (int[] z : new int[][]{{540, 423}, {256, 487}, {1096, 540}, {320, 180}, {240, 160}}) {
+            Notes n = draw(z[0], z[1], new CarState(all, CarState.Say.NOTHING, Turn.NONE, null, m, 0));
+            assertEquals(1, n.hatched);
+            assertTrue(z[0] + "", String.join(" ", n.texts).toUpperCase(Locale.ROOT).contains("NOT WATCHED"));
+            assertTrue("Radar can miss things", n.texts.contains("Radar can miss things. Look yourself.") || n.texts.contains("It can miss things"));
+        }
     }
 }

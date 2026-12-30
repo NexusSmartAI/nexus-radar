@@ -119,4 +119,25 @@ public class CarStateTest {
         assertFalse("one of two views from above is lost", state(live(Place.TOP, none), live(Place.TOP, none))
                 .looksLike(state(live(Place.TOP, none), dark(Place.TOP))));
     }
+
+    /** In metres a thing moves also without a new answer of the detector. */
+    @Test
+    public void aThingThatMovedIsDrawnAgain() {
+        Metres m = new Metres();
+        CarState before = m.state();
+        assertTrue(before.same(m.state()));
+        assertTrue(before.looksLike(m.state()));
+        m.look++;
+        assertFalse(before.same(m.state()));
+        assertTrue("but the ground is the same", before.looksLike(m.state()));
+        assertFalse("another way of drawing", before.looksLike(Cars.state(before.cameras.toArray(new CarState.Camera[0]))));
+    }
+
+    @Test
+    public void withoutAnyAnswerNothingIsPlaced() {
+        Metres m = new Metres();
+        assertTrue(m.state().placed());
+        CarState dark = new CarState(java.util.Collections.singletonList(Cars.dark(Place.FRONT)), CarState.Say.NOTHING, Turn.NONE, null, m, 0);
+        assertFalse(dark.placed());
+    }
 }

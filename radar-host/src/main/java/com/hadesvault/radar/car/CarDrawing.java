@@ -7,6 +7,7 @@ package com.hadesvault.radar.car;
 import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.Watch;
+import com.hadesvault.radar.core.around.Lane;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
@@ -52,6 +53,14 @@ final class CarDrawing {
     static final int OFF = 0xFF7C8D9D;
     private static final int HATCH = 0x997C8D9D;
     private static final int LANE = 0xFF33414E;
+    /** With places in metres: the own lane, its lines, and the light of the watched sides, which lies over it. */
+    static final int ROAD = 0xFF2B3C4C;
+    private static final int ROAD_LINE = 0xFF7B8FA2;
+    private static final int NEAR_ROAD = 0x4A4F6E8A, FAR_ROAD = 0x1C4F6E8A;
+    /** Under a thing whose lane is not clear, over all the ground where it can be. */
+    private static final int DOUBT = 0x3DC3D2DF;
+    static final int ARROW = 0xFFF1F5F8;
+    private final float[] arrow = new float[6];
     private static final int LENS = 0xFFA9C0D4;
     private static final int WHEEL = 0xFF000000;
     private static final int WHITE = 0xFFFFFFFF;
@@ -82,10 +91,19 @@ final class CarDrawing {
     void ground(Pen p, Stage s, CarState state) {
         p.push(s.x, s.y, s.unit, 0);
         p.box(s.left, s.top, s.right, s.end, 0, GROUND, 0);
-        p.lane(-Stage.LANE, s.top, s.bottom, LANE, 6);
-        p.lane(Stage.LANE, s.top, s.bottom, LANE, 6);
+        if (s.along != null) {
+            p.box(-Stage.HALF, s.top, Stage.HALF, s.bottom, 0, ROAD, 0);
+        } else {
+            p.lane(-Stage.LANE, s.top, s.bottom, LANE, 6);
+            p.lane(Stage.LANE, s.top, s.bottom, LANE, 6);
+        }
         around(p, s, state.around);
         for (Place side : CarState.SIDES) cone(p, s, state, side);
+        if (s.along != null) {
+            float wide = Math.max(7, 2 / s.unit);
+            p.lane(-Stage.HALF, s.top, s.bottom, ROAD_LINE, wide);
+            p.lane(Stage.HALF, s.top, s.bottom, ROAD_LINE, wide);
+        }
         // The coloured edges last, so that no other cone covers them.
         for (Place side : CarState.SIDES) edge(p, s.edge(side), state.side(side));
         p.push(0, 0, Stage.CAR, 0);
@@ -108,7 +126,7 @@ final class CarDrawing {
     private void around(Pen p, Stage s, CarState.Side side) {
         if (!side.camera || !side.watch.watched()) return;
         float[] all = {s.left, s.top, s.right, s.top, s.right, s.bottom, s.left, s.bottom};
-        glow(p, all, 0, 0, Math.min(420, Math.max(s.right, s.bottom) * 1.05f), side);
+        glow(p, all, 0, 0, Math.min(s.along == null ? 420 : 640, Math.max(s.right, s.bottom) * 1.05f), side, s.along != null);
         float in = 6;
         edge(p, new float[]{s.left + in, s.top + in, s.right - in, s.top + in, s.right - in, s.bottom - in, s.left + in,
                 s.bottom - in}, side);
@@ -124,13 +142,13 @@ final class CarDrawing {
             p.hatch(c, 24, HATCH, 3);
             p.area(c, OFF, Math.max(3, 1.5f / s.unit));
         } else if (side.camera) {
-            glow(p, c, c[0], c[1], s.depth(place) * 1.3f, side);
+            glow(p, c, c[0], c[1], s.depth(place) * 1.3f, side, s.along != null);
         } // Else the light of the view from above is there already.
     }
 
-    private static void glow(Pen p, float[] c, float x, float y, float radius, CarState.Side side) {
-        int near = NEAR;
-        int far = FAR;
+    private static void glow(Pen p, float[] c, float x, float y, float radius, CarState.Side side, boolean road) {
+        int near = road ? NEAR_ROAD : NEAR;
+        int far = road ? FAR_ROAD : FAR;
         // Not so strong that the figures and their coloured outlines get lost in it.
         if (side.level.compareTo(AlertLevel.WARNING) >= 0) {
             int color = Marks.color(side.level) & 0xFFFFFF;
@@ -170,6 +188,7 @@ final class CarDrawing {
         float x = s.middleX(place);
         // Before and behind the car the words can be as wide as the picture.
         float room = aside ? 2 * Math.min(s.right - Math.abs(x), Math.abs(x) - Stage.CAR_SIDE) - 8 : 2 * s.right - 16;
+        if (s.along != null) room -= s.least * 0.7f;
         words(p, s, x, s.middleY(place), room, watch, place);
     }
 
@@ -206,6 +225,7 @@ final class CarDrawing {
 
     void live(Pen p, Stage s, CarState state, Things things) {
         p.push(s.x, s.y, s.unit, 0);
+        for (int i = 0; i < things.count; i++) if (things.all[i].lane == Lane.UNCLEAR) doubt(p, s, things.all[i]);
         // The most urgent last, so that nothing covers it.
         for (AlertLevel level : LEVELS) {
             for (int i = 0; i < things.count; i++) {
@@ -245,14 +265,45 @@ final class CarDrawing {
     }
 
     /** One figure, or on a very small surface one symbol. */
-    private static void thing(Pen p, Stage s, Things.Thing t) {
+    private void thing(Pen p, Stage s, Things.Thing t) {
+        if (t.arrow) arrow(p, s, t);
         if (s.little) {
-            sign(p, s, t.kind.ordinal(), t.x - s.plate / 2, t.y - s.plate / 2, t.level);
+            float left = t.x - s.plate / 2;
+            float top = t.y + t.shift - s.plate / 2;
+            sign(p, s, t.kind.ordinal(), left, top, t.level);
+            if (t.tone < 1) p.box(left, top, left + s.plate, top + s.plate, s.plate * 0.16f, veil(t.tone), 0);
             return;
         }
-        p.push(t.x, t.y, t.scale, t.turn);
-        t.figure.draw(p, t.level, t.scale);
+        p.push(t.x, t.y + t.shift, t.scale, t.turn);
+        t.figure.draw(p, t.level, t.scale, t.tone, t.soft);
         p.pop();
+    }
+
+    /** What is not in the own lane is paler, and so is what nobody sees any more. */
+    private static int veil(float tone) {
+        return Math.round((1 - tone) * 230) << 24 | GROUND & 0xFFFFFF;
+    }
+
+    /** It can be in the own lane or beside it. */
+    private static void doubt(Pen p, Stage s, Things.Thing t) {
+        float w = t.halfW + (s.little ? 34 : s.least * 0.62f);
+        float h = Math.max(t.halfH - Things.PAD, s.least * 0.6f);
+        p.box(t.x - w, t.y - h, t.x + w, t.y + h, Math.min(w, h) * 0.6f, DOUBT, 0);
+        // On the side away from the own car.
+        if (!s.little) p.text("?", t.x + (t.x < 0 ? -w + s.least * 0.12f : t.halfW - s.least * 0.08f), t.y, s.least, TEXT);
+    }
+
+    /** Before its front, which looks down: it comes. */
+    private void arrow(Pen p, Stage s, Things.Thing t) {
+        float size = Placed.arrow(s);
+        float half = Math.min(t.halfW * 0.7f, size * 0.95f);
+        float top = t.y + t.halfH - (s.little ? 4 : Things.PAD) - size * 0.85f;
+        arrow[0] = t.x - half;
+        arrow[2] = t.x + half;
+        arrow[1] = arrow[3] = top;
+        arrow[4] = t.x;
+        arrow[5] = top + size * 0.75f;
+        p.area(arrow, t.tone < 1 ? Figure.mix(GROUND, ARROW, Math.max(0.7f, t.tone)) : ARROW, 0);
     }
 
     private static void moved(Pen p, Stage s, Things things) {

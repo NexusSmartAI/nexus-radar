@@ -5,6 +5,7 @@
 package com.hadesvault.radar.car;
 
 import com.hadesvault.radar.core.Scene;
+import com.hadesvault.radar.core.around.Lane;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
@@ -27,7 +28,7 @@ import java.util.Arrays;
  *
  * <p>No Android classes, and no new memory after the first call.
  */
-final class Things {
+class Things {
     /** On each side, the most urgent and then the nearest first. For the others there is only a number. */
     static final int LIMIT = 3;
     private static final int LIMIT_LITTLE = 2;
@@ -53,9 +54,9 @@ final class Things {
 
     /** One object, as it is drawn. */
     static final class Thing {
-        private String source = "";
-        private int id;
-        private boolean seen;
+        String source = "";
+        int id;
+        boolean seen;
         Place place;
         Kind kind;
         AlertLevel level;
@@ -65,11 +66,28 @@ final class Things {
         float scale;
         /** Middle and half sides of the ground it needs with its outline. */
         float x, y, halfW, halfH;
-        private float toX, toY;
+        float toX, toY;
         /** So near that a word says what it is. */
         boolean named;
         /** The word stood there in the last drawing. Written by {@link Tags}. */
         boolean tagged;
+        // Only with places in metres, see Placed.
+        /** Null where only the side is known. */
+        Lane lane;
+        /** 1 bright, 0 like the ground. */
+        float tone = 1;
+        /** Its place is rough. */
+        boolean soft;
+        /** An arrow before it: it comes towards us. */
+        boolean arrow;
+        /** The figure stands so far below the middle of its ground, because the arrow needs room. */
+        float shift;
+        /** Metres to the own car. */
+        float away;
+        /** 1 behind the middle of the own car, -1 before it. */
+        int outward;
+        /** Where it may be moved to when there is little room: along the road from the own car, and aside. */
+        float nearest, least, most;
 
         float left() {
             return x - halfW;
@@ -80,7 +98,7 @@ final class Things {
         }
     }
 
-    final Thing[] all = new Thing[MOST];
+    final Thing[] all;
     int count;
     /** For each place, how many were recognised but have no room in the drawing, and where the sign for them stands. */
     final int[] more = new int[Place.values().length];
@@ -93,14 +111,19 @@ final class Things {
     boolean moved;
 
     /** Copies, one for each camera, and which of its things comes next. */
-    private Scene[] scenes = {};
+    Scene[] scenes = {};
     private int[] next = {};
     private final int[] perSide = new int[more.length];
-    private long lastMs;
-    private Stage last;
+    long lastMs;
+    Stage last;
 
     Things() {
-        for (int i = 0; i < MOST; i++) all[i] = new Thing();
+        this(MOST);
+    }
+
+    Things(int most) {
+        all = new Thing[most];
+        for (int i = 0; i < most; i++) all[i] = new Thing();
     }
 
     /** @param now for the smooth movement; any clock that goes on */
@@ -136,7 +159,7 @@ final class Things {
             boolean fresh = t == null || t.place != camera.place;
             if (t == null) {
                 // Things that have gone are still in the list. Without them there is always room.
-                if (count == MOST) kept = dropUnseen(kept);
+                if (count == all.length) kept = dropUnseen(kept);
                 t = all[count++];
                 t.source = camera.id;
                 t.id = scene.ids[i];
@@ -170,6 +193,11 @@ final class Things {
                 moving = true;
             }
         }
+        signs(state, stage);
+    }
+
+    /** Where the signs for "something moved" and "so many more" stand. */
+    final void signs(CarState state, Stage stage) {
         moved = state.moved();
         for (Place p : CarState.SIDES) {
             if (state.side(p).moved) movedSpot(p, stage);
@@ -182,7 +210,7 @@ final class Things {
     }
 
     /** The scenes belong to another thread. */
-    private void copy(CarState state) {
+    final void copy(CarState state) {
         int n = state.cameras.size();
         if (scenes.length < n) {
             int had = scenes.length;
@@ -226,7 +254,7 @@ final class Things {
         }
     }
 
-    private Thing find(int kept, String source, int id) {
+    final Thing find(int kept, String source, int id) {
         for (int i = 0; i < kept; i++) {
             if (!all[i].seen && all[i].id == id && all[i].source.equals(source)) return all[i];
         }
@@ -234,7 +262,7 @@ final class Things {
     }
 
     /** Keeps the order. @return how many of the first ones are left */
-    private int dropUnseen(int upTo) {
+    final int dropUnseen(int upTo) {
         int n = 0;
         int left = 0;
         for (int i = 0; i < count; i++) {

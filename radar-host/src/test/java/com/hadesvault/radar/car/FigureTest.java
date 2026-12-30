@@ -199,4 +199,30 @@ public class FigureTest {
         assertTrue((CarDrawing.OWN >> 16 & 255) > (CarDrawing.OWN & 255));
         assertTrue((Figure.BODY >> 16 & 255) < (Figure.BODY & 255));
     }
+
+    /** With places in metres: calmer than in the own lane, but still easy to see, also when it fades. */
+    @Test
+    public void aCalmFigureCanStillBeSeen() {
+        int road = over(0x4A4F6E8A, CarDrawing.ROAD);
+        assertTrue("the own lane stands out", contrast(CarDrawing.ROAD, CarDrawing.GROUND) >= 1.6);
+        for (int color : new int[]{Figure.BODY, Figure.PEOPLE, Figure.COAT}) {
+            assertTrue("in the own lane", contrast(color, road) >= 4);
+            assertTrue("in the next lane", contrast(Figure.mix(CarDrawing.GROUND, color, 0.74f), CarDrawing.GROUND) >= 5);
+            assertTrue("far aside", contrast(Figure.mix(CarDrawing.GROUND, color, 0.58f), CarDrawing.GROUND) >= 3);
+        }
+        assertEquals(Figure.BODY, Figure.mix(CarDrawing.GROUND, Figure.BODY, 1));
+        assertEquals(CarDrawing.GROUND, Figure.mix(CarDrawing.GROUND, Figure.BODY, 0));
+    }
+
+    @Test
+    public void aSoftFigureIsNotBigger() {
+        for (Figure f : Figure.values()) {
+            Size sharp = new Size();
+            Size soft = new Size();
+            f.draw(sharp, AlertLevel.NONE, f.scale);
+            f.draw(soft, AlertLevel.NONE, f.scale, 0.7f, true);
+            assertEquals(sharp.x, soft.x, 0.01);
+            assertEquals(sharp.y, soft.y, 0.01);
+        }
+    }
 }
