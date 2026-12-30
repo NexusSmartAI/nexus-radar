@@ -27,7 +27,8 @@ camera to a 360 system, shows their pictures and tells you what it notices.
 
 **This is early development. Do not rely on it.**
 
-- It has **not been tried in a car**, on a car player or with a real camera yet.
+- Earlier versions were tried in one car, and the detection was tested with recordings of its cameras. **This version has
+  not been tried in a car yet.**
 - People, vehicles and animals are looked for with a **small general model** that was not made for car cameras. It misses
   things and sees things that are not there. [What we know about it](models/MODEL_CARD.md).
 - **Test your reversing camera first.** Radar may use the same camera. If the reversing picture is late, black or missing

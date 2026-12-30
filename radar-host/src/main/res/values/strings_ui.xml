@@ -44,7 +44,7 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="move_reversing">Reversing</string>
     <string name="view_show_one">Show one</string>
     <string name="view_show_all">Show all</string>
-    <!-- Rear while reversing, the side of the turn signal, else front; or the view that was tapped. -->
+    <!-- Rear while reversing, else front; or the view that was tapped. -->
     <string name="view_auto">Auto view</string>
     <string name="live_late">%1$s, late</string>
     <string name="live_wait">%1$s: waiting for the picture</string>
@@ -214,7 +214,7 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="about_licence_title">Licence</string>
     <string name="about_licence">Open source under the Apache License 2.0. It comes without any warranty. It uses ONNX Runtime from Microsoft (MIT License), and the detection model YOLOX-Nano from Megvii (Apache License 2.0).</string>
     <string name="about_model_title">Detection</string>
-    <string name="about_model">Persons, vehicles and some animals are looked for with a general, published model. It was not made for the wide cameras of a car, and it was never tried in one. It misses things, and it sees things that are not there. When it is not sure what it sees, it says Vehicle, Animal or Object. A three-wheeler is shown as Vehicle, sometimes wrongly as a car, a bus or a lorry. It does not know cones, poles or kerb stones, and it hardly ever finds a road sign.</string>
+    <string name="about_model">Persons, vehicles and some animals are looked for with a general, published model. It was not made for the wide cameras of a car. Earlier versions were tried in one car, and the detection was tested with recordings of its cameras. This version has not been tried in a car yet. It misses things, and it sees things that are not there. When it is not sure what it sees, it says Vehicle, Animal or Object. A three-wheeler is shown as Vehicle, sometimes wrongly as a car, a bus or a lorry. It does not know cones, poles or kerb stones, and it hardly ever finds a road sign.</string>
     <string name="legal_read">Read the licences</string>
     <string name="legal_title">Licences and notices</string>
     <string name="legal_next">Next part</string>
