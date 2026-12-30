@@ -171,12 +171,15 @@ The player's recorder writes one video after the other, on the first player H.26
 #### Other recorders
 The first player is known: its folder, its names, its four views and its lens. Nothing else is ever taken for it. For any other recorder the user goes through a set-up (`LayoutLook`), and Radar then follows only what he has said yes to.
 - **Which video:** `FolderWalk` goes through all readable folders, at most four deep and a few in each look. `AnyName` reads the time and the camera out of many forms of names; its `series` is the same text for all videos of one camera. A
-  recorder that writes one video for each camera has several series, and `SourceHub` opens one `RecorderLink` for each.
+  recorder that writes one video for each camera has several series, and `SourceHub` opens one `RecorderLink` for each. When two videos of the same series grow together for five seconds, the names do not tell the cameras apart; then nothing can be
+  confirmed, because a picture of the wrong side is worse than none.
 - **Which kind:** `VideoKind` looks at the first bytes. `AnyTail` reads transport streams (188 or 192 bytes) and mp4 in pieces (`Mp4Tail`), with H.264 or H.265. **Not possible:** an mp4 with its index at the end (nobody can read it before
-  it is finished), AVI, Matroska, and files whose full size is taken before they are written, because these never grow. `SetUpWords` says so.
+  it is finished), AVI, Matroska, and files whose full size is taken before they are written, because these never grow. `SetUpWords` says so. A new video whose first
+  packets are not all there yet is no other kind; and a kind that was refused is tried again after a minute, so one damaged video does not stop Radar until its next start.
 - **How the picture is divided:** `LayoutFinder` tests joins at the half and at the thirds in up to 16 pictures or more, each half of a join alone: a step of the brightness from one point to the next that is not there beside the join, or a
   dark valley between the round pictures of two lenses. It searches again inside of each part. Black parts are places without a camera. Two finders with different pictures must agree and both be sure (`LayoutSession`); else the user is
-  asked, and while the car stands it is never sure.
+  asked, and while the car stands it is never sure. `OtherLines` looks for straight lines anywhere else: a small picture inside of a big one, a wide line between two views, or views of unusual sizes are not found, but they are noticed, and
+  then it is not sure either. A choice belongs to the video it was made for, also when Radar has gone on with another one.
 - **Which side:** the user has to say it for each view, and a view counts only then. `LayoutChoice` gives a hint for the question, from the way things move while the car drives forward (`MoveSense`) or from the name of the video. In
   tests the movement was clear for few views only, and some of these hints were wrong; so a page must never offer one "yes" for all of them. Whether a view is mirrored cannot be
   found out, so the user is asked. A side without a view is "not watched".
