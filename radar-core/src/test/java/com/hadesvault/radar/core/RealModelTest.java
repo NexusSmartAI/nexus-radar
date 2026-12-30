@@ -82,6 +82,15 @@ public class RealModelTest {
         return DetectorRuntime.installed().open(ASSETS, m, way, width, height);
     }
 
+    /** For the strips of the recorder. */
+    Detector open(Way way) {
+        try {
+            return open(model, way, WideView.W, WideView.H);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @Test
     public void opensAndAnswersInEachShape() throws Exception {
         assertEquals(80, model.labels.size());
