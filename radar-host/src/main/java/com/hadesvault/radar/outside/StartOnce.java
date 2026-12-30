@@ -56,7 +56,11 @@ final class StartOnce {
         return allowed(boot, used, nap, told);
     }
 
-    /** Radar has begun to run. @param tapped by the user, so all that was before is forgotten */
+    /**
+     * Radar has begun to run.
+     *
+     * @param tapped by the user, so all that was before is forgotten
+     */
     static synchronized void began(Context c, boolean tapped) {
         SharedPreferences p = prefs(c);
         long now = SystemClock.elapsedRealtime();
@@ -74,9 +78,14 @@ final class StartOnce {
     }
 
     /** Radar does not run although nobody has stopped it: its process was ended. */
+    static synchronized boolean wasEnded(Context c) {
+        return prefs(c).getBoolean(RUNS, false);
+    }
+
+    /** The same, and it has not come back too often. */
     static synchronized boolean mayComeBack(Context c) {
         SharedPreferences p = prefs(c);
-        return p.getBoolean(RUNS, false)
+        return wasEnded(c)
                 && again(p.getInt(ENDS, 0), SystemClock.elapsedRealtime() - p.getLong(ENDS_SINCE, 0));
     }
 

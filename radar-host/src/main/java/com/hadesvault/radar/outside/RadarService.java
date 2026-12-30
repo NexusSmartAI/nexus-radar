@@ -10,8 +10,10 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
 
 import com.hadesvault.radar.RadarHost;
 import com.hadesvault.radar.RadarNeeds;
@@ -20,6 +22,7 @@ import com.hadesvault.radar.core.Radar;
 import com.hadesvault.radar.core.RadarSettings;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SettingsStore;
+import com.hadesvault.radar.core.Stats;
 import com.hadesvault.radar.core.source.SourceConfig;
 
 import java.util.function.Supplier;
@@ -34,8 +37,11 @@ public final class RadarService extends Service {
     private static final String SCREEN = "screen";
     private static final String WITH_CAR = "with_car";
     private static final String SET_UP = "set_up";
+    private static final String AGAIN = "again";
+    /** The words of the notification do not change more often. */
+    private static final long FACE_MS = 2000;
 
-    private static RadarService current;
+    private static volatile RadarService current;
     /** startForegroundService was called, and Android has not started the service yet. */
     private static boolean waiting;
     private static boolean stopWhenStarted;
@@ -49,6 +55,8 @@ public final class RadarService extends Service {
     private boolean setUpOver;
     private WidgetFeeder widget;
     private FloatingWindow window;
+    private Notices.Face face;
+    private long faceMs;
 
     /** After a tap by the user. @return false when Android does not allow it now or nothing can be watched */
     public static boolean start(Context c) {
@@ -87,7 +95,43 @@ public final class RadarService extends Service {
      */
     static boolean startOnce(Context c, boolean told) {
         // Used up also when it is not allowed: switched on later, it counts from the next start of the player.
-        return (StartOnce.take(c, told) || StartOnce.mayComeBack(c)) && startAsAllowed(c);
+        if (!StartOnce.take(c, told)) return StartOnce.mayComeBack(c) && comeBack(c);
+        if (startAsAllowed(c)) return true;
+        // What ran before this start of the car is over then, and must not come back by itself.
+        if (!active()) StartOnce.ended(c);
+        return false;
+    }
+
+    /** The process was ended while Radar ran, which the owner had started in one way or the other. Any thread. */
+    private static boolean comeBack(Context c) {
+        boolean notes = Build.VERSION.SDK_INT < 33 || granted(c, Manifest.permission.POST_NOTIFICATIONS);
+        RunPlan.CarStart how = RunPlan.comeBack(Build.VERSION.SDK_INT, notes);
+        if (how == RunPlan.CarStart.NOTHING || !possible(c, false)) return false;
+        Base.of(c).main(() -> {
+            if (Radar.get(c).running()) return;
+            if (how == RunPlan.CarStart.DIRECT) {
+                start(c, null, AGAIN);
+            } else {
+                StartOnce.ended(c); // One question is enough.
+                Notices.askToStart(c);
+            }
+        });
+        return true;
+    }
+
+    /**
+     * From the process of a launcher that Radar is built into, when that has seen Radar's process end. Android starts such a
+     * service again by itself, but after the second fault within a minute only after half an hour. The service itself knows
+     * whether it may go on, see {@link StartOnce}. Reads nothing here: the settings belong to the other process.
+     *
+     * @return false when Android does not allow it now
+     */
+    public static boolean again(Context c) {
+        try {
+            return c.startForegroundService(new Intent(c, RadarService.class).putExtra(AGAIN, true)) != null;
+        } catch (RuntimeException e) { // From Android 12 on, unless the launcher is in front.
+            return false;
+        }
     }
 
     /**
@@ -118,7 +162,7 @@ public final class RadarService extends Service {
         start(c, null, WITH_CAR);
     }
 
-    /** @param mode SET_UP, WITH_CAR or null */
+    /** @param mode SET_UP, WITH_CAR, AGAIN or null */
     private static boolean start(Context c, Intent answer, String mode) {
         OpenScreens.of(c);
         stopWhenStarted = false;
@@ -226,14 +270,16 @@ public final class RadarService extends Service {
     @Override
     @SuppressWarnings("deprecation")
     public int onStartCommand(Intent intent, int flags, int startId) {
+        Radar radar = Radar.get(this);
         // Android starts it again after the end of the process. Then nobody has tapped, and Android's question about the
         // screen is not answered any more.
-        boolean back = intent == null && StartOnce.mayComeBack(this);
-        boolean stop = stopWhenStarted || intent == null && !back;
+        boolean again = intent == null || intent.getBooleanExtra(AGAIN, false);
+        boolean back = again && (radar.running() || StartOnce.mayComeBack(this));
+        if (again && !back && StartOnce.wasEnded(this)) Base.of(this).report("came_back_too_often", null);
+        boolean stop = stopWhenStarted || again && !back;
         boolean forSetUp = intent != null && intent.getBooleanExtra(SET_UP, false);
         waiting = false;
         stopWhenStarted = false;
-        Radar radar = Radar.get(this);
         Intent answer = intent == null ? null : intent.getParcelableExtra(SCREEN);
         try {
             boolean before = screen;
@@ -261,6 +307,7 @@ public final class RadarService extends Service {
             if (fresh) {
                 StartOnce.began(this, tapped);
                 if (back) Base.of(this).report("came_back", null);
+                Stats.get().event(back ? "start_again" : tapped ? "start_tap" : "start_car");
                 StartOnce.take(this, false); // Stopped by the user, it stays stopped until the next start of the player.
                 RadarHost.get().started(this);
             }
@@ -272,14 +319,26 @@ public final class RadarService extends Service {
         } catch (RuntimeException e) {
             Base.of(this).report("service", e);
             if (radar.running()) return START_STICKY;
+            // From Android 12 on it may not come back without a tap.
+            if (back && RunPlan.comeBack(Build.VERSION.SDK_INT, true) == RunPlan.CarStart.ASK) Notices.askToStart(this);
             stopSelf();
         }
         return START_NOT_STICKY;
     }
 
     private void showNotification() {
-        if (Build.VERSION.SDK_INT < 29) startForeground(Notices.RUNNING, Notices.running(this, setUp));
-        else startForeground(Notices.RUNNING, Notices.running(this, setUp), types(this, screen));
+        if (setUp) face = Notices.Face.SETTING_UP;
+        else if (face == null || face == Notices.Face.SETTING_UP) face = Notices.Face.STARTING;
+        if (Build.VERSION.SDK_INT < 29) startForeground(Notices.RUNNING, Notices.running(this, face));
+        else startForeground(Notices.RUNNING, Notices.running(this, face), types(this, screen));
+    }
+
+    private void showFace(Notices.Face now) {
+        long ms = SystemClock.elapsedRealtime();
+        if (now == face || ms - faceMs < FACE_MS) return;
+        face = now;
+        faceMs = ms;
+        Notices.change(this, now);
     }
 
     private void show(RadarState s) {
@@ -289,6 +348,7 @@ public final class RadarService extends Service {
             stopSelf();
             return;
         }
+        showFace(Notices.Face.of(s));
         // Made once for both, and only when one of them is there.
         Shown[] made = new Shown[1];
         RadarSettings settings = Radar.get(this).settings();
@@ -317,8 +377,12 @@ public final class RadarService extends Service {
         super.onDestroy();
     }
 
+    /**
+     * The binder can do nothing. A launcher that has Radar built in holds it, without BIND_AUTO_CREATE, only to be told when
+     * the process of Radar ends. Such a connection neither starts the service nor keeps it alive.
+     */
     @Override
     public IBinder onBind(Intent intent) {
-        return null;
+        return new Binder();
     }
 }

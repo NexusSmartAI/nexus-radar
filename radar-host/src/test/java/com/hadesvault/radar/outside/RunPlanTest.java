@@ -75,6 +75,15 @@ public class RunPlanTest {
     }
 
     @Test
+    public void itComesBackByItselfOnlyWhereAndroidAllowsIt() {
+        for (int sdk = 26; sdk < 30; sdk++) assertEquals(CarStart.DIRECT, RunPlan.comeBack(sdk, false));
+        for (int sdk = 30; sdk <= 35; sdk++) {
+            assertEquals(CarStart.ASK, RunPlan.comeBack(sdk, true));
+            assertEquals(CarStart.NOTHING, RunPlan.comeBack(sdk, false));
+        }
+    }
+
+    @Test
     public void afterTheSetUpRadarStartsOnlyWhenNothingIsMissing() {
         for (int i = 0; i < 16; i++) {
             assertEquals(i == 15, RunPlan.afterSetUp((i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0));

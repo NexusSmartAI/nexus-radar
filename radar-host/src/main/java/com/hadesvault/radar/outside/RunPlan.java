@@ -51,6 +51,16 @@ final class RunPlan {
     }
 
     /**
+     * Radar was running when its process was ended, and nobody has tapped since. What it needs was allowed already, so only
+     * Android's rules for a start in the background count: from Android 11 on such a service gets no camera and no speed,
+     * and from Android 12 on it may not start at all.
+     */
+    static CarStart comeBack(int sdk, boolean notifications) {
+        if (sdk < 30) return CarStart.DIRECT;
+        return notifications ? CarStart.ASK : CarStart.NOTHING;
+    }
+
+    /**
      * After the player has started, or when a launcher asks for it. Both only if the owner has switched it on, and has tested
      * the reversing camera when Radar opens cameras. From Android 11 on a service started in the background gets no camera and
      * no speed, so the user has to tap a notification. A part of the screen always needs Android's question, so alone it cannot start.

@@ -20,11 +20,13 @@ Note first: player, Android version, number and kind of cameras, camera app of t
 1. After **Agree and start** and Android's questions (location and files, in one go) Radar must start by itself, with four live pictures under **Live**, **Cameras**. Nothing may ask for a camera.
 2. Is each side right, and is left in the rear picture the left side of the car?
 3. The 360 app, its small window and the reversing view must work as before, for the whole drive. Compare also whether the recorder still writes videos without gaps.
-4. Pull the stick out and put it in again: Radar says "Put the recorder's USB stick in", then the pictures come back by themselves.
+4. While the car drives slowly on a private place, a passenger pulls the stick out and puts it in again: within 4 seconds one sign that Radar has no pictures and **one** short sound, then the pictures come back by themselves. Do the same while standing: the sound comes after 15 seconds.
+   There must be no such sound when you start or stop the engine.
 5. Hold a running stopwatch in front of a camera and take a photo of it together with the picture in Radar: the difference is the real delay. Note it.
 6. Switch the player off and on: Radar must start by itself. Do it once after a few minutes and once after a night: no old picture may be seen, not even for a moment, and within about 15 seconds after the recorder has begun
    the pictures must run. "Detection had a fault" and "Detection is off" must **not** come.
 7. Watch the first seconds after step 4: does Radar close and come back by itself? Some seconds are fine; note it.
+8. Start the engine and open a map or the phone app at once, before the home screen shows Radar. The notification of Radar must come within about 20 seconds, first "Radar is starting", and "Radar is running" only when all four sides are watched.
 Steps 3 and 4 below are then not needed.
 
 ## 3. Cameras

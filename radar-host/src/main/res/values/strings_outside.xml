@@ -3,6 +3,10 @@
     <string name="outside_channel">Radar is running</string>
     <string name="outside_running">Radar is running</string>
     <string name="outside_running_text">Radar is looking around the car. This is only an aid.</string>
+    <string name="outside_starting">Radar is starting</string>
+    <string name="outside_starting_text">Not all sides are watched yet.</string>
+    <string name="outside_blind">Radar has no pictures</string>
+    <string name="outside_blind_text">No side of the car is watched now. Radar tries again by itself.</string>
     <string name="outside_running_note">Radar is running. %1$s</string>
     <string name="outside_stopped">Radar is stopped</string>
     <string name="outside_setting_up">A camera is being set up</string>

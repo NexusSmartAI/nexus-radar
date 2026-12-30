@@ -152,7 +152,10 @@ The player's recorder writes one H.264 video in a transport stream after the oth
 - **The player sleeps** instead of starting again: all threads stand still, and the clocks jump by hours. `VideoFinder.forget()` begins again after a gap, so growth from before the night is not taken for a running recording, and the
   loop opens a video that goes on again, because its clock may have stood still. `HangWatch` and the engine count only the time awake, and `Nap` keeps such times out of the averages. `DriveTest` plays whole days with all of this.
 - States: `BLOCKED` (permission), `NO_STICK` (see below), `NOT_RECORDING`, `UNAVAILABLE` (cannot be read or another form), `FAILED` (decoder; again after 1, 2, 4 ... 60 s). After three faults Android's own decoder shows only key pictures; after 20 s, then 40, 80 ... s the usual one is tried again, and when it works everything is as before.
-- Without a recorder the folders are looked at every 0.3 s for one minute, then every 2 s.
+- Without a recorder the folders are looked at every 0.3 s for one minute, then every 2 s. Empty files (0 bytes) are never taken for the newest video.
+- **No pictures at all** (`Outage`, asked with each tick of `Radar`, only for the recorder): 3 s after the last picture `RadarState.outage` is `NO_PICTURES` and stays so until the next one. No side is watched then; a surface shows **one** clear sign for
+  it, not one for each side. `Sounder.outage()` plays one short sound for each outage: at once while the car surely moves, else after 15 s, because the recorder also ends with the engine, before the player. Stutters within 10 s are one outage.
+  After a start of the player, a sleep or a dark screen there are 45 s without a sign (`STARTING`); meanwhile `NOT_RECORDING` and `NO_STICK` are shown as `OPENING`. After a tap these 45 s are 10 s, and the reason is shown at once.
 - When Android tells that a stick goes, the file is closed at once: Android ends apps that keep one open.
 - `MakerApp` is the one rule for "a player with a 360 app of its maker", for Radar and for a launcher that it is built into.
 - `AutoSetUp` puts the four views in on a player with a maker's 360 app and lets the notice come once more, because it is another one now, unless a notice about the recorder was read already (`recorderNoticeRead`); `SettingsStore.read` calls it. A launcher with a welcome page of its own shows the notice there and tells `SetUpReceiver`, which it declares in the process of Radar; Radar saves it and starts. The rear view is mirrored there, because the video is not.
@@ -324,7 +327,8 @@ Radar.get(c).listen(listener) / unlisten(listener)      // RadarState on the mai
 Radar.get(c).addSink(sink)   / removeSink(sink)         // pictures; only while visible
 Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);  screenAllowed(code, data);
 ```
-- `RadarState` does not change: `running`, `settingUp`, `sources` (`SourceView`), `alert`, `features`, `motion`, `model`.
+- `RadarState` does not change: `running`, `settingUp`, `sources` (`SourceView`), `alert`, `features`, `motion`, `model`, `outage`.
+- **Starting.** A side is `STARTING` from its first picture to its first answer, for up to 20 s; only then it is "stopped". `RadarState.starting()` is true until every side has had its answer. No surface may say "running" before.
 - Show a picture only while `SourceView.live()`, and boxes only while `banner.live()`. Cover old pictures. A live picture without boxes needs the text of its banner,
   for example "Detection is starting".
 - `state.soundFailed`: the player did not play the last tone. Do not show "Sound on" then. `Sounder` tries again with a later alert.
@@ -353,7 +357,12 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 - For the launcher that Radar is built into (same UID, since version 4): no approval; `startNow()` starts after a tap without the owner's switch; `ownCamera()` names the camera that the launcher opens itself; `startRadar()` works once in
   each start of the car (`StartOnce`; a sleep of the player of a minute or more counts as one), because Android's message about the start and the card both ask; `night()` says the colours. `onSetUp()` tells every launcher whether anything is set up.
 - **Radar comes back.** The service is `START_STICKY`. When the process was ended while Radar ran, by Android, a pulled stick or an update, Radar goes on without a tap (`StartOnce.mayComeBack`), at most five times in ten minutes.
-  A stop by the user, or by Radar itself, clears that. After it no camera is opened that "start with the car" would not open.
+  A stop by the user, or by Radar itself, clears that. After it no camera is opened that "start with the car" would not open. Three ways lead there, and none of them looks again and again:
+  - Android starts the service again after 1 s, then 4, 16 and 64 s; but after the second fault within a minute only after half an hour.
+  - A launcher that has Radar built in holds a connection to `RadarService` without `BIND_AUTO_CREATE`. It starts nothing and keeps nothing alive, it only tells when the process ends. Then the launcher calls `RadarService.again()` after a pause that grows.
+  - `StartReceiver.ask()`: the launcher asks each time when its **own** process starts, also when another app is in front. A player that ends all apps with the engine also throws away the restart by Android,
+    and the card on the home screen can ask only while it is seen.
+  - From Android 11 on all this ends in the notification to tap, see `RunPlan.comeBack`.
 - When Radar's process ends, `PanelLink` unbinds and binds again after a pause of 1 s that grows to 30 s. A connection left alone would start the process again at once, each time.
 - Two screens of one app share one session, and the newest surface counts. `closeMine()` (version 4) ends the panel only when it is still the caller's own, and waits until his surface is not drawn any more (`DrawLoop.awaitGone`).
 - Draw with a `PictureSink` into the surface, at a low rate.

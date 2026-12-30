@@ -56,7 +56,8 @@ their group; when it can be a two-wheeler, the careful limits count. A plain Obj
 4. Small floating window, if the user allows it, for launchers without widgets.
 Panel, widget and window show **the car from above** at first; a setting changes them to camera pictures. Always dark. A side glows only while its camera gives a live picture; a camera without a picture is hatched and says so; a side
 without a camera says "Not watched". Found things stand around the car with their symbol in a dashed frame; "something moved" is a solid amber edge. The places are rough, never distances, and nothing in the drawing may suggest that a side is clear.
-Radar runs in a visible foreground service only after the user starts it (or chose "start with the car"), with a Stop button. All ways share one engine; the cameras are never opened twice.
+Radar runs in a visible foreground service only after the user starts it (or chose "start with the car"), with a Stop button. When its process is ended while it runs, it comes back by itself within seconds, also under another app, but not again and again; stopped by the user it stays stopped.
+It says "starting" until each side has had its first answer. When the recorder gives no pictures for 3 s, there is one clear sign that no side is watched, and one short sound for each outage; not at a normal start, and not when the player goes to sleep. All ways share one engine; the cameras are never opened twice.
 
 ## Modules
 `radar-core` (Android library: engine, features, sources), `radar-host` (Android library: pages, service, panel, widget, floating window), `radar-app` (application `com.hadesvault.radar`), `radar-client` (Android library for launchers). So a launcher can bundle it or use the separate app.
