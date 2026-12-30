@@ -39,7 +39,12 @@ final class Notices {
         }
 
         static Face of(RadarState s) {
-            return s.outage == Outage.State.NO_PICTURES ? NO_PICTURES : s.starting() ? STARTING : RUNNING;
+            return of(s.outage, s.starting());
+        }
+
+        /** @param starting not every side has had an answer yet */
+        static Face of(Outage.State outage, boolean starting) {
+            return outage == Outage.State.NO_PICTURES ? NO_PICTURES : starting ? STARTING : RUNNING;
         }
     }
 
