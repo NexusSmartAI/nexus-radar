@@ -169,8 +169,8 @@ The first player is known: its folder, its names, its four views and its lens. N
 - **How the picture is divided:** `LayoutFinder` tests joins at the half and at the thirds in up to 16 pictures or more, each half of a join alone: a step of the brightness from one point to the next that is not there beside the join, or a
   dark valley between the round pictures of two lenses. It searches again inside of each part. Black parts are places without a camera. Two finders with different pictures must agree and both be sure (`LayoutSession`); else the user is
   asked, and while the car stands it is never sure.
-- **Which side:** the user has to say it for each view, and a view counts only then. `LayoutChoice` gives a hint for the question, from the usual order and from the way things move while the car drives forward (`MoveSense`). In tests the
-  movement was clear for few views only, and the usual order is wrong for a recorder with another one; so a page must never offer one "yes" for all of them. Whether a view is mirrored cannot be
+- **Which side:** the user has to say it for each view, and a view counts only then. `LayoutChoice` gives a hint for the question, from the way things move while the car drives forward (`MoveSense`) or from the name of the video. In
+  tests the movement was clear for less than half of the views, and a few of these hints were wrong; so a page must never offer one "yes" for all of them. Whether a view is mirrored cannot be
   found out, so the user is asked. A side without a view is "not watched".
 - **Which lens:** `LensShape` has three ready choices, and `WideView` makes the strip from them. Nobody has measured these cameras, so `SourceConfig.measured()` is false: no metres and no road lines, only "near" and the side.
 

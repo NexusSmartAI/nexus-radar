@@ -14,20 +14,16 @@ import java.util.List;
 
 /**
  * Which view shows which side of the car, whether it is mirrored, and through what lens. It has a {@link View#guess} for some
- * views, but a view counts only after the user has said its side: when the recorder shows the sides in an unusual order, a
- * guess is wrong as often as right. A side without a view is not watched, and Radar has to say so. Main thread.
+ * views, but a view counts only after the user has said its side. The order that many recorders have is no reason for a guess:
+ * for one with another order nearly all of it would be wrong. A side without a view is not watched, and Radar has to say so. Main thread.
  */
 public final class LayoutChoice {
-    /** The sides of a car, in the order in which most recorders show them. */
+    /** The sides of a car. */
     public static final Place[] SIDES = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
-    /** What the usual order counts against the movement, which counts up to 1. */
-    private static final float USUAL = 0.35f;
     /** With fewer pairs the movement counts less. */
     private static final float ENOUGH_PAIRS = 6;
-    /** Less movement says nothing. In tests with one car nearly all above it were right, but few views come so far. */
-    private static final float SEEN = 0.6f;
-    /** Below this a view gets no guess at all. */
-    private static final float LEAST = 0.3f;
+    /** Less movement says nothing, up to 1. In tests with one car nearly all above it were right, but not all views come so far. */
+    private static final float SEEN = 0.7f;
 
     public static final class View {
         public final ViewPart part;
@@ -73,26 +69,10 @@ public final class LayoutChoice {
         for (int i = 0; i < n; i++) {
             if (sense != null) moved(sense, i, score[i]);
         }
-        boolean other = false;
-        for (int i = 0; i < n; i++) for (int k = 0; k < SIDES.length; k++) other |= score[i][k] > 0 && k != usual(i);
-        // One view at another place than usual: then the order of the others is not known either.
-        for (int i = 0; i < n && !other; i++) if (usual(i) >= 0) score[i][usual(i)] += USUAL;
         int[] best = new int[n];
         most = -1;
         choose(score, 0, 0, 0, new int[n], best);
         for (int i = 0; i < n; i++) if (best[i] >= 0) views.get(i).guess = SIDES[best[i]];
-    }
-
-    /** Place of this view in the usual order, or -1 when there is none for so many. */
-    private int usual(int view) {
-        int all = layout.views.size() + layout.empty.size();
-        // A single camera can as well be the one for reversing.
-        if (all > 4 || all == 1) return -1;
-        // The black places count too: the third view stays the third.
-        int at = view;
-        ViewPart p = layout.views.get(view);
-        for (ViewPart e : layout.empty) if (e.top < p.top || e.top == p.top && e.left < p.left) at++;
-        return all == 3 && at == 2 ? -1 : at;
     }
 
     private static void moved(MoveSense s, int view, float[] score) {
@@ -104,7 +84,6 @@ public final class LayoutChoice {
         score[1] = -out - Math.abs(right) / 2;
         score[2] = -right;
         score[3] = right;
-        for (int k = 0; k < SIDES.length; k++) if (score[k] < SEEN) score[k] = 0;
     }
 
     private float most;
@@ -118,7 +97,7 @@ public final class LayoutChoice {
             return;
         }
         for (int side = 0; side < SIDES.length; side++) {
-            if ((used & 1 << side) != 0 || score[view][side] < LEAST) continue;
+            if ((used & 1 << side) != 0 || score[view][side] < SEEN) continue;
             now[view] = side;
             choose(score, view + 1, used | 1 << side, sum + score[view][side], now, best);
         }
