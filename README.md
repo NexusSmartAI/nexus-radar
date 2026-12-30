@@ -26,8 +26,8 @@ which people, vehicles and animals it has noticed around you.
   with the drawing code, words and colours of the app.</sub>
 </p>
 
-> **It is only an aid, not a collision warning.** It misses things, it can react late, and it can be wrong. No figure and no
-> alert never mean that nothing is there. Always look around yourself.
+> **It is only an aid, not a collision warning.** It misses things, it can react late, and it can be wrong. When it
+> shows no figure and gives no alert, something can still be there. Always look around yourself.
 
 ## State
 

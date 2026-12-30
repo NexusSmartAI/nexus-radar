@@ -1,6 +1,6 @@
 # NexusRadar: guide
 
-Radar is **only an aid**. It can miss things, react late or be wrong, and no alert never means that the way is clear. It is experimental, was tried
+Radar is **only an aid**. It can miss things, react late or be wrong. When it gives no alert, something can still be there. It is experimental, was tried
 in one car only, and it recognises people, vehicles and animals only with a small [general model](../models/MODEL_CARD.md). What that means for each feature is in the table [below](#features).
 
 ## Install
@@ -51,13 +51,13 @@ not made for car cameras, so all of them are **experimental**: they miss things,
 | Leaving the lane | front | over 60 km/h | plain | experimental: **off** until you switch it on under **Features**; never tried at this speed |
 | Lens dirty, covered, dazzled or too dark | all | any | plain | written, tested with drawn pictures only |
 | Picture frozen or camera lost | all | any | plain | written, tested with drawn pictures only |
-| People, animals, vehicles close to the car | any outside | up to 15 km/h | model | experimental, tried in one car; how often it is right was not counted |
-| Crossing traffic while reversing | rear | up to 10 km/h | model | experimental, tried in one car; how often it is right was not counted |
-| Vehicle beside you | left, right | over 20 km/h | model | experimental, tried in one car; how often it is right was not counted |
-| Traffic from behind before opening a door | left, right, rear | standing | model | experimental, tried in one car; how often it is right was not counted |
-| Car ahead has driven off | front | standing | model | experimental, tried in one car; how often it is right was not counted |
-| Closing in fast on what is ahead | front | over 20 km/h | model | experimental, tried in one car; how often it is right was not counted |
-| Too close behind the vehicle ahead | front | over 40 km/h | model | experimental, tried in one car; how often it is right was not counted |
+| People, animals, vehicles close to the car | any outside | up to 15 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
+| Crossing traffic while reversing | rear | up to 10 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
+| Vehicle beside you | left, right | over 20 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
+| Traffic from behind before opening a door | left, right, rear | standing | model | experimental; it ran in one car, but how often it is right was not counted |
+| Car ahead has driven off | front | standing | model | experimental; it ran in one car, but how often it is right was not counted |
+| Closing in fast on what is ahead | front | over 20 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
+| Too close behind the vehicle ahead | front | over 40 km/h | model | experimental; it ran in one car, but how often it is right was not counted |
 | Low obstacle such as a pole or kerb | any outside | up to 10 km/h | model | not in this version; the model does not know them |
 | Tired driver | inside | over 20 km/h | own face model | not in this version |
 
