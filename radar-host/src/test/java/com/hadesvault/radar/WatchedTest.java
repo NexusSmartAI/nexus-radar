@@ -38,7 +38,7 @@ public class WatchedTest {
         }
         assertEquals(Watch.STARTING, Watch.of(false, Banner.OPENING));
         assertEquals(Watch.STARTING, Watch.of(true, Banner.STARTING));
-        for (Banner b : new Banner[]{Banner.TOO_SLOW, Banner.DETECTION_OFF, Banner.STOPPED, Banner.NOT_AVAILABLE, Banner.CAMERA_STOPPED}) {
+        for (Banner b : new Banner[]{Banner.TOO_SLOW, Banner.SELDOM, Banner.DETECTION_OFF, Banner.STOPPED, Banner.NOT_AVAILABLE, Banner.CAMERA_STOPPED}) {
             assertEquals(b.name(), Watch.NOT, Watch.of(true, b));
         }
     }
@@ -90,6 +90,20 @@ public class WatchedTest {
         w = new Watched();
         w.add(Place.INSIDE, true, Watch.YES);
         assertEquals("the inside is no side of the car", Title.NO_SIDE, w.title());
+    }
+
+    /** One video of each camera: only what is true for the whole recorder may be said without a name. */
+    @Test
+    public void oneFaultForAllIsNotTwoFaults() {
+        for (Banner b : new Banner[]{Banner.NO_STICK, Banner.CAMERA_BLOCKED, Banner.NOT_RECORDING}) {
+            assertTrue(b.name(), Watched.same(b, "dvr/@_f", "dvr/@_b"));
+        }
+        for (Banner b : new Banner[]{Banner.SOURCE_UNAVAILABLE, Banner.CAMERA_FAILED, Banner.CAMERA_STOPPED}) {
+            assertFalse(b.name(), Watched.same(b, "dvr/@_f", "dvr/@_b"));
+            assertTrue(b.name(), Watched.same(b, "dvr/@", "dvr/@"));
+            assertTrue("the first player: " + b, Watched.same(b, "", ""));
+        }
+        for (Banner b : new Banner[]{Banner.SELDOM, Banner.TOO_SLOW, Banner.WATCHING}) assertFalse(b.name(), Watched.same(b, "", ""));
     }
 
     /** The recorder has stopped: all sides at once, one sign, and no other word until a picture is there again. */

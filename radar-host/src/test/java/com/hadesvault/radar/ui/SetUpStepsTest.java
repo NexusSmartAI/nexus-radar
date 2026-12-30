@@ -9,6 +9,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.detect.LensShape;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.ui.SetUpSteps.Step;
@@ -37,6 +38,17 @@ public class SetUpStepsTest {
     @Test
     public void theRecorderHasNoPlaceToChoose() {
         assertEquals(Arrays.asList(Step.AREA, Step.LINES, Step.CHECK), SetUpSteps.of(SourceConfig.recorder(Place.LEFT)));
+    }
+
+    /** Another recorder: what the owner has said about the view can be changed there. */
+    @Test
+    public void aViewOfAnotherRecorderBeginsWithItsMirrorAndLens() {
+        SourceConfig c = SourceConfig.recorder(Place.LEFT);
+        c.laid = true;
+        assertEquals(Arrays.asList(Step.VIEW, Step.AREA, Step.LINES, Step.CHECK), SetUpSteps.of(c));
+        assertEquals(LensShape.WIDE, SetUpSteps.nextLens(LensShape.NORMAL));
+        assertEquals("numbers of its own do not stop the round", LensShape.FISHEYE, SetUpSteps.nextLens(LensShape.WIDE.with(50, 3)));
+        assertEquals(LensShape.NORMAL, SetUpSteps.nextLens(LensShape.FISHEYE));
     }
 
     @Test

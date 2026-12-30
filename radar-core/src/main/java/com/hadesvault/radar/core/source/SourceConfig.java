@@ -83,22 +83,6 @@ public final class SourceConfig {
         return c;
     }
 
-    /** A view of the recorder at another place in the picture than usual, or with another lens. */
-    static SourceConfig recorder(PictureLayout.Part part) {
-        SourceConfig c = recorder(part.place);
-        c.laid = true;
-        c.series = part.series;
-        c.lens = part.lens;
-        c.shape = part.shape;
-        c.partLeft = part.left;
-        c.partTop = part.top;
-        c.partRight = part.right;
-        c.partBottom = part.bottom;
-        c.mirror = part.mirror;
-        c.clean();
-        return c;
-    }
-
     public boolean isCamera() {
         return id.startsWith(CAMERA);
     }

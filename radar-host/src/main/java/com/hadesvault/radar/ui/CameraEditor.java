@@ -21,6 +21,8 @@ import com.hadesvault.radar.host.R;
 import com.hadesvault.radar.core.Banner;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
+import com.hadesvault.radar.core.detect.LensShape;
+import com.hadesvault.radar.core.recorder.SetUpWords;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.outside.RadarService;
@@ -125,6 +127,7 @@ final class CameraEditor {
             case PART: frame(R.string.setup_part_text); break;
             case ANCHOR: frame(R.string.setup_anchor_text); break;
             case PLACE: places(); break;
+            case VIEW: view(); break;
             case TURN: turn(); break;
             case AREA: area(); break;
             case LINES: lines(); break;
@@ -152,6 +155,7 @@ final class CameraEditor {
             case PART: return R.string.setup_part_title;
             case ANCHOR: return R.string.setup_anchor_title;
             case PLACE: return R.string.setup_place_title;
+            case VIEW: return R.string.rec_view_title;
             case TURN: return R.string.setup_turn_title;
             case AREA: return R.string.setup_area_title;
             case LINES: return R.string.setup_lines_title;
@@ -208,27 +212,22 @@ final class CameraEditor {
     }
 
     private View place(Place p) {
-        boolean chosen = c.place == p;
-        LinearLayout tile = new LinearLayout(a);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setGravity(Gravity.CENTER);
-        int pad = Look.dp(a, 8);
-        tile.setPadding(pad, pad, pad, pad);
-        CarSign sign = new CarSign(a);
-        sign.colors(chosen ? R.color.on_accent : R.color.accent, chosen ? R.color.on_accent : R.color.text_dim);
-        sign.light(p);
-        int size = Look.dp(a, 52);
-        tile.addView(sign, new LinearLayout.LayoutParams(size, size));
-        TextView name = Look.text(a, a.getText(Names.of(p)), Look.SMALL, chosen ? R.color.on_accent : R.color.text);
-        name.setGravity(Gravity.CENTER);
-        tile.addView(name);
-        Look.touch(tile, chosen ? R.color.accent : R.color.raised, () -> {
+        return CarSign.tile(a, p, c.place == p, () -> {
             c.place = p;
             showStep();
             changed();
         });
-        tile.setSelected(chosen);
-        return tile;
+    }
+
+    /** What the owner has said about this view of the recorder's picture. Its borders and its side are changed in RecorderSetUp. */
+    private void view() {
+        explain(R.string.rec_view_text);
+        toggle(R.drawable.ui_ic_mirror, R.string.setup_mirror, c.mirror, on -> c.mirror = on);
+        Rows.link(side, R.drawable.ui_ic_view_one, R.string.rec_lens, () -> {
+            c.lens = SetUpSteps.nextLens(LensShape.read(c.lens)).toString();
+            changed();
+            showStep();
+        }).detail(a.getText(SetUpWords.lens(LensShape.read(c.lens).kind)));
     }
 
     private void turn() {

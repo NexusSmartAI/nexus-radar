@@ -28,6 +28,12 @@ public class SetUpWordsTest {
                 SetUpWords.look(SourceState.UNAVAILABLE, VideoKind.AVI, LayoutSession.State.LOOKING));
     }
 
+    /** No kind of video is the reason here, so nobody may be told to change it. */
+    @Test
+    public void aFolderThatAndroidKeepsClosedIsChosenByTheUser() {
+        assertEquals(R.string.radar_look_folder, SetUpWords.look(SourceState.UNAVAILABLE, null, LayoutSession.State.LOOKING));
+    }
+
     /** The recording is on, so nobody may be told to switch it on. */
     @Test
     public void aPlayerThatCannotShowTheVideoIsNotTakenForNoVideo() {

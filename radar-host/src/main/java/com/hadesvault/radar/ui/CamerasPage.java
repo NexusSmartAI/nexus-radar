@@ -224,7 +224,7 @@ final class CamerasPage extends Page {
         // Without a camera these two are the way on, so they are not hidden under "More".
         boolean ways = !rule.open() && rule != CameraRule.MAKER_APP && !recorder;
         if (ways) {
-            Rows.link(list, R.drawable.ui_ic_cameras, R.string.access_recorder, () -> inside(new LayoutCheck(a, this::leaveEditor)))
+            Rows.link(list, R.drawable.ui_ic_cameras, R.string.access_recorder, () -> inside(new RecorderSetUp(a, this::leaveEditor)))
                     .detail(a.getText(R.string.access_recorder_text));
         }
         if (rule == CameraRule.ASK_OWNER && (ways || more)) {
@@ -252,9 +252,9 @@ final class CamerasPage extends Page {
         }
         if (!ways) {
             Rows.link(list, R.drawable.ui_ic_view_four, R.string.access_recorder_views,
-                    () -> inside(new LayoutCheck(a, this::leaveEditor))).detail(a.getText(R.string.access_recorder_views_text));
+                    () -> inside(new RecorderSetUp(a, this::leaveEditor))).detail(a.getText(R.string.access_recorder_views_text));
         }
-        LayoutCheck.folder(list, a);
+        RecorderSetUp.folder(list, a);
         if (rule.open()) {
             Rows.link(list, R.drawable.ui_ic_remove, R.string.access_cameras_off, this::noCameras)
                     .detail(a.getText(R.string.access_cameras_off_text));
@@ -274,10 +274,10 @@ final class CamerasPage extends Page {
         showList();
     }
 
-    /** All four views of the recorder are in the list. */
+    /** All four views of the first player are in the list, with their measured lenses. */
     private static boolean all(List<SourceConfig> known) {
         int n = 0;
-        for (SourceConfig s : known) if (s.isRecorder()) n++;
+        for (SourceConfig s : known) if (s.measured()) n++;
         return n == SourceConfig.RECORDER_PLACES.length;
     }
 

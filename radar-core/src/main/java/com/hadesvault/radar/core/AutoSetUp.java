@@ -4,9 +4,10 @@
  */
 package com.hadesvault.radar.core;
 
-import com.hadesvault.radar.core.source.PictureLayout;
+import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** What Radar sets up by itself, so that the owner of a player with a recorder has nothing to choose. No Android here. */
@@ -39,11 +40,9 @@ public final class AutoSetUp {
 
     /** The four views of the recorder's video instead of everything else; at first Radar then starts with the car, because no camera is opened. */
     public static void useRecorder(RadarSettings s) {
-        useLayout(s, PictureLayout.of(PictureLayout.Form.FOUR));
-    }
-
-    public static void useLayout(RadarSettings s, PictureLayout layout) {
-        useViews(s, layout.sources());
+        List<SourceConfig> four = new ArrayList<>();
+        for (Place p : SourceConfig.RECORDER_PLACES) four.add(SourceConfig.recorder(p));
+        useViews(s, four);
     }
 
     /**
