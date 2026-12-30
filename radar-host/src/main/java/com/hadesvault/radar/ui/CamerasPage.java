@@ -140,7 +140,8 @@ final class CamerasPage extends Page {
         });
     }
 
-    private static int why(CameraRule rule) {
+    /** The sentence for a rule that keeps the cameras closed. */
+    static int why(CameraRule rule) {
         switch (rule) {
             case MAKER_APP: return R.string.setup_recorder_text;
             case CRASHED: return R.string.setup_crashed;

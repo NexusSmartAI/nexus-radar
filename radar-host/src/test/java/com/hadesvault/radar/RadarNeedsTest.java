@@ -6,6 +6,7 @@ package com.hadesvault.radar;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -25,6 +26,21 @@ public class RadarNeedsTest {
         for (int sdk = 26; sdk < 36; sdk++) {
             assertFalse(RadarNeeds.atFirst(sdk, true).contains("android.permission.CAMERA"));
             assertFalse(RadarNeeds.atFirst(sdk, false).contains("android.permission.CAMERA"));
+        }
+    }
+
+    /** Views of the recorder and a camera beside them, for example one on USB: each needs its own permission. */
+    @Test
+    public void whatIsChosenIsAskedForAndNothingElse() {
+        for (int sdk = 26; sdk < 37; sdk++) {
+            String files = sdk < 33 ? "android.permission.READ_EXTERNAL_STORAGE" : "android.permission.READ_MEDIA_VIDEO";
+            String camera = "android.permission.CAMERA";
+            assertEquals("only the speed", 2, RadarNeeds.chosen(sdk, false, false).size());
+            java.util.List<String> both = RadarNeeds.chosen(sdk, true, true);
+            assertTrue(sdk + "", both.contains(camera));
+            assertEquals("the last one counts, see LivePage", files, both.get(both.size() - 1));
+            assertFalse(RadarNeeds.chosen(sdk, true, false).contains(camera));
+            assertFalse(RadarNeeds.chosen(sdk, false, true).contains(files));
         }
     }
 }

@@ -421,11 +421,11 @@ final class LivePage extends Page {
             return;
         }
         if (waitsForChoice()) {
-            a.say(a.getText(R.string.access_unknown));
+            a.say(a.getText(CamerasPage.why(CameraGuard.rule(a))));
             a.open(MainActivity.CAMERAS);
             return;
         }
-        if (needsCamera() && !(hasPart() && a.refused(Manifest.permission.CAMERA))) {
+        if (needsCamera() && !(hasOther() && a.refused(Manifest.permission.CAMERA))) {
             startAfterAnswer = !a.refused(Manifest.permission.CAMERA);
             a.ask(Manifest.permission.CAMERA);
             return;
@@ -483,6 +483,11 @@ final class LivePage extends Page {
         return false;
     }
 
+    /** Something can be watched without any camera. */
+    private boolean hasOther() {
+        return hasPart() || RadarNeeds.recorder(a.radar().settings());
+    }
+
     private boolean needsFiles() {
         return RadarNeeds.recorder(a.radar().settings()) && RadarNeeds.files(a);
     }
@@ -500,7 +505,7 @@ final class LivePage extends Page {
 
     /** Only cameras are set up, and the owner was not asked yet whether Radar may open them on this player. */
     private boolean waitsForChoice() {
-        return hasCamera() && !hasPart() && !RadarNeeds.recorder(a.radar().settings()) && CameraGuard.forbidden(a);
+        return hasCamera() && !hasOther() && CameraGuard.forbidden(a);
     }
 
     /** After the notice it is asked again when the page comes back. */
@@ -511,7 +516,7 @@ final class LivePage extends Page {
 
     @Override
     void onPermission() {
-        boolean start = (startAfterAnswer || a.beginning()) && (!needsCamera() || hasPart());
+        boolean start = (startAfterAnswer || a.beginning()) && (!needsCamera() || hasOther());
         startAfterAnswer = false;
         a.begun();
         if (start) go();

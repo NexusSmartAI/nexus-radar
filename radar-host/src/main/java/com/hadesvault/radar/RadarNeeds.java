@@ -45,17 +45,24 @@ public final class RadarNeeds {
      * missing. Without the speed Radar works, but most warnings wait for it.
      */
     public static String[] missing(Context c) {
+        RadarSettings s = SettingsStore.read(c);
+        boolean recorder = MakerApp.find(c) != null || recorder(s);
+        List<String> out = chosen(Build.VERSION.SDK_INT, recorder && files(c), cameras(c, s));
+        out.removeIf(p -> granted(c, p));
+        return out.toArray(new String[0]);
+    }
+
+    /**
+     * Each permission only when the owner has chosen something that needs it. Views of the recorder and a camera of its own can be
+     * set up side by side; then both are needed. The files are the last ones, see LivePage.
+     */
+    static List<String> chosen(int sdk, boolean files, boolean cameras) {
         List<String> out = new ArrayList<>();
         out.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         out.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        // Each of these only when the owner has chosen something that needs it.
-        if (readsRecorder(c)) {
-            if (files(c)) out.addAll(Arrays.asList(fileQuestion()));
-        } else if (cameras(c, SettingsStore.read(c))) {
-            out.add(Manifest.permission.CAMERA);
-        }
-        out.removeIf(p -> granted(c, p));
-        return out.toArray(new String[0]);
+        if (cameras) out.add(Manifest.permission.CAMERA);
+        if (files) out.addAll(Arrays.asList(VideoAccess.question(sdk)));
+        return out;
     }
 
     /**
