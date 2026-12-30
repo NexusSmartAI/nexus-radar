@@ -17,16 +17,20 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import java.io.File;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The only place in Radar where a camera is opened, so nothing can go around its rules: never on a player with a 360 app of
- * its maker, never again on a player whose camera service has crashed after our opening, and not while another app uses any
- * camera, because nobody knows whether this player can share them. Any thread.
+ * its maker, never on an unknown player before its owner has chosen it after a warning, never again on a player whose camera
+ * service has crashed after our opening, and not while another app uses any camera, because nobody knows whether this player
+ * can share them. Any thread.
  */
 public final class CameraGuard {
     private static final String CRASHED = "crashed_on";
+    /** The same as a file: a launcher asks the rule in another process, which would not see a new setting. */
+    private static final String CRASH_FILE = "radar_camera_crash";
     /** Android tells the state of all cameras one after the other, just after it is asked. */
     static final long NEWS_MS = 200;
 
@@ -49,14 +53,24 @@ public final class CameraGuard {
         return one;
     }
 
-    /** Cameras can never be used directly on this player. Read by the pages too, so that they do not offer them. */
+    /** Cameras may not be used directly on this player now. Read by the pages too, so that they do not offer them. */
     public static boolean forbidden(Context c) {
-        return MakerApp.find(c) != null || of(c).hasCrashed();
+        return !rule(c).open();
+    }
+
+    /** The same with the reason. Also for a launcher that Radar is built into, in its own process. */
+    public static CameraRule rule(Context c) {
+        return CameraRule.of(MakerApp.find(c) != null, of(c).hasCrashed(), CameraConsent.given(c), () -> LooksLike360.any(c));
     }
 
     private boolean hasCrashed() {
         // Another system on the same player may do it better.
-        return watch.crashed() || Build.FINGERPRINT.equals(memory.getString(CRASHED, null));
+        return watch.crashed() || Build.FINGERPRINT.equals(memory.getString(CRASHED, null))
+                || CameraConsent.holds(crashFile(), Build.FINGERPRINT);
+    }
+
+    private File crashFile() {
+        return new File(context.getFilesDir(), CRASH_FILE);
     }
 
     /** From now on hears what Android says about all cameras. Call it at least NEWS_MS before {@link #open}. */
@@ -110,6 +124,7 @@ public final class CameraGuard {
         public void onCameraAvailable(String id) {
             if (!watch.free(id, SystemClock.elapsedRealtime())) return;
             memory.edit().putString(CRASHED, Build.FINGERPRINT).apply();
+            CameraConsent.write(crashFile(), Build.FINGERPRINT);
             Base.of(context).report("camera_service_crashed", null);
             Stats.get().event("cameras_forbidden_after_crash");
             for (Runnable end : open) end.run();

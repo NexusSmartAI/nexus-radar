@@ -76,7 +76,7 @@
     <string name="state_blocked">Camera is blocked</string>
     <string name="state_failed">Camera does not work</string>
     <string name="state_frozen">Camera picture stopped</string>
-    <string name="state_guarded">The 360 app of this player needs the cameras, so Radar does not open them</string>
+    <string name="state_guarded">Radar opens no camera on this player</string>
     <string name="state_no_stick">Put the recorder\'s USB stick in</string>
     <string name="state_not_recording">The recorder does not write a video now</string>
     <string name="state_recorder_opening">Looking for the recorder\'s video</string>

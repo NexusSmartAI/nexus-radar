@@ -10,6 +10,7 @@ final class RunPlan {
     static final int PROJECTION = 0x20;
     static final int LOCATION = 0x08;
     static final int CAMERA = 0x40;
+    static final int SPECIAL = 0x40000000;
 
     /** How "start with the car" works. */
     enum CarStart { NOTHING, DIRECT, ASK }
@@ -29,6 +30,14 @@ final class RunPlan {
         if (location) t |= LOCATION;
         if (screen) t |= PROJECTION;
         return t;
+    }
+
+    /**
+     * Android 14 and newer want a type for each service. Radar that only reads the recorder's video, without the speed, fits none
+     * of the others.
+     */
+    static int orFiles(int sdk, int types, boolean recorder) {
+        return sdk >= 34 && types == 0 && recorder ? SPECIAL : types;
     }
 
     /**

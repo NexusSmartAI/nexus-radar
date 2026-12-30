@@ -83,7 +83,7 @@ public final class SourceHub {
         Entry(SourceConfig config) {
             this.config = config;
             gate = new FrameGate(config.isRecorder());
-            if (config.isRecorder()) view = new ViewFrame(config.place);
+            if (config.isRecorder()) view = new ViewFrame(config);
         }
     }
 
@@ -179,6 +179,7 @@ public final class SourceHub {
                 fresh.add(e);
             } else {
                 e.config = c;
+                if (e.view != null && !e.view.shows(c)) e.view = new ViewFrame(c);
                 plan.place(c.id, c.place);
             }
             if (c.isScreen()) onScreen.add(e);
@@ -204,7 +205,7 @@ public final class SourceHub {
             plan.retry(id, now());
         } else if (id.startsWith(SourceConfig.RECORDER)) {
             closeRecorder();
-            for (Entry e : views) e.view = new ViewFrame(e.config.place);
+            for (Entry e : views) e.view = new ViewFrame(e.config);
             applyRecorder();
         } else {
             screenFailed = false;

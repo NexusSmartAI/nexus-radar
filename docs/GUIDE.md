@@ -24,11 +24,27 @@ Only while parked.
 - If the recorder stops writing while you drive, or its stick is gone, Radar shows that it has no pictures and makes one short sound. No side of the car is watched then. Radar tries again by itself. "Sound off" also switches this sound off.
 - The picture comes from a file, so it is a little late. On a PC with real videos it was about 0.1 seconds. On a player it is not measured yet, and Radar cannot measure all of it itself.
 - Cameras that were chosen by hand in an older version are replaced by the four views. Under **Cameras** you can change the area of each view or take one out.
-- It was made for a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture. On Android 10 and newer, Android may keep such files closed for other apps.
+- It was made for a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture.
 
-**Players with free cameras:**
+**Other players.** Radar does not know them, so it treats them as if they had a 360 app: it opens no camera by itself. The page **Cameras** asks where the pictures come from.
+- **Use the recorder's video** opens no camera. First you see the whole picture of the recorder and tap how it is divided: one picture, two side by side, two one above the other, or four parts. Then tap each picture and
+  choose its side of the car. For three cameras choose "No camera" for the dark part. **Yes, use it** comes only while every picture is live. After the first time Radar also starts with the player; you can switch that off under **Settings**. You can change this later under **Cameras**, **More**, **Views in the recorder's video**.
+- **Use the cameras of this player** is only for a player without a 360 picture. Read the warning there: when a second app opens a camera beside a 360 app, the picture of all cameras can stop, also while you drive backwards. Radar cannot
+  find out by itself whether your player is like that. You can take your answer back under **Cameras**, **More**. After an update of the player Radar asks again.
+- If Radar finds an app of the player that looks like a 360 app by its name, it opens no camera, whatever you choose. If this is wrong for your player, please tell us; there is no way around it.
 
-1. Open **Cameras** and allow the camera. Tap a camera in the list.
+**When Android keeps the video closed.** Android asks for "files" up to version 12 and for "photos and videos" from 13 on. On Android 14 and newer choose **Allow all**: the newest video is never among videos that you pick yourself.
+If the video is still not found, choose the folder yourself: **Cameras**, **More**, **Choose the recorder's folder**. Its limits:
+- The choice counts for this one stick only. After you use another stick, or format this one, choose again; or tap **Allow files** there, then Radar looks on every stick.
+- From Android 11 on, Android does not offer the top of a stick or the folder Download. Choose the folder with the videos, often `DCIM` and then `Camera`.
+- Some players have no such page of Android at all. Then Radar says so, and this way is closed.
+- Radar only reads there. In Android's page do not create a new folder: that would write on the stick while the recorder uses it.
+
+None of this has been tried on a real player with Android 10 or newer yet.
+
+**Using the cameras of the player:**
+
+1. Open **Cameras**, tap **Use the cameras of this player**, read the warning and answer it. Then allow the camera, and tap a camera in the list.
 2. Follow the steps: where it looks, whether it is upright, whether left and right are swapped, and which area counts. Confirm while the picture is live.
 3. For a 360 system whose cameras are not listed: show its picture as a small window, then choose **Add a part of the screen**. Android asks each time.
    Also mark a fixed place of that picture, such as a button or the drawn car, so that Radar notices when something else is on the screen.

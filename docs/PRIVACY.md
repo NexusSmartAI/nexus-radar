@@ -7,8 +7,9 @@ NexusRadar works only on the device. By Hades Vault - Sri Lanka.
   permissions and its start part, and switches the reports off before the library is loaded. The build stops if one of them comes back.
 - **Pictures** of the cameras, or of the part of the screen you chose, are read only while Radar runs or while you set up a camera. They stay in memory
   for a moment and are not recorded or saved. Screens of Radar with pictures cannot be captured in screenshots.
-- **Recorder.** On players with their own 360 app Radar reads the newest video that the player's recorder writes to its USB stick, memory card or the storage of the player, only while Radar runs or you change its set-up. For this it
-  needs Android's permission to read files. It looks only for the names of recorder videos in the folder `DCIM/Camera`. It never writes, copies, renames or deletes anything there, and keeps no picture.
+- **Recorder.** On players with their own 360 app, and where you choose it, Radar reads the newest video that the player's recorder writes to its USB stick, memory card or the storage of the player, only while Radar runs or you change its set-up. For this it
+  needs Android's permission to read files (videos from Android 13 on), or one folder that you choose yourself in Android's page. It looks only for the names of recorder videos in the folder `DCIM/Camera`, or in the folder that you have chosen. It never writes, copies, renames or deletes anything there, and keeps no picture.
+- **Other apps.** When you allow the cameras, Radar looks once in each run through the names of the apps that came with the player, to find a 360 app. The names are not kept and not shown.
 - **Screen.** For a part of the screen Android hands over the whole screen and asks you each time. Radar reads only the chosen part and the small
   fixed place that you mark; during the set-up it shows you the whole screen, so that you can choose. That is never shown outside of the set-up.
 - **Other things on that part of the screen.** Before each picture Radar checks whether the fixed place still looks like the 360 picture, and shows nothing if it does

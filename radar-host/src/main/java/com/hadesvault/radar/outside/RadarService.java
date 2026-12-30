@@ -201,7 +201,7 @@ public final class RadarService extends Service {
         RadarSettings s = SettingsStore.read(c);
         boolean notes = Build.VERSION.SDK_INT < 33 || granted(c, Manifest.permission.POST_NOTIFICATIONS);
         return RunPlan.withCar(Build.VERSION.SDK_INT, s.startWithCar, s.reverseChecked, s.noticeRead,
-                RadarNeeds.cameras(s), RadarNeeds.recorder(s), granted(c, Manifest.permission.CAMERA), notes);
+                RadarNeeds.cameras(c, s), RadarNeeds.recorder(s), granted(c, Manifest.permission.CAMERA), notes);
     }
 
     /** Whether a tap outside of the app can start Radar without any question. */
@@ -209,7 +209,7 @@ public final class RadarService extends Service {
         RadarSettings s = SettingsStore.read(c);
         if (!s.noticeRead || otherRadar(c)) return false;
         return RadarNeeds.recorder(s) ? !RadarNeeds.files(c)
-                : RadarNeeds.cameras(s) && granted(c, Manifest.permission.CAMERA);
+                : RadarNeeds.cameras(c, s) && granted(c, Manifest.permission.CAMERA);
     }
 
     /** Two apps with a Radar would take the cameras from each other. */
@@ -234,7 +234,7 @@ public final class RadarService extends Service {
         RadarSettings s = SettingsStore.read(c);
         boolean parts = false;
         for (SourceConfig x : s.confirmed()) parts |= x.isScreen();
-        return RunPlan.canStart(Build.VERSION.SDK_INT, RadarNeeds.cameras(s), parts, RadarNeeds.recorder(s),
+        return RunPlan.canStart(Build.VERSION.SDK_INT, RadarNeeds.cameras(c, s), parts, RadarNeeds.recorder(s),
                 granted(c, Manifest.permission.CAMERA), types(c, screen));
     }
 
@@ -252,8 +252,10 @@ public final class RadarService extends Service {
         boolean location = granted(c, Manifest.permission.ACCESS_FINE_LOCATION)
                 || granted(c, Manifest.permission.ACCESS_COARSE_LOCATION);
         // Android then shows that Radar uses the camera, so only when it does.
-        boolean camera = granted(c, Manifest.permission.CAMERA) && !RadarNeeds.readsRecorder(c);
-        return RunPlan.types(Build.VERSION.SDK_INT, camera, location, screen);
+        RadarSettings s = SettingsStore.read(c);
+        boolean camera = granted(c, Manifest.permission.CAMERA) && RadarNeeds.cameras(c, s);
+        return RunPlan.orFiles(Build.VERSION.SDK_INT, RunPlan.types(Build.VERSION.SDK_INT, camera, location, screen),
+                RadarNeeds.recorder(s));
     }
 
     private static boolean granted(Context c, String permission) {

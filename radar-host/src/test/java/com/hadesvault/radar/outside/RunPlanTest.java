@@ -57,6 +57,27 @@ public class RunPlanTest {
                 RunPlan.withCar(28, true, false, true, true, true, true, false));
     }
 
+    /** While no camera may be opened, a chosen camera counts as none, see RadarNeeds.cameras. */
+    @Test
+    public void aClosedCameraStartsNothing() {
+        for (int sdk = 26; sdk <= 36; sdk++) {
+            assertEquals(CarStart.NOTHING, RunPlan.withCar(sdk, true, true, true, false, false, true, true));
+            assertFalse(RunPlan.canStart(sdk, false, false, false, true, RunPlan.LOCATION));
+        }
+    }
+
+    @Test
+    public void theRecorderWithoutTheSpeedHasATypeOnNewAndroid() {
+        for (int sdk = 26; sdk < 34; sdk++) assertEquals(0, RunPlan.orFiles(sdk, 0, true));
+        for (int sdk = 34; sdk <= 36; sdk++) {
+            int types = RunPlan.orFiles(sdk, RunPlan.types(sdk, false, false, false), true);
+            assertEquals(RunPlan.SPECIAL, types);
+            assertTrue(RunPlan.canStart(sdk, false, false, true, false, types));
+            assertEquals("only when there is no better one", RunPlan.LOCATION, RunPlan.orFiles(sdk, RunPlan.LOCATION, true));
+            assertEquals("nothing to watch", 0, RunPlan.orFiles(sdk, 0, false));
+        }
+    }
+
     @Test
     public void startWithCar() {
         for (int sdk = 26; sdk < 30; sdk++) {
