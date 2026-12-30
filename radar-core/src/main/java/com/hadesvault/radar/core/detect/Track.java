@@ -87,7 +87,7 @@ public final class Track {
         if (other && !otherShape) {
             // The box of a rider is not the box of his motorcycle: only its place counts, else it would seem to grow.
             otherShape = true;
-            shift(((d.left + d.right) - (left + right)) / 2 * FOLLOW, ((d.top + d.bottom) - (top + bottom)) / 2 * FOLLOW);
+            shift(((d.left + d.right) - (left + right)) / 2 * FOLLOW, ((d.top + d.bottom) - (top + bottom)) / 2 * FOLLOW, 1);
             lastMs = now;
             return;
         }
@@ -131,12 +131,14 @@ public final class Track {
         System.arraycopy(d.bestValues, 0, bestValues, 0, bestValues.length);
     }
 
-    /** It has moved with the picture since the last look. */
-    void shift(float dx, float dy) {
-        left = PostProcess.clamp(left + dx);
-        right = PostProcess.clamp(right + dx);
-        top = PostProcess.clamp(top + dy);
-        bottom = PostProcess.clamp(bottom + dy);
+    /** It has moved with the picture since the last look. @param zoom so many times as big around its middle */
+    void shift(float dx, float dy, float zoom) {
+        float w = width() * (zoom - 1) / 2;
+        float h = height() * (zoom - 1) / 2;
+        left = PostProcess.clamp(left + dx - w);
+        right = PostProcess.clamp(right + dx + w);
+        top = PostProcess.clamp(top + dy - h);
+        bottom = PostProcess.clamp(bottom + dy + h);
     }
 
     /** Features raise it; the highest one is drawn. */

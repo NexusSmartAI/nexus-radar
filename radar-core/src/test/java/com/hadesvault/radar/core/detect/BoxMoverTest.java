@@ -42,6 +42,38 @@ public class BoxMoverTest {
         }
     }
 
+    /** The same thing from nearer: its pattern is a tenth bigger around its middle. */
+    @Test
+    public void aThingThatComesNearerGetsABiggerBox() {
+        byte[] near = scene(-100, 0, 0);
+        byte[] far = scene(100, 60, 0);
+        for (int y = 57; y < 114; y++) {
+            for (int x = 97; x < 143; x++) {
+                int fromX = Math.round(119.5f + (x - 119.5f) / 1.1f), fromY = Math.round(84.5f + (y - 84.5f) / 1.1f);
+                if (fromX >= 100 && fromX < 140 && fromY >= 60 && fromY < 110) near[y * W + x] = far[fromY * W + fromX];
+            }
+        }
+        Detection d = at(100, 60);
+        mover.move(far, near, d);
+        assertFalse(mover.lost);
+        assertEquals(44f / W, d.right - d.left, 0.5f / W);
+        assertEquals(55f / H, d.bottom - d.top, 0.5f / H);
+        assertEquals("around its middle", 120f / W, (d.left + d.right) / 2, 1.5f / W);
+        mover.move(near, far, d);
+        assertEquals("and back", 40f / W, d.right - d.left, 1f / W);
+    }
+
+    /** A place outside of the picture fits to nothing, so it must not look better than the empty road. */
+    @Test
+    public void aThingThatIsGoneIsNotLookedForOutside() {
+        assertFalse(mover.find(scene(5, 60, 0), scene(200, 60, 0), 5f / W, 60f / H, 45f / W, 110f / H));
+        assertTrue(mover.lost);
+        Detection d = at(5, 60);
+        mover.move(scene(5, 60, 0), scene(-9, 60, 0), d);
+        assertEquals("it can leave the picture", 0, d.left, 0.001f);
+        assertEquals(31f / W, d.right, 2f / W);
+    }
+
     @Test
     public void staysWhenTheAnswerIsNotClear() {
         Detection d = at(100, 60);

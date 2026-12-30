@@ -85,7 +85,8 @@ public final class Engine {
     private static final long SPARE_MS = 30;
     /** Cameras can give so few pictures that the detector would miss the right one by waiting for it. */
     private static final long MOST_APART_MS = 300;
-    private static final long KEEP_MS = 600;
+    /** So long a thing stays at least without a new look. What cannot be followed goes at once, so this leaves few marks at a wrong place. */
+    private static final long KEEP_MS = 1200;
     /** From this size on a thing that gets bigger quickly counts as coming, and a vehicle as close beside the car. Shares of the picture. */
     private static final float COMING_SIZE = 0.12f, BESIDE_SIZE = 0.2f;
     /** The time between two looks is not always the same. */

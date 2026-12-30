@@ -15,7 +15,7 @@ public final class Tracker {
     static final float SURE = 0.65f;
     static final float NEAR = 0.25f;
     /** So much surer than a new object must be, it is drawn at the first look: something that drives past is gone at the second. */
-    static final float CLEAR = 0.1f;
+    static final float CLEAR = 0.05f;
     private static final float MIN_OVERLAP = 0.2f;
     /** Two groups are only one thing when the boxes are nearly the same. */
     private static final float SAME_PLACE = 0.45f;
