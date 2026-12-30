@@ -16,8 +16,8 @@ from .suggest import read_suggested
 from .teacher import load_runs
 
 SAME = 0.5
-SHOWN = {"person": 0.35, "cycle": 0.35, "vehicle": 0.35, "animal": 0.5, "thing": 0.5}   # with two runs
-ALONE = 0.55      # with one run
+SHOWN = {"person": 0.4, "cycle": 0.4, "vehicle": 0.45, "animal": 0.6, "thing": 0.6}   # with two runs
+ALONE = 0.6       # with one run
 APP_ALONE = 0.7   # what only the present way has found
 KEPT = 0.06       # what is not shown is kept from here on: its edges are better than those that somebody reads by eye
 NAMED = 0.6
@@ -25,8 +25,11 @@ SURE_NAME = 0.8   # of names.py
 LIKELY_NAME = 0.55
 NOTHING = 0.8     # names.py takes it for a wall or a shadow
 MAYBE = 0.15
-TINY = (0.008, 0.045)   # width and height; below, it is 4 x 7 pixels for the network
+TINY = (0.01, 0.055)   # width and height; below, it is 5 x 9 pixels for the network
+WIDEST = 0.9      # a box over the whole strip is nearly always nothing
+BIGGEST_THING = 0.12   # nearly always a wall or glare
 INSIDE = 0.85
+FEWEST_OWN = 8
 BIGGEST_OWN = 0.12   # share of the strip that a part of the own car can take
 EXACT = ("person", "bicycle", "motorcycle", "car", "truck", "bus")   # the names in which COCO and the first round agree
 
@@ -35,6 +38,38 @@ def share_inside(small, big):
     w = min(small[2], big[2]) - max(small[0], big[0])
     h = min(small[3], big[3]) - max(small[1], big[1])
     return max(0, w) * max(0, h) / max(1e-9, (small[2] - small[0]) * (small[3] - small[1]))
+
+
+def strength(thing):
+    """
+    A leaf that is a bit of a bird, a cow and a bear is not surely an animal. But a blurred car that is a bit of a car, a lorry
+    and a bus surely is a vehicle.
+    """
+    best, all_ = float(thing["values"].max()) / len(thing["runs"]), thing["score"]
+    if thing["kind"] in ("animal", "thing"):
+        return min(best, all_)
+    return (min(best, all_) + all_) / 2
+
+
+def surely(thing, least=0.6):
+    """@return the learned name, if it is clear enough"""
+    names = thing.get("names") or {}
+    best = max(names, key=names.get, default=None)
+    return best if best and names[best] >= least else None
+
+
+def double(a, b):
+    """
+    Two boxes of one kind around the same thing: nearly the same place, or one a good part of the other.
+    A three-wheeler in front of a bus is inside its box, but has a name of its own.
+    """
+    weak, strong = a["box"], b["box"]
+    if overlap(weak, strong) > 0.45:
+        return True
+    if surely(a) and surely(b) and surely(a) != surely(b):
+        return False
+    ratio = area(weak) / area(strong)
+    return share_inside(weak, strong) > 0.8 and ratio > 0.25 or share_inside(strong, weak) > 0.8 and ratio < 4
 
 
 def cluster(runs):
@@ -83,7 +118,7 @@ def own_places(boxes, pictures, often=0.12):
         cells, back, counts = np.unique((boxes / 0.05).round().astype(int), axis=0, return_inverse=True, return_counts=True)
         place = np.median(boxes[back.ravel() == counts.argmax()], axis=0)
         near = np.array([overlap(b, place) > 0.7 for b in boxes])
-        if near.sum() < often * pictures:
+        if near.sum() < max(FEWEST_OWN, often * pictures):
             break
         out.append(tuple(np.median(boxes[near], axis=0).round(4).tolist()))
         boxes = boxes[[overlap(b, place) <= 0.5 for b in boxes]]
@@ -124,38 +159,51 @@ def join(runs, app, view, places=(), guess=None):
     @param guess names.guess for one thing, or None
     @return boxes to show, from left to right, and boxes that are only kept
     """
-    things = []
+    left = [a for a in app if a["kind"] in SHOWN and not is_own(view, a["box"], a["kind"], places)]
+    clusters = []
     for t in cluster(runs):
         w, h = t["box"][2] - t["box"][0], t["box"][3] - t["box"][1]
         if t["kind"] == "sign" or w < TINY[0] or h < TINY[1] or is_own(view, t["box"], t["kind"], places):
             continue
+        t["score"] = strength(t)
+        t["names"] = guess(naming.describe(t["inside"], t["box"])) if guess and t["kind"] == "vehicle" else None
+        nothing = t["names"].pop("nothing", 0) if t["names"] else 0
+        if t["names"]:
+            t["names"] = {k: v / max(1e-9, 1 - nothing) for k, v in t["names"].items()}
+            if t["names"].pop("cycle", 0) > 0.5:
+                # A motorcycle that the large model takes for a car as well. It mostly has a box as a motorcycle, too.
+                t.update(kind="cycle", names=None, values=np.eye(len(MODEL_CLASSES))[MODEL_CLASSES.index("motorcycle")])
+        seen = len(t["runs"]) > 1 or any(a["kind"] == t["kind"] and overlap(a["box"], t["box"]) > SAME for a in left)
+        t["enough"] = t["score"] >= (SHOWN[t["kind"]] if seen else ALONE) and nothing < NOTHING and w < WIDEST
+        t["enough"] = t["enough"] and not (t["kind"] == "thing" and w * h > BIGGEST_THING)
+        clusters.append(t)
+    things = []
+    # What is not shown must not hide its neighbours, so it comes last.
+    for t in sorted(clusters, key=lambda t: (not t["enough"], -t["score"])):
         same = [o for o in things if overlap(o["box"], t["box"]) > 0.6]
-        # A three-wheeler is a car and a motorcycle at once to COCO.
+        # A three-wheeler is a car and a motorcycle at once to COCO. But a big motorcycle near by is a bit of a car, too.
         for o in same:
-            if {o["kind"], t["kind"]} == {"vehicle", "cycle"} and t["score"] > 0.5 * o["score"]:
+            if o["kind"] == "vehicle" and t["kind"] == "cycle" and t["score"] > 0.5 * o["score"]:
                 o["torn"] = True
-                if o["kind"] == "cycle":
-                    o.update(kind="vehicle", values=t["values"])
-        if same or t["kind"] == "thing" and any(o["kind"] == "thing" and share_inside(t["box"], o["box"]) > INSIDE for o in things):
+            elif o["kind"] == "cycle" and t["kind"] == "vehicle" and (surely(t) == "three_wheeler" if guess else t["score"] > 0.5 * o["score"]):
+                o.update(kind="vehicle", values=t["values"], names=t["names"], torn=True)
+        if same or any(o["kind"] == t["kind"] and double(t, o) for o in things):
+            continue
+        # Flower pots and twigs: one box for all. And an animal where a surer vehicle is, is none.
+        if t["kind"] in ("thing", "animal") and any(share_inside(t["box"], o["box"]) > 0.7 for o in things):
             continue
         things.append(t)
     shown, kept = [], []
-    left = [a for a in app if a["kind"] in SHOWN and not is_own(view, a["box"], a["kind"], places)]
     for t in things:
         fit = max((a for a in left if a["kind"] == t["kind"]), key=lambda a: overlap(a["box"], t["box"]), default=None)
         if fit and overlap(fit["box"], t["box"]) > SAME:
             left.remove(fit)
         else:
             fit = None
-        names = guess(naming.describe(t["inside"], t["box"])) if guess and t["kind"] == "vehicle" else None
-        nothing = names.pop("nothing", 0) if names else 0
-        if names:
-            names = {k: v / max(1e-9, 1 - nothing) for k, v in names.items()}
-        name, maybe = word(t, fit["class"] if fit else None, names)
-        enough = t["score"] >= (SHOWN[t["kind"]] if len(t["runs"]) > 1 or fit else ALONE) and nothing < NOTHING
+        name, maybe = word(t, fit["class"] if fit else None, t["names"])
         out = {"class": name, "box": [round(min(1.0, max(0.0, v)), 4) for v in t["box"]], "score": round(t["score"], 3),
                **({"maybe": maybe} if maybe else {}), "from": "both" if fit else "large"}
-        if enough:
+        if t["enough"]:
             shown.append(out)
         elif t["score"] >= KEPT:
             kept.append(out)
@@ -215,7 +263,10 @@ def edge(box):
 
 
 def learn_names(data):
-    """names.npz from named.jsonl: lines with id, box and name of things in strips of the training sessions."""
+    """
+    names.npz from named.jsonl: lines with id, box and name of things in strips of the training sessions.
+    Besides our classes for vehicles the names can be "nothing" and "cycle", for a two-wheeler that looks like a vehicle.
+    """
     crops = by_id(read_lines(data / "crops.jsonl"), "crops.jsonl")
     vectors, words, groups = [], [], []
     for line in read_lines(data / "named.jsonl"):

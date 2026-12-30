@@ -24,7 +24,7 @@ from .suggest import TABLE as SMALL_TABLE
 FLOOR = 0.12
 SAME = 0.6
 # Part of the strip from left to right, size of the input, mirrored. The cuts are 640x480 of the strip, made larger.
-CUTS = (((0, 1), LARGE, False), ((0, 1), LARGE, True),
+CUTS = (((0, 1), LARGE, False),
         ((0, 4 / 9), (960, 704), False), ((5 / 18, 13 / 18), (960, 704), False), ((5 / 9, 1), (960, 704), False))
 # Its "train" is mostly a bus or lorry that fills the view, not a wall as for the small model.
 TABLE = SMALL_TABLE.copy()

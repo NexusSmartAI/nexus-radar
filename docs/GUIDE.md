@@ -177,7 +177,7 @@ see [ARCHITECTURE.md](ARCHITECTURE.md#1-build).
 | `radar-client` | small library for launchers, no dependencies |
 | `models` | the detection model and its description |
 | `licenses` | licences of the works of others in the app |
-| `training` | tools to train the model on your own PC, never run with real pictures yet |
+| `training` | tools to train the model on your own PC; no model of our own yet |
 
 ## Licence
 

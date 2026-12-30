@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """The large model's answers, the joining, the sheets and the corrections. All pictures and answers are made up."""
+import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -123,10 +125,46 @@ class JoinTest(unittest.TestCase):
         self.assertEqual([], self.join([("car", 0.9, own)], places=places)[0])
         self.assertEqual([], join.own_places([], 100))
 
+    def test_one_box_for_one_thing(self):
+        """The large model often gives a part of a thing, or two neighbours together, a box of its own."""
+        part = ("car", 0.6, (0.3, 0.42, 0.4, 0.68))
+        self.assertEqual(1, len(self.join([("car", 0.9, self.BOX), part])[0]))
+        pots = [(58, 0.9, (0.6, 0.3, 0.8, 0.8)), (58, 0.8, (0.62, 0.35, 0.66, 0.5))]  # COCO number of a flower pot.
+        self.assertEqual(1, len(self.join(pots)[0]))
+        self.assertEqual(["car"], [s["class"] for s in self.join([("car", 0.9, self.BOX), ("dog", 0.8, (0.32, 0.45, 0.4, 0.65))])[0]])
+        self.assertEqual([], self.join([(10, 0.9, (0.01, 0.1, 0.99, 0.9))])[0])  # The whole strip is no thing.
+
+    def test_a_three_wheeler_in_front_of_a_bus(self):
+        bus, front = ("bus", 0.9, (0.1, 0.2, 0.4, 0.6)), ("car", 0.7, (0.2, 0.3, 0.35, 0.6))
+        with mock.patch("radar_train.names.describe", lambda _, box: box):
+            def guess(box):
+                return {"nothing": 0, **({"bus": 1.0} if box[0] < 0.15 else {"three_wheeler": 0.9, "bus": 0.1})}
+            self.assertEqual(["bus", "three_wheeler"], [s["class"] for s in self.join([bus, front], guess=guess)[0]])
+            self.assertEqual(["bus"], [s["class"] for s in self.join([bus, front], guess=lambda _: {"nothing": 0, "bus": 1.0})[0]])
+
+    def test_a_big_motorcycle_is_no_vehicle(self):
+        both = [("motorcycle", 0.8, self.BOX), ("car", 0.7, self.BOX)]
+        torn = self.join(both, guess=lambda _: {"nothing": 0.1, "three_wheeler": 0.4, "car": 0.5})[0]
+        self.assertEqual(["motorcycle"], [s["class"] for s in torn])
+        sure = self.join(both, guess=lambda _: {"nothing": 0, "three_wheeler": 0.95, "car": 0.05})[0]
+        self.assertEqual(["three_wheeler"], [s["class"] for s in sure])
+        cycle = self.join(both[1:], guess=lambda _: {"nothing": 0, "cycle": 0.9, "car": 0.1})[0]
+        self.assertEqual(["motorcycle"], [s["class"] for s in cycle])
+
+    def test_what_is_not_shown_hides_nothing(self):
+        def guess(d):
+            return {"nothing": 0.95, "car": 0.05} if d[1] else {"nothing": 0, "car": 1.0}
+        big, small = ("car", 0.9, (0.3, 0.3, 0.5, 0.7)), ("car", 0.7, (0.3, 0.35, 0.42, 0.7))
+        with mock.patch("radar_train.names.describe", lambda _, box: (box, box[2] > 0.45)):
+            shown, _ = self.join([big, small], guess=guess)
+        self.assertEqual([0.42], [s["box"][2] for s in shown])
+
     def test_a_learned_name(self):
         def guess(_):
             return {"van": 0.9, "car": 0.1}
         self.assertEqual("van", self.join([("car", 0.9, self.BOX)], guess=guess)[0][0]["class"])
+        likely = self.join([("car", 0.9, self.BOX)], guess=lambda _: {"car": 0.6, "van": 0.4})[0][0]
+        self.assertEqual(("car", ["van"]), (likely["class"], likely["maybe"]))
         torn = self.join([("car", 0.9, self.BOX)], guess=lambda _: {"van": 0.5, "car": 0.4, "bus": 0.1})[0][0]
         self.assertEqual(("vehicle", ["van", "car"]), (torn["class"], torn["maybe"]))
         shown, kept = self.join([("car", 0.9, self.BOX)], guess=lambda _: {"nothing": 0.9, "car": 0.1})
@@ -268,6 +306,20 @@ class SheetTest(FolderTest):
         self.correct(name="sheet-0000.json")
         self.correct(name="sheet-9.json")
         self.assertEqual(1, apply.run(self.data)["sheets_with_faults"])  # The good one is written all the same.
+
+    def test_a_file_that_another_program_holds_is_written_a_moment_later(self):
+        path, real, calls = self.data / "held.txt", os.replace, []
+
+        def held(a, b):
+            calls.append(a)
+            if len(calls) < 3:
+                raise PermissionError("held")
+            real(a, b)
+        with mock.patch("radar_train.common.os.replace", held), mock.patch("radar_train.common.time.sleep"):
+            write_text(path, "new")
+        self.assertEqual(("new", 3), (read_text(path), len(calls)))
+        with mock.patch("radar_train.common.os.replace", side_effect=PermissionError), mock.patch("radar_train.common.time.sleep"):
+            self.assertRaises(PermissionError, write_text, path, "other")
 
     def test_the_late_part_stays_apart(self):
         plan = split.make({f"s{n}": {"pictures": 1} for n in range(4)}, {"s0": split.LATE})

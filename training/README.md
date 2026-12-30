@@ -176,7 +176,8 @@ python -m radar_train apply --show
   way: cone, bin, barrier post, big stone. Poles, kerbs, walls and signs are not labelled in this round, so **a model must not be trained with these classes from these labels**.
   People inside vehicles and the own car are not labelled. Rider and two-wheeler stay two boxes.
 - Neither model knows three-wheelers and vans. A box that could be one has a mark, such as `7 VH?3W/V`. With `data/named.jsonl`, lines like `{"id": "...", "box": [...], "name": "van"}`
-  for some hundred vehicles **of the training part**, `names` learns to suggest these names, too. `nothing` is a name as well, for walls and shadows. It prints how often it is right.
+  for some hundred vehicles **of the training part**, `names` learns to suggest these names, too. `nothing` is a name as well, for walls and shadows, and `cycle` for a motorcycle
+  that looks like a car to the large model. It prints how often it is right.
 - `sheets` writes `sheet-0012.jpg` with boxes, `sheet-0012-plain.jpg` without, because boxes hide things, and `sheet-0012.json`. Sheets that are there never change.
 
 The corrections, `data/corrections/sheet-0012.json`:
@@ -269,6 +270,8 @@ python -m radar_train report
   "Only the plain word" (a lorry called vehicle) is counted apart from a wrong name.
   "Near" is counted as in the app: a dog counts as near with a smaller box than a person.
   `data/misses.txt` (private) lists the pictures with misses.
+
+If the split has a `day_test`, `prepare` writes this part, too, and `predict` and `report` take only the real test part.
 
 The report counts single pictures. The app follows objects over several pictures and warns by its own rules, so a drive test is still needed.
 **Do not publish** when people near the car are often missed. More labelled pictures of exactly these cases help most. After looking at the

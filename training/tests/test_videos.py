@@ -174,6 +174,9 @@ class MomentTest(FolderTest):
         self.assertEqual(0, moments.run(self.data, [folder], [log], "car1")["new_pictures"])
         done = moments.run(self.data, [folder], [], "car1", each=2)
         self.assertEqual((8, 5), (done["new_pictures"], done["still_pictures_left_out"]))
+        # For a purely regular sample, the still ones too: 5 moments of 4 views, and one view is there from the notes.
+        done = moments.run(self.data, [folder], [], "car1", each=2, keep_still=True)
+        self.assertEqual((19, 0), (done["new_pictures"], done["still_pictures_left_out"]))
         self.stops("Give --log", moments.run, self.data, [folder], [], "car1")
 
 
