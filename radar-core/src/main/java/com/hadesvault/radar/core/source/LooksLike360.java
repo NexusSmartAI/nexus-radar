@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Looks for an app of the player whose name sounds like a 360 app. Only names of packages, only apps that came with the
@@ -15,8 +16,9 @@ import java.util.Locale;
  * nothing; a find closes the cameras. Any thread.
  */
 final class LooksLike360 {
-    private static final String[] WORDS = {"360", "avm", "panoram", "aroundview", "around_view", "surround", "birdview",
-            "birdeye", "quanjing"};
+    /** Not "avmusic" and the like, and no surround sound. */
+    private static final Pattern LIKE = Pattern.compile(
+            "360|avm(?!usic|edia|anager)|panoram|around_?view|surround(?!.*(sound|audio|music))|bird_?(view|eye)|quanjing");
     /** A maker of browsers and cleaning apps with that number in its name. */
     private static final String OTHER = "com.qihoo";
 
@@ -44,8 +46,6 @@ final class LooksLike360 {
 
     static boolean like(String app) {
         String name = app.toLowerCase(Locale.ROOT);
-        if (name.startsWith(OTHER)) return false;
-        for (String w : WORDS) if (name.contains(w)) return true;
-        return false;
+        return !name.startsWith(OTHER) && LIKE.matcher(name).find();
     }
 }

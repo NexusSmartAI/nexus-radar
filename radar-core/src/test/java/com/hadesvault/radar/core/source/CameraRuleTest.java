@@ -67,10 +67,10 @@ public class CameraRuleTest {
 
     @Test
     public void namesOf360Apps() {
-        for (String s : new String[]{"com.baony.avm360", "com.maker.AVM", "com.x.panorama", "com.x.surroundview", "cn.quanjing.car"}) {
+        for (String s : new String[]{"com.baony.avm360", "com.maker.AVM", "com.x.panorama", "com.x.surroundview", "com.x.surround", "com.txavm", "com.x.around_view", "cn.quanjing.car"}) {
             assertTrue(s, LooksLike360.like(s));
         }
-        for (String s : new String[]{"com.qihoo360.mobilesafe", "com.android.camera2", "com.android.settings", "com.hadesvault.radar"}) {
+        for (String s : new String[]{"com.qihoo360.mobilesafe", "com.x.avmusic", "com.x.avmanager", "com.x.surroundsound", "com.android.camera2", "com.android.settings", "com.hadesvault.radar"}) {
             assertFalse(s, LooksLike360.like(s));
         }
     }
@@ -96,6 +96,11 @@ public class CameraRuleTest {
             }
         }
         assertTrue(files > 50);
+        String guard = new String(Files.readAllBytes(new File("src/main/java/com/hadesvault/radar/core/source/CameraGuard.java")
+                .toPath()), StandardCharsets.UTF_8);
+        int begin = guard.indexOf("SourceState open("), asks = guard.indexOf("if (forbidden(context)) return SourceState.GUARDED;");
+        assertTrue("asked first, at each opening", begin > 0 && asks > begin && asks < guard.indexOf(".openCamera("));
+        assertEquals("one place only", guard.indexOf(".openCamera("), guard.lastIndexOf(".openCamera("));
         assertEquals("[CameraGuard.java]", opens.toString());
     }
 }
