@@ -37,7 +37,7 @@ public final class AutoSetUp {
         return done;
     }
 
-    /** The four views of the recorder's video instead of everything else; Radar starts with the car, because no camera is opened. */
+    /** The four views of the recorder's video instead of everything else; at first Radar then starts with the car, because no camera is opened. */
     public static void useRecorder(RadarSettings s) {
         useLayout(s, PictureLayout.of(PictureLayout.Form.FOUR));
     }
@@ -55,7 +55,8 @@ public final class AutoSetUp {
             }
             s.put(c);
         }
+        // Only the first time: later the owner may have switched it off, and other views are no reason to change that.
+        if (!s.recorderSetUp) s.startWithCar = true;
         s.recorderSetUp = true;
-        s.startWithCar = true;
     }
 }

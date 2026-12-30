@@ -117,4 +117,16 @@ public class PictureLayoutTest {
         assertEquals(front.zoneWidth, s.source("rec:front").zoneWidth);
         assertTrue(s.recorderSetUp && s.startWithCar);
     }
+
+    /** Another division of the picture says nothing about the start of Radar, which the owner may have switched off. */
+    @Test
+    public void onlyTheFirstLayoutSwitchesTheStartWithTheCarOn() {
+        RadarSettings s = new RadarSettings();
+        AutoSetUp.useLayout(s, PictureLayout.of(PictureLayout.Form.STACKED));
+        assertTrue(s.startWithCar);
+        s.startWithCar = false;
+        AutoSetUp.useLayout(s, PictureLayout.of(PictureLayout.Form.FOUR));
+        assertFalse(s.startWithCar);
+        assertEquals(4, s.confirmed().size());
+    }
 }

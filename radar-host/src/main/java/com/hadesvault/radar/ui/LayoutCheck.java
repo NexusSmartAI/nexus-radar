@@ -249,6 +249,8 @@ final class LayoutCheck implements Inner, PictureSink {
     private void save() {
         AutoSetUp.useLayout(a.radar().settings(), layout);
         a.radar().save();
+        // The first layout switches this on, and the start of the player must be able to reach Radar then.
+        if (a.radar().settings().startWithCar) MainActivity.host().startsWithCar(a.getApplicationContext(), true);
         leave.run();
     }
 

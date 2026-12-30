@@ -27,7 +27,7 @@ Only while parked.
 
 **Other players.** Radar does not know them, so it treats them as if they had a 360 app: it opens no camera by itself. The page **Cameras** asks where the pictures come from.
 - **Use the recorder's video** opens no camera. First you see the whole picture of the recorder and tap how it is divided: one picture, two side by side, two one above the other, or four parts. Then tap each picture and
-  choose its side of the car. For three cameras choose "No camera" for the dark part. **Yes, use it** comes only while every picture is live. You can change this later under **Cameras**, **More**, **Views in the recorder's video**.
+  choose its side of the car. For three cameras choose "No camera" for the dark part. **Yes, use it** comes only while every picture is live. After the first time Radar also starts with the player; you can switch that off under **Settings**. You can change this later under **Cameras**, **More**, **Views in the recorder's video**.
 - **Use the cameras of this player** is only for a player without a 360 picture. Read the warning there: when a second app opens a camera beside a 360 app, the picture of all cameras can stop, also while you drive backwards. Radar cannot
   find out by itself whether your player is like that. You can take your answer back under **Cameras**, **More**. After an update of the player Radar asks again.
 - If Radar finds an app of the player that looks like a 360 app by its name, it opens no camera, whatever you choose. If this is wrong for your player, please tell us; there is no way around it.
