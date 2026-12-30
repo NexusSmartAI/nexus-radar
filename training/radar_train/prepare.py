@@ -2,17 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Step 6: writes the data set that YOLOX reads (COCO layout), with the pictures as the app will give them."""
+import random
 import shutil
 
 import numpy as np
 from PIL import Image, ImageFilter
 
 from . import strip
-from .classes import FEWEST, FEWEST_SESSIONS, SETS, UNCLEAR, VIEWS, model_class, plain, too_rare
+from .classes import FACE, FEWEST, FEWEST_SESSIONS, SETS, UNCLEAR, VIEWS, model_class, plain, too_rare
 from .common import Problem, load_picture, read_json, save_picture, write_json, write_lines
 from .detect import pair
 from .labels import read_checked
-from .privacy import areas, blur, recognisable, require_blurred
+from .privacy import areas, blur, decoys, recognisable, require_blurred, soften
 from .split import LATE, PARTS, check_plan
 
 # "strip": the straight strips of the player's recorder, as the app gives them to the network. "stretch": views of other
@@ -141,6 +142,13 @@ def run(data, views=("front", "rear", "left", "right", "top"), form="strip", few
             source = "blurred" if learned and heads == "all" else "crops"
             pixels = np.array(stretch(load_picture(data / source / f"{key}.jpg"), size))
             if learned:
+                if heads == "all":
+                    hidden = [x for x in areas(boxes, crop["view"]) if x[0] == FACE]
+                    others = decoys(hidden, boxes, random.Random(key))
+                    for area in others:
+                        blur(pixels, area[0], area[1:])
+                    for area in hidden + others:
+                        soften(pixels, area[1:])
                 if heads == "large":
                     for area in areas(boxes, crop["view"]):
                         if recognisable(area, size[1]):

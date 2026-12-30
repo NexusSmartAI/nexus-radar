@@ -208,8 +208,9 @@ python -m radar_train prepare
 - `prepare` makes strips of 480x160, as soft as those that the app gives to the network. `--form stretch` is for views from the screen: 416x416, stretched.
   One model learns one form. `package` writes `fit=letterbox` for strips, because such a model has only seen true shapes, and `fit=stretch` for the other form.
 - `--classes round`: the model learns only the 11 classes of the sheets, see 5b. Use it for labels from sheets: with all 27 classes it would learn that poles, kerbs and signs are nothing.
-- `--heads large` needs no step `blur`. It blurs a head only when it could be recognised in the small strip (a person of half its height or more). The usual `all` blurs each head in the large
-  picture. That is the safer way for the people in it, but the model then sees every person with a field of large squares, and the app never shows it such a one.
+- `--heads large` needs no step `blur`. It blurs a head only when it could be recognised in the small strip (a person of half its height or more). The usual `all` blurs each head in the
+  large picture. In the small one the same few colours are then made smooth, and as many blurred places are put where nobody is. Without this a trial model
+  learned that a person is somebody with a field of squares, and saw 9 % of the near ones instead of 33 %.
 - Only the training pictures are blurred and painted over. What is measured stays as the app sees it, else the numbers would be too good.
 - `--parts train val` leaves the test part away until it is needed.
 - A class with fewer than 100 boxes in the training part, or from fewer than 5 drives, is **trained as its plain word** (`van` as `vehicle`, `cat` as `animal`, `pothole` as
