@@ -33,6 +33,8 @@ public final class Track {
     public boolean shown;
     /** The picture at its place has changed, and nobody knows where it has gone. Until the detector sees it again. */
     public boolean lost;
+    /** The newest picture shows it clearly at the same place as the one before. */
+    public boolean still;
     /** Speed of getting bigger: 0.5 means about 50 % more side length in a second. Negative when it goes away. */
     public float growth;
     public AlertLevel level = AlertLevel.NONE;
@@ -69,6 +71,7 @@ public final class Track {
         right = d.right;
         bottom = d.bottom;
         confirmed = shown = lost = false;
+        still = d.still;
         growth = 0;
         calm();
         hits = 1;
@@ -87,6 +90,7 @@ public final class Track {
         score += (d.score - score) * 0.5f;
         hits++;
         lost = false;
+        still = d.still;
         matched = true;
         Kind.Group seen = shape(kind, d);
         boolean other = shape != seen && !(rolls(seen) && rolls(shape));

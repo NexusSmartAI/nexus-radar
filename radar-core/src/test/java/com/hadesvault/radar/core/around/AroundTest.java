@@ -279,6 +279,83 @@ public class AroundTest {
         around.linked(p, street.post, tracker);
     }
 
+    /** Its box stands still in the picture. That is no reason to let it slide past us, or to begin a new one at each look. */
+    @Test
+    public void whatDrivesAsFastAsWeKeepsItsPlace() {
+        for (int kmh : new int[]{20, 40, 50, 60, 80}) {
+            for (int each : new int[]{700, 900, 1200, 1600}) keepsPace(Place.FRONT, kmh, each, 0, 9, true);
+            for (int each : new int[]{1500, 2200, 3000}) keepsPace(Place.REAR, kmh, each, 0, -9, true);
+        }
+    }
+
+    /** Also when the picture is too dark to say whether the box has moved. */
+    @Test
+    public void inTheDarkItKeepsItsSideToo() {
+        for (int kmh : new int[]{40, 60, 80}) {
+            keepsPace(Place.FRONT, kmh, 1200, 0, 9, false);
+            keepsPace(Place.REAR, kmh, 2200, 0, -9, false);
+        }
+    }
+
+    private void keepsPace(Place p, int kmh, int each, double x, double y, boolean clear) {
+        String what = p + " " + kmh + " km/h, looks each " + each;
+        around.clear();
+        Tracker tracker = new Tracker();
+        long from = begin += 100_000;
+        int id = 0;
+        double worst = 0;
+        for (long ms = from; ms < from + 20_000; ms += 100) {
+            if ((ms - from) % 1000 == 0) around.speed(kmh, ms);
+            if ((ms - from) % each == 0) {
+                see(p, Kind.CAR, x, y, ms);
+                toPicture(p);
+                tracker.update(street.post, ms, 5000, START);
+                around.linked(p, street.post, tracker);
+            } else if (ms % 200 == 0) {
+                tracker.tracks[0].still = clear;
+                around.followed(p, tracker, ms);
+            } else continue;
+            // A drawing is so much later than the newest picture.
+            assertEquals(what + " at " + (ms - from), 1, around.read(ms + 300, out));
+            if (id == 0) id = out[0].id;
+            assertEquals(what, id, out[0].id);
+            assertTrue(what + ": " + out[0].y, out[0].y > 0 == y > 0);
+            if (ms > from) worst = Math.max(worst, Math.abs(out[0].y - y));
+        }
+        assertTrue(what + ": " + worst, worst < (clear ? 4 : 6));
+    }
+
+    private long begin;
+
+    /** One look, and then only the calculation: what is before us in our way stays before us. */
+    @Test
+    public void nothingIsCalculatedThroughTheOwnCar() {
+        for (int side = -1; side <= 1; side += 2) {
+            around.clear();
+            long ms = begin += 100_000;
+            around.speed(side * 60, ms);
+            see(side > 0 ? Place.FRONT : Place.REAR, Kind.CAR, 0, side * 7, ms);
+            for (int late = 0; late <= 1500; late += 100) assertTrue(side + " after " + late, only(ms + late).y * side > 2);
+        }
+    }
+
+    /** Another record has taken over its box. Then nothing shows any more that it is still there. */
+    @Test
+    public void aThingThatLostItsMarkEndsSoon() {
+        Tracker tracker = new Tracker();
+        around.speed(0, 0);
+        link(tracker, 4.5, 0, 0);
+        int id = tracker.tracks[0].id;
+        for (int i = 1; i <= 4; i++) {
+            see(Place.RIGHT, Kind.CAR, 9, 8, i * 700);
+            tracker.tracks[0].id = street.post.found[0].track = id;
+            around.linked(Place.RIGHT, street.post, tracker);
+            for (int ms = 0; ms <= 600; ms += 200) around.followed(Place.RIGHT, tracker, i * 700 + ms);
+            if (i == 1) assertEquals(2, around.read(700, out));
+        }
+        assertEquals("the one that is not there", 9, only(700 + 1600).x, 1);
+    }
+
     /** The place of a box can jump by metres. When its tracker says that it is still the same thing, it is one. */
     @Test
     public void whatOneCameraFollowedIsOneThing() {
@@ -302,6 +379,21 @@ public class AroundTest {
         street.post.found[0].track = tracker.tracks[0].id;
         around.linked(Place.RIGHT, street.post, tracker);
         return around.read(300, out);
+    }
+
+    /** Without any picture between two looks both places together tell the speed. */
+    @Test
+    public void twoLooksAtOneThingGiveItsSpeed() {
+        Tracker tracker = new Tracker();
+        around.speed(80, 0);
+        link(Place.FRONT, tracker, 0, 9, 0);
+        see(Place.FRONT, Kind.CAR, 0, 9, 1000);
+        around.speed(80, 1000);
+        if (around.read(1000, out) == 2) {
+            street.post.found[0].track = tracker.tracks[0].id;
+            around.linked(Place.FRONT, street.post, tracker);
+        }
+        assertEquals(9, only(1600).y, 3);
     }
 
     private static void shift(Tracker tracker, float[] a, float[] b) {
@@ -558,6 +650,19 @@ public class AroundTest {
         assertTrue(none.sees());
         none.view(Place.FRONT, null, false);
         assertFalse(none.sees());
+    }
+
+    /** Who comes towards us is told only while the own car stands, and not without its speed. */
+    @Test
+    public void knowsWhetherTheOwnCarStands() {
+        assertFalse(around.stands(0));
+        around.speed(3, 0);
+        assertTrue(around.stands(1000));
+        assertFalse("an old speed", around.stands(9000));
+        around.speed(10, 9000);
+        assertFalse(around.stands(9000));
+        around.speed(-10, 10_000);
+        assertFalse("backwards", around.stands(10_000));
     }
 
     /** A drawing needs no new picture while nothing in it would be different. */

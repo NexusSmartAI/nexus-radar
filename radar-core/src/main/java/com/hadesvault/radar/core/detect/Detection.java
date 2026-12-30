@@ -26,6 +26,8 @@ public final class Detection {
     float doubt;
     /** Its size rules out a car, or a bus and a lorry. */
     boolean notCar, notBig;
+    /** See {@link Track#still}. */
+    boolean still;
     /** Box as a share of the upright picture, 0 to 1. */
     public float left, top, right, bottom;
     /** Number of the thing in the {@link Tracker} of its view that took this answer, 0 when none did. */
@@ -36,7 +38,7 @@ public final class Detection {
         kind = cycle = null;
         doubt = 0;
         track = 0;
-        notCar = notBig = rider = odd = false;
+        notCar = notBig = rider = odd = still = false;
         best[0] = -1;
         this.score = score;
         this.left = left;

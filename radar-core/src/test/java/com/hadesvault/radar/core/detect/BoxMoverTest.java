@@ -120,6 +120,24 @@ public class BoxMoverTest {
         assertFalse("only less light", mover.lost);
     }
 
+    /** "It has not moved" and "nobody knows" are two answers. */
+    @Test
+    public void tellsWhetherAThingClearlyStaysWhereItIs() {
+        Tracker t = new Tracker();
+        PostProcess p = new PostProcess();
+        p.run(new Detection[]{at(100, 60)}, 1, PostProcessTest.LABELS, 0.5f);
+        t.update(p, 0, 1000, 0.5f);
+        mover.move(scene(100, 60, 0), scene(100, 60, 0), t);
+        assertTrue(t.tracks[0].still);
+        mover.move(scene(100, 60, 0), scene(100, 60, 4), t);
+        assertTrue("a little more light", t.tracks[0].still);
+        mover.move(scene(100, 60, 0), scene(106, 60, 0), t);
+        assertFalse("it moves", t.tracks[0].still);
+        byte[] dark = new byte[W * H];
+        mover.move(dark, dark, t);
+        assertFalse("nothing can be seen", t.tracks[0].still || t.tracks[0].lost);
+    }
+
     @Test
     public void nothingBreaksAtTheEdges() {
         for (int x : new int[]{-10, 0, 275, 300}) {

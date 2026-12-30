@@ -1139,7 +1139,11 @@ public final class Engine {
             long gap = s.answeredMs == 0 ? 0 : now - s.answeredMs;
             pace(s, shot, now);
             s.tracker.update(post, shot.came, s.keepMs, start);
-            if (metres) around.linked(s.config.place, post, s.tracker);
+            if (metres) {
+                around.linked(s.config.place, post, s.tracker);
+                // Its boxes belong to the newest picture already, and what they tell about the speeds is needed at once.
+                if (!s.frozen.frozen()) around.followed(s.config.place, s.tracker, placed);
+            }
             boolean close = false;
             for (int i = 0; i < s.tracker.count; i++) {
                 Track t = s.tracker.tracks[i];

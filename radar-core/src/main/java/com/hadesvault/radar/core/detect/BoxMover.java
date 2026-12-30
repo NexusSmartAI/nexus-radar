@@ -48,6 +48,8 @@ public final class BoxMover {
     float zoom = 1;
     /** The last answer: what was in the box is not there any more, and it was not found near by either. */
     boolean lost;
+    /** The last answer: it is still there at the same place, and the picture shows it. Else no move only means that none was found. */
+    boolean still;
 
     public BoxMover(int width, int height) {
         this.width = width;
@@ -58,13 +60,16 @@ public final class BoxMover {
     boolean find(byte[] before, byte[] now, float left, float top, float right, float bottom) {
         dx = dy = 0;
         zoom = 1;
-        lost = false;
+        lost = still = false;
         int detail = read(before, left, top, right, bottom);
         if (detail < LEAST_DETAIL) return false;
         int count = nx * ny;
-        int still = miss(now, xs, ys, 0, 0, Integer.MAX_VALUE);
-        if (still <= count * 2) return false; // The picture has not changed here.
-        int best = still;
+        int unmoved = miss(now, xs, ys, 0, 0, Integer.MAX_VALUE);
+        if (unmoved <= count * 2) { // The picture has not changed here.
+            still = true;
+            return false;
+        }
+        int best = unmoved;
         int bx = 0;
         int by = 0;
         for (int y = -REACH; y <= REACH; y += COARSE) {
@@ -106,7 +111,8 @@ public final class BoxMover {
             }
         }
         lost = best > count * Math.min(MOST_MISS, MOST_OF_DETAIL * detail);
-        if (lost || best > BETTER * still) return false;
+        still = !lost && size == 1 && Math.abs(bx) <= 1 && Math.abs(by) <= 1 && (bx == 0 && by == 0 || best > BETTER * unmoved);
+        if (lost || best > BETTER * unmoved) return false;
         dx = (float) bx / width;
         dy = (float) by / height;
         zoom = size;
@@ -186,7 +192,9 @@ public final class BoxMover {
     }
 
     void move(byte[] before, byte[] now, Detection d) {
-        if (!find(before, now, d.left, d.top, d.right, d.bottom)) return;
+        boolean moved = find(before, now, d.left, d.top, d.right, d.bottom);
+        d.still = still;
+        if (!moved) return;
         float w = (d.right - d.left) * (zoom - 1) / 2;
         float h = (d.bottom - d.top) * (zoom - 1) / 2;
         d.left = PostProcess.clamp(d.left + dx - w);
@@ -200,6 +208,7 @@ public final class BoxMover {
             Track t = objects.tracks[i];
             if (find(before, now, t.left, t.top, t.right, t.bottom)) t.shift(dx, dy, zoom);
             else t.lost |= lost;
+            t.still = still;
         }
     }
 }

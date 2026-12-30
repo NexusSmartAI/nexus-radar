@@ -5,6 +5,7 @@
 package com.hadesvault.radar.core;
 
 import com.hadesvault.radar.core.around.Around;
+import com.hadesvault.radar.core.around.AroundThing;
 import com.hadesvault.radar.core.detect.Detection;
 import com.hadesvault.radar.core.detect.Detector;
 import com.hadesvault.radar.core.detect.PostProcessTest;
@@ -161,6 +162,22 @@ public final class EngineRig {
 
     public void motion(Motion now) {
         engine.motion(now);
+    }
+
+    public void gps(float kmh) {
+        engine.gps(kmh, Float.NaN);
+    }
+
+    /** How many things there are around the car now. @param behind only those behind its middle */
+    public int things(boolean behind) {
+        Around around = engine.around();
+        if (around == null) return 0;
+        AroundThing[] all = new AroundThing[Around.MAX];
+        for (int i = 0; i < all.length; i++) all[i] = new AroundThing();
+        int n = around.read(clock.getAsLong(), all);
+        int found = 0;
+        for (int i = 0; i < n; i++) if (!behind || all[i].y < 0) found++;
+        return found;
     }
 
     Around around() {

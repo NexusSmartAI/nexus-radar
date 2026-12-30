@@ -14,4 +14,9 @@ public interface Places {
 
     /** On which side one drives here. Without it nobody is said to come towards us. */
     Traffic traffic();
+
+    /** The own car stands. While it drives, who comes towards us is wrong more often than right, so nobody may be told so. */
+    default boolean stands(long now) {
+        return true;
+    }
 }

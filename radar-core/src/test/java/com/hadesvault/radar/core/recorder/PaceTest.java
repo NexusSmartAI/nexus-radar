@@ -57,6 +57,9 @@ public class PaceTest {
     private long worked;
     private long order;
     private PriorityQueue<Job> jobs;
+    /** Speed that GPS tells, 0: none. With it the pictures are even, so no box can move or be lost. And how many things there were around the car at a time. */
+    private int kmh;
+    private int mostThings, mostBehind, leastThings = Integer.MAX_VALUE;
 
     private static final class Job implements Comparable<Job> {
         final long at;
@@ -133,6 +136,7 @@ public class PaceTest {
         @Override
         public Yuv picture() {
             shown++;
+            if (kmh > 0) Arrays.fill(light.array(), (byte) (90 + shown % 2 * 8));
             yuv.planes(light, W, colour, colour, W / 2, 1, 0, shown % 32 * 2);
             return yuv;
         }
@@ -350,6 +354,14 @@ public class PaceTest {
 
     private void tick(EngineRig rig, boolean reversing) {
         rig.tick(reversing);
+        if (kmh > 0) {
+            if ((now - BEGIN) % 1000 < 250) rig.gps(kmh);
+            if (now > BEGIN + FIRST + 6000) {
+                mostThings = Math.max(mostThings, rig.things(false));
+                mostBehind = Math.max(mostBehind, rig.things(true));
+                leastThings = Math.min(leastThings, rig.things(false));
+            }
+        }
         at(now + 250, () -> tick(rig, reversing));
     }
 
@@ -405,6 +417,17 @@ public class PaceTest {
                     assertTrue(r.toString(), r.grey(p) <= Math.max(step == STEP_MS ? 250 : 600, bunch + 100) && r.longestGrey(p) <= 1300);
                 }
             }
+        }
+    }
+
+    /** Nothing moves in the pictures of a driving car, so what is in them drives as fast. Each camera sees one thing, and one is behind. */
+    @Test
+    public void whatKeepsItsDistanceIsOneThingForEachView() throws IOException {
+        kmh = 60;
+        for (int bunch : new int[]{0, 400}) {
+            Result r = drive(290, bunch, 25, false);
+            String found = leastThings + " to " + mostThings + " things, " + mostBehind + " behind, " + r;
+            assertTrue(found, leastThings >= 3 && mostThings <= 4 && mostBehind == 1);
         }
     }
 

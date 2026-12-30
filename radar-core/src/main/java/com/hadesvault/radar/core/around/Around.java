@@ -39,12 +39,17 @@ public final class Around implements Places {
     /** As in the tracker of one camera: drawn at the first look when so much surer than needed; surer and so near, at once an alert. */
     private static final float CLEAR = 0.05f, SURE = 0.65f;
     private static final double NEAR = 6;
-    /** Places from a followed picture are so many times less sure: they all lean on the same look. */
-    private static final double FOLLOWED = 4;
+    /**
+     * Places from a followed picture are so many times less sure: they all lean on the same look. A box that clearly has not moved
+     * while the own car drives says more: the thing drives as fast. When the picture tells nothing, the box is only a hint.
+     */
+    private static final double FOLLOWED = 4, KEEPS_PACE = 2, HINT = 16;
     /** Less movement of the picture, as a share of it, is none. */
     private static final double STILL = 0.001;
     /** Below this speed the own car stands. Metres per second. */
     private static final double STANDS = 0.5;
+    /** Up to this speed the movements of others are right in most cases, on recorded drives. Metres per second. */
+    private static final double NEARLY_STANDS = 1.5;
     /** Two things with speeds that differ so much are two things. */
     private static final double OTHER_SPEED = 6;
     /** Cosine of the angle between two records that can be one thing for the camera that followed it. */
@@ -77,6 +82,11 @@ public final class Around implements Places {
     @Override
     public synchronized Traffic traffic() {
         return traffic;
+    }
+
+    @Override
+    public synchronized boolean stands(long now) {
+        return own.known(now) && Math.abs(own.speed(now)) <= NEARLY_STANDS;
     }
 
     public synchronized void traffic(Traffic t) {
@@ -177,7 +187,7 @@ public final class Around implements Places {
         for (int i = 0; i < count; i++) {
             bodies[i].matched = false;
             bodies[i].from = bodies[i].also = null;
-            bodies[i].carry(ms, own, cameras.axle);
+            bodies[i].carry(ms, own, cameras);
             bodies[i].since(ms, own, cameras.axle);
         }
         match(n, v, ms);
@@ -306,6 +316,7 @@ public final class Around implements Places {
             b.footY[v] = b.spots[v].middleY + ((t.top + t.bottom) - (d.top + d.bottom)) / 2;
         }
         joinTracks(place);
+        for (int i = 0; i < count; i++) bodies[i].leave(v);
     }
 
     private static boolean has(PostProcess post, Detection d) {
@@ -336,6 +347,7 @@ public final class Around implements Places {
                 if (o == b || o.matched || o.tracks[v] != b.tracks[v] || !likely(b.kind, o.kind)
                         || !sameDirection(b.x - from.x, b.y - from.y, o.x - from.x, o.y - from.y)) continue;
                 // The place is the one that was just seen.
+                b.speed(o, own, cameras.axle);
                 b.id = Math.min(b.id, o.id);
                 b.join(o);
                 remove(k);
@@ -368,19 +380,21 @@ public final class Around implements Places {
             b.keptMs = ms;
             double dx = (t.left + t.right) / 2 - b.footX[v];
             double dy = (t.top + t.bottom) / 2 - b.footY[v];
-            boolean still = Math.abs(dx) < STILL && Math.abs(dy) < STILL;
             // A box also stays where it is when the picture tells nothing. In a driving car that is no proof.
-            if (still && own.known(ms) && Math.abs(own.speed(ms)) > STANDS) continue;
+            boolean unmoved = Math.abs(dx) < STILL && Math.abs(dy) < STILL && own.known(ms) && Math.abs(own.speed(ms)) > STANDS;
+            boolean proof = !unmoved || t.still;
             g.moved(b.spots[v], dx, dy, moved);
             if (!moved.fits) continue;
-            b.carry(ms, own, cameras.axle);
+            b.carry(ms, own, cameras);
             b.since(ms, own, cameras.axle);
             b.aim(moved);
             if (b.misfit() > SAME) continue;
-            b.follow(FOLLOWED);
-            b.view = v;
-            b.seenMs = ms;
-            b.missed = b.lost = false;
+            b.follow(!proof ? HINT : unmoved ? KEEPS_PACE : FOLLOWED);
+            if (proof) {
+                b.view = v;
+                b.seenMs = ms;
+                b.missed = b.lost = false;
+            }
             b.lane.update(b, own, traffic, cameras.axle, false);
         }
         forget(ms);
@@ -434,13 +448,14 @@ public final class Around implements Places {
     @Override
     public synchronized long look(long now) {
         long sum = 0;
+        boolean stands = stands(now);
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
             if (!b.shown || gone(b, now, limit(b))) continue;
             fill(b, now, one);
             long v = one.id * 31L + one.kind.ordinal();
             v = v * 31 + one.lane.ordinal() * 8 + one.way.ordinal();
-            v = v * 31 + (one.exact ? 1 : 0) + 2 * Math.round(one.strength() * 16);
+            v = v * 31 + (one.exact ? 1 : 0) + (stands && one.way == Way.ONCOMING ? 1000 : 0) + 2 * Math.round(one.strength() * 16);
             v = v * 1009 + Math.round(one.aside * 20);
             v = v * 1009 + Math.round(one.y * 20);
             // Without the order: a record can move in the list.
@@ -453,7 +468,7 @@ public final class Around implements Places {
     private void fill(Body b, long now, AroundThing t) {
         double dt = Math.max(0, (now - b.atMs) / 1000.0);
         double x = b.x + b.vx * dt;
-        double y = b.y + b.vy * dt - (b.ground ? own.way(now) - own.way(b.atMs) : 0);
+        double y = b.before(b.y + b.vy * dt - (b.ground ? own.way(now) - own.way(b.atMs) : 0), cameras);
         double turn = own.turned(now) - own.turned(b.atMs);
         double c = Math.cos(turn);
         double s = Math.sin(turn);

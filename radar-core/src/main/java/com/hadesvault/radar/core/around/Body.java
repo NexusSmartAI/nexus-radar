@@ -16,7 +16,9 @@ final class Body {
     private static final double SWERVES = 0.8, SPEEDS_UP = 2.5;
     /** Metres that a place gets less sure in a second for each metre of distance: the road is not flat and the car nods. */
     private static final double NODS = 0.02;
-    /** First guess of the speeds: standing, or as fast as any vehicle. */
+    /** Two looks with less time between them say nothing about a speed. */
+    private static final double APART_S = 0.25;
+    /** How sure the first guess of the speeds is: it can stand, or be as fast as any vehicle. */
     private static final double ASIDE = 1.2, ALONG = 9;
 
     /** So many boxes of one view can belong to it: the one that is followed now, and others that still stand there. */
@@ -44,6 +46,9 @@ final class Body {
     private double axle;
     /** How sure the place was after the last look. */
     private double lookX, lookY;
+    /** Where that look saw it, and when. */
+    private double sawX, sawY;
+    private long sawMs;
     /** The place is of this moment. */
     long atMs;
     long firstMs;
@@ -82,7 +87,9 @@ final class Body {
         vote(s);
         x = s.x;
         y = s.y;
-        vx = vy = 0;
+        vx = 0;
+        // Nobody knows yet whether it stands or drives before us, so the guess is equally wrong for both.
+        vy = own.known(ms) && kind.rolls() && Math.abs(x) < LaneRule.HALF ? own.speed(ms) / 2 : 0;
         for (int i = 0; i < 16; i++) p[i] = 0;
         p[0] = s.xx;
         p[1] = p[4] = s.xy;
@@ -99,6 +106,9 @@ final class Body {
         taken = own.speed(ms);
         lookX = p[0];
         lookY = p[5];
+        sawX = x;
+        sawY = y;
+        sawMs = ms;
         for (int i = 0; i < tracks.length; i++) tracks[i] = 0;
         for (int i = 0; i < marks.length; i++) marks[i] = 0;
         saw(s, view);
@@ -127,6 +137,14 @@ final class Body {
         for (int i = view * MARKS, k = 0; k < MARKS; k++) if (marks[i + k] == track) marks[i + k] = 0;
     }
 
+    /** Its number in that view belongs to another thing now, so that picture does not follow this one any more. */
+    void leave(int view) {
+        int track = tracks[view];
+        for (int i = view * MARKS, k = 0; k < MARKS; k++) if (marks[i + k] == track) return;
+        tracks[view] = 0;
+        missed |= this.view == view;
+    }
+
     private void vote(Spot s) {
         votes[s.kind.ordinal()] += s.score;
         choose();
@@ -149,12 +167,15 @@ final class Body {
     }
 
     /** Moves it to a later moment. */
-    void carry(long ms, OwnWay own, double axle) {
+    void carry(long ms, OwnWay own, CarCameras car) {
         double dt = (ms - atMs) / 1000.0;
         if (dt <= 0) return;
         double turn = own.turned(ms) - own.turned(atMs);
         x += vx * dt;
-        y += vy * dt - (ground ? own.way(ms) - own.way(atMs) : 0);
+        double on = y + vy * dt - (ground ? own.way(ms) - own.way(atMs) : 0);
+        y = before(on, car);
+        // The car did not drive through it, so it goes as fast.
+        if (y != on) vy = ground ? own.speed(ms) : 0;
         boolean known = own.known(ms);
         if (known != ground) {
             // The same movement, from now on told against something else.
@@ -176,8 +197,15 @@ final class Body {
         double away = NODS * NODS * (x * x + y * y) * dt;
         p[0] += away;
         p[5] += away;
-        if (turn != 0) rotate(Math.cos(turn), Math.sin(turn), axle);
+        if (turn != 0) rotate(Math.cos(turn), Math.sin(turn), car.axle);
         atMs = ms;
+    }
+
+    /** What is before or behind the own car in its way is not on the other side of it a moment later. @return where it is at most */
+    double before(double on, CarCameras car) {
+        if (Math.abs(x) >= car.halfWide) return on;
+        double end = Math.min(Math.abs(y), car.halfLong + Sizes.along(kind) / 2);
+        return y > 0 ? Math.max(on, end) : Math.min(on, -end);
     }
 
     private void grow(int i, double change, double dt) {
@@ -269,6 +297,9 @@ final class Body {
         hits++;
         lost = missed = false;
         seenMs = Math.max(seenMs, ms);
+        sawX = s.x;
+        sawY = s.y;
+        sawMs = ms;
         saw(s, view);
     }
 
@@ -306,6 +337,28 @@ final class Body {
         }
         // Both halves stay the same.
         for (int i = 0; i < 4; i++) for (int k = 0; k < i; k++) p[4 * i + k] = p[4 * k + i] = (p[4 * i + k] + p[4 * k + i]) / 2;
+    }
+
+    /**
+     * That record is the same thing, seen before this one: from both places comes the speed. Without it one that drives as fast
+     * as we do would begin anew at each look, as if it stood.
+     */
+    void speed(Body o, OwnWay own, double axle) {
+        double dt = (sawMs - o.sawMs) / 1000.0;
+        if (hits > 1 || dt < APART_S) return;
+        // Where it would be now if it stood.
+        double turn = own.turned(sawMs) - own.turned(o.sawMs);
+        double back = o.sawY - (ground ? own.way(sawMs) - own.way(o.sawMs) : 0) - axle;
+        double wasX = Math.cos(turn) * o.sawX - Math.sin(turn) * back;
+        double wasY = Math.sin(turn) * o.sawX + Math.cos(turn) * back + axle;
+        double error = (lookX + o.lookX) / (dt * dt);
+        double part = p[10] / (p[10] + error);
+        vx += part * ((sawX - wasX) / dt - vx);
+        p[10] *= 1 - part;
+        error = (lookY + o.lookY) / (dt * dt);
+        part = p[15] / (p[15] + error);
+        vy += part * ((sawY - wasY) / dt - vy);
+        p[15] *= 1 - part;
     }
 
     /** Takes over what another record of the same thing knows. */
