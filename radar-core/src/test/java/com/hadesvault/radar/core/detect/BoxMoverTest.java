@@ -57,6 +57,38 @@ public class BoxMoverTest {
     }
 
     @Test
+    public void aNewAnswerThatWasLostOnTheWayIsLeftOut() {
+        Detection gone = at(200, 60);
+        gone.score = 0.8f;
+        PostProcess p = new PostProcess();
+        p.run(new Detection[]{at(100, 60), gone}, 2, PostProcessTest.LABELS, 0.5f);
+        assertEquals(2, p.count);
+        byte[] before = scene(100, 60, 0);
+        byte[] other = scene(200, 60, 0);
+        // Both things in one picture; later only the left one is there, a bit further.
+        for (int i = 0; i < before.length; i++) if (i % W >= 200) before[i] = other[i];
+        mover.move(before, scene(106, 60, 0), p);
+        assertEquals(1, p.count);
+        assertEquals(106f / W, p.found[0].left, 0.5f / W);
+    }
+
+    /** A road as bright as the middle of the thing misses each point by just the detail of the thing. That is no thing any more. */
+    @Test
+    public void anEmptyRoadIsNotTheThing() {
+        byte[] stripes = new byte[W * H];
+        byte[] road = new byte[W * H];
+        for (int i = 0; i < road.length; i++) {
+            stripes[i] = (byte) (i / W % 2 == 0 ? 80 : 120);
+            road[i] = 100;
+        }
+        assertFalse(mover.find(stripes, road, 0.4f, 0.4f, 0.6f, 0.8f));
+        assertTrue(mover.lost);
+        for (int i = 0; i < road.length; i++) road[i] = (byte) (i / W % 2 == 0 ? 88 : 112);
+        assertFalse(mover.find(stripes, road, 0.4f, 0.4f, 0.6f, 0.8f));
+        assertFalse("only less light", mover.lost);
+    }
+
+    @Test
     public void nothingBreaksAtTheEdges() {
         for (int x : new int[]{-10, 0, 275, 300}) {
             Detection d = at(x, 125);

@@ -876,14 +876,32 @@ public class EngineTest {
             work();
         }
         assertEquals(1, e.scene("rec:FRONT").count);
-        long seen = now;
-        while (now - seen <= Scene.LOST_MS) {
-            now += 100;
-            e.offer("rec:FRONT", new Street(270));
-            looker.clear(); // The detector is busy with other views.
-            work();
-        }
+        now += 100;
+        e.offer("rec:FRONT", new Street(270));
+        looker.clear(); // The detector is busy with other views.
+        work();
         assertEquals(0, e.scene("rec:FRONT").count);
+    }
+
+    /** It has driven past while the detector looked at the picture of before: the answer is right and too late. */
+    @Test
+    public void aLateAnswerPutsNoBoxOnTheEmptyRoad() {
+        for (int x : new int[]{146, 270}) {
+            Shaped d = new Shaped();
+            d.takes = 0;
+            Engine e = two(Place.FRONT);
+            e.detector(PostProcessTest.LABELS, () -> d);
+            looker.poll().run();
+            e.offer("rec:FRONT", new Street(140));
+            Runnable slow = looker.poll();
+            work();
+            now += 100;
+            e.offer("rec:FRONT", new Street(x));
+            work();
+            slow.run();
+            work();
+            assertEquals(x == 146 ? 1 : 0, e.scene("rec:FRONT").count);
+        }
     }
 
     /** Both threads at the same moment: the worker answers and the next look begins before the first one has ended its call. */

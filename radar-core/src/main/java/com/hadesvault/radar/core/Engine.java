@@ -740,7 +740,7 @@ public final class Engine {
             if (lookWide != null) straighten(lookWide);
             // The answer belongs to the picture of the look; meanwhile newer ones have come.
             boolean newer = lookHasGrey && s.grey != null && s.greyMs >= now - FOLLOW_MS;
-            for (int i = 0; newer && i < post.count; i++) mover.move(lookGrey, s.grey, post.found[i]);
+            if (newer) mover.move(lookGrey, s.grey, post);
             pace(s, now);
             s.tracker.update(post, lookCame, s.keepMs, start);
             boolean near = false;

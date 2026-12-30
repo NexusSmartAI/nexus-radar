@@ -46,10 +46,10 @@ public class SceneTest {
         s.fill(t, 201 + Scene.UNSEEN_MS);
         assertEquals(0, s.count);
         assertEquals(changes + 2, s.changes());
-        t.tracks[0].lost = true;
-        s.fill(t, 200 + Scene.LOST_MS);
+        s.fill(t, 200);
         assertEquals(1, s.count);
-        s.fill(t, 201 + Scene.LOST_MS);
+        t.tracks[0].lost = true;
+        s.fill(t, 200);
         assertEquals("nobody knows where it is", 0, s.count);
     }
 
