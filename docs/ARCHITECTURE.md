@@ -67,15 +67,17 @@ A launcher should run all of Radar in a process of its own (`android:process`), 
 ```
  SourceHub --RawFrame--> Radar --> Engine.offer --(newest only, Turns)-----> worker thread
  (one thread             |                     |                             follow the objects, features, arbiter
-  per camera)            |                     +--(newest only, LookPlan)--> detector thread --(answer)--> worker thread
+  per camera)            |                     +--(LookPlan, LookStore)----> detector thread --(answer)--> worker thread
                          +-------> PictureSink: app screen, widget, panel, floating window
                                                                                       |
  RadarState <--- main thread, on each change and 4 times a second <--------------------+
 ```
 
 - `Radar.get(context)` is the only engine of the process. **Main thread only.** A camera is opened once, whatever shows it.
-- `Engine` has a worker and a thread for the detector. Each has its own buffers for all sources and takes only the newest picture; while it is busy, pictures are dropped, never queued.
+- `Engine` has a worker and a thread for the detector. While the worker is busy, pictures are dropped for it, never queued.
   So a slow detection holds up neither the plain features nor the marks.
+- For the detector **one picture waits ready**: during a look the source thread already makes the picture of the view that comes next, so the next look begins at once. `LookStore` has two sets of buffers and knows who owns each one; every
+  change of the owner is under one lock. The picture is made just before the detector is free, so it is new and the work is done once. Nothing is made for a view that does not come next, and no view is looked at twice in the same picture.
 - **Everybody gets copies of the picture; nobody gives a Surface to the camera.** So one camera output feeds analysis and all displays, old
   players with few camera outputs work, and screen parts work the same way as cameras. The price is processor time for converting: take small
   sizes and low rates. Whether this is fast enough on the first player has to be measured there.
@@ -145,7 +147,8 @@ The player's recorder writes one H.264 video in a transport stream after the oth
 - `VideoFinder` looks at names and sizes only. A video counts when it **grows**, so neither the clock nor the counter in the names matters; empty ones are left out. It looks again only when the present one has stopped growing.
 - `TailReader` reads the tables at the begin once, then goes to the last key picture. When it is more than about 1.2 MB behind it skips to a newer one. Without new bytes it sleeps 15 ms.
 - `TsParser` copies each coded picture once into one buffer. A picture is complete by its length or by the filled up last packet, so it need not wait for the next one.
-- `HardDecoder` gets every picture, because each one needs those before it, but at most four wait in it (more only for a decoder that needs it). Only the newest one is read out.
+- `HardDecoder` gets every picture, because each one needs those before it, but at most four wait in it (more only for a decoder that needs it). When the recorder has written several at once, only the newest one is read out, at most 150 ms after the first.
+- The decoder keeps the last picture until a newer one is there. `again()` offers it meanwhile, only for the detector: when that is quicker than the recorder, it goes on with a view that it has not looked at in this picture.
 - `PartReader` takes only the pixels that the wanted small size needs, right from the memory of the decoder. An unknown form of that memory is a fault, never a guess.
 - Pictures older than 1 s are not handed over. `VideoClock` knows the age only from below: the fastest picture counts as not late at all, so the time in the recorder's own buffers is missing. `hiddenMs` says how much
   that can be, when the clock of the player and the name of the video fit together.
@@ -194,6 +197,8 @@ One large picture with a box and a name for each found thing, and a small pictur
 
 ### Numbers: `Stats`
 One line of JSON a minute in `files/radar/stats.jsonl`, at most 1 MB. Pairs are middle and worst. `cpu` is in percent of one core. `age_ms` is the age of a picture when it was used, from below; `age_hidden_max` is the most that can be missing. `road_ms` is one look for the lines of the lane.
+For each view: `looks_s`, `gap_ms` (from one answer to the next), `look_age_ms` (age of the picture when its run began), `answer_ms` (age when the answer was there) and `unwatched_s` (so long the detection did not really watch it). For the detector: `wait_ms` (from the
+picture to its run), `idle_ms` (so long it rested or had nothing to do before a run), `after_ms` (from the run to the answer) and `lost` (runs without an answer that could be used). `situation_s` has the seconds of each situation, `decoder_waiting` the newer pictures that were still in the decoder.
 
 `UnsureLog` makes the lines for `files/radar/unsure.jsonl`, also at most 1 MB: a thing that stayed "vehicle", "animal" or "object", changed its name, or vanished near the car. A line has the time of the picture, the view, the box, the best three names with their values and the speed band; no picture and no place. At most 8 lines a minute, and 3 of them are kept for people, animals and two-wheelers that vanished. The app around Radar must also make the file `files/radar/unsure.on`; without it nothing is written. The training cuts these moments out of the videos, see `training/README.md`.
 
@@ -203,6 +208,7 @@ One line of JSON a minute in `files/radar/stats.jsonl`, at most 1 MB. Pairs are 
   while the car turned a corner (`CornerWatch`: 50 degrees or more in 12 s of driving, 8 to 70 km/h, not backwards) gets one vote. Three votes without a contradiction make the side known; one contradiction deletes them.
   Until then, and with two values in turn (hazard lights), it is `Turn.ON`. After 3 minutes without a change it counts as no signal. The votes are kept in the preferences `radar_car`.
 - `Radar.attention()` gives `Attention`: which views are urgent now. The rear while reversing, the side of the signal, both sides while it is not known. It is only a hint for the order of the looks, see `LookPlan`.
+- `SituationWatch` decides between reversing, a normal road, heavy traffic and parked, for the same order. Heavy traffic: slower than 20 km/h for 20 s with vehicles close on at least two sides; it ends above 30 km/h for 10 s. Parked: standing for 60 s, in heavy traffic for 5 minutes. Without a speed it is a normal road. These limits are first values.
 - `RadarState.turn` is for the drawing: a small blinking arrow on the bonnet of the own car (`CarDrawing.signal`), only for a known side.
 
 ### Features: `core/feature`
@@ -259,17 +265,26 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
 - **Straight pictures** (`WideView`): a view of the player's recorder (`rec:`) is made into a strip of 480x160 with a table: 176 degrees wide, upright things upright. It costs less than half of 416x416 and finds
   more than twice as many near objects; the numbers are in the [model card](../models/MODEL_CARD.md). Boxes come back as shares of the picture, and boxes on the own car are left out. Other cameras have unknown lenses:
   their picture goes to the network as it is, in an input of 480x256. Only when all sources are strips the input is 480x160.
-- **Which view when** (`LookPlan`): each view has a wanted time between two looks, 250 to 700 ms, from place, speed and reversing; half of it with something near or with new movement (`Stir`). The view that is most
-  behind goes next, and after 1.2 s it goes before all others. After each look the detector rests until all threads of the app stay below 40 % of all cores on average; at most 10 looks a second.
-- **The urgent view** (`Attention.first()`): while reversing the rear is wanted three times as often as any other view, also when everything moves nearby. With a known signal side that side is wanted twice as often. With an unknown side or hazard lights both sides
-  only get the shortest wanted time. The view that stands large on the live page (`Radar.watched`) is wanted at least every 300 ms. The first view gets at least every second look as soon as it is due, also when slow looks bring all views to the limit. Then the others wait longer, and say honestly when it is too long.
+- **Which view when** (`LookPlan`, `Situation`): the situation gives each side its share of all looks. Each view saves up its share with every look, and the one that has saved most goes next, never the same one twice in a row while another waits.
+
+  | Situation | Front | Left | Right | Rear |
+  |---|---|---|---|---|
+  | Reversing | 10 % | 22 % | 18 % | 50 % |
+  | Normal road | 42 % | 25 % | 20 % | 13 % |
+  | Heavy traffic | 18 % | 32 % | 28 % | 22 % |
+  | Parked | 25 % | 25 % | 25 % | 25 % |
+
+  With fewer views each one gets more; several views of the same side divide its share. A view moves up one place with something close, approaching or moving in it (nobody is passed twice by these), and when it stands large on the live page (`Radar.watched`). With the turn signal on
+  both sides move up and get the same share, because the signal does not tell the side for sure. While reversing nothing comes before the rear. When the car moves off after a stop in heavy traffic, the front comes first for 3 s.
+- **Nothing new, no look:** in a standing car a view that is still the same as at its last look (`Stir.still`) is left out, but for 2.5 s at the most, and never while reversing. In the dark a much smaller change counts.
+- **The limit of the processor:** after each look the detector rests until all threads of the app stay below a quarter of all cores on average, so two of eight; at most 10 looks a second. When the runs get more than a quarter longer than usual, others need the player, and it rests longer.
 - **Between two looks** `BoxMover` moves the known objects with each grey picture, and an answer is moved from its own picture to the newest one. On recordings of a drive this raised the overlap with a new detection
   from 0.64 to 0.69 after 0.4 s. Moving is not seeing: `Track.lastMs` and `Scene.seenMs` only change with a look, and an object that is not seen for 0.6 s, or 1.5 times of the pace if that is longer, vanishes. One that a look does not find again and that `BoxMover` has lost (`Track.lost`) vanishes with that look.
 - **First sight**: what is 0.1 above the least score is drawn after the first look (`Track.shown`): in traffic many things are gone before the second one. Alerts wait for the second look (`Track.confirmed`), except for something near (a quarter of the picture) with a score from 0.65. An answer that is up to 0.15 below the least score keeps a known object
   alive but starts none, so marks do not blink.
-- **The fastest way** (`AutoDetector`, `Way`, `WayTrial`, `WayStore`): the processor code of ONNX Runtime with 2, 3 or 4 threads, or XNNPACK with 2, 3 or 4. The first start uses `cpu2`. One minute after the detector is ready, and not
-  while reversing, each way runs 6 ordinary looks, slow ones 3; the detection goes on meanwhile. The fastest is kept in `radar_ways.txt` with the version of the app and the checksum of the model. A way with more threads must be 15 %
-  faster. It is measured again when 25 looks need more than twice the usual time. A way that fails, or that ended the app twice, is not used again; `cpu2` takes over.
+- **The fastest way** (`AutoDetector`, `Way`, `WayTrial`, `WayStore`): the processor code of ONNX Runtime or XNNPACK, with 2, 3 or 4 threads. The first start uses XNNPACK with two threads; `cpu2` is the fallback. Five minutes after the detector is ready, in a calm time and not
+  while reversing, the ways are compared in turns with the first one, in blocks of 5 ordinary looks: A B A B. So a load that comes and goes meets both. Another way must be 15 % faster and win once more at the end; when the times jump too much nothing is changed. The result is kept in `radar_ways.txt` with the version of the app, the checksum of the model and its time. It is
+  measured again when the looks need 1.5 times of the kept time for 10 minutes. A way that fails, or that ended the app twice, is not used again.
 - A look that does not come back after 20 s means a hanging library: the detection is `FAILED`, the plain features go on.
 - `OrtRuntime`: processor only, threads that sleep between pictures, buffers made once, the file is read into memory outside of Java's heap. ONNX Runtime sends reports about its use to its maker by default. Here
   `ORT_DISABLE_TELEMETRY` is set **before** the library is loaded, and `setTelemetry(false)` after it; if the first fails, there is no detection. Its provider and its
@@ -284,10 +299,12 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
   is suspected; the second time it is given up. When that was the safe way itself, detection stays off (`Banner.DETECTION_OFF`), the plain features run, and only "Try again" or another version uses the model again.
   Once is no proof, because the power goes off with the engine. So the app cannot fall into a loop. The player
   may also end the app for another reason in that moment; then detection is off without need.
-- The sources share one detector. `Engine.pace` measures the time between two looks at the same source and gives 1.5 times of it to `Tracker` (but always enough until the answer of the next look is there), and 2.5 times, at least 1 s and at most 4 s, to
-  `TrackMemory`; with a fixed time a slow player would never see an object twice and so never show one. Above `USEFUL_MS` (2 s) the flow is `TOO_SLOW`: `Banner.TOO_SLOW` instead of
-  "running", no boxes, and the model features say "Too slow". Their warnings still come, but late or not at all. With four sources that is about 450 ms for one detection.
+- The sources share one detector. `AnswerWatch` knows the time between two answers for the same source, as the middle of the last five. 1.5 times of it goes to `Tracker` (but always enough until the answer of the next look is there, at most 5 s); with a fixed time a slow player would never see an object twice and so never
+  show one. While the picture of a view does not change, its objects stay up to 5 s.
+- **Too slow** (`StallWatch.State.TOO_SLOW`): a view counts as not watched when the middle of its last five times is longer than an answer is of use, or when no answer came for twice this time. That time is 2 s, and longer for a view that has few looks by plan (half a second divided by its share, at most 4 s) or that was
+  left out because nothing had changed. One stall does not count, and the first answer in time ends it. Meanwhile there are no boxes, and the model features say "Too slow". Their warnings still come, but late or not at all.
   Below that limit, something that moves fast can still be missed, because it is somewhere else at the next look.
+- `PaceTest` plays the recorder, the loop, the gates and the engine with a simulated clock and the times of a slow player; `RADAR_PACE=1` prints its table. It compares two versions of the code; it does not tell how fast a player is.
 
 ### Symbols
 - `Symbols` has one drawing for each `Kind` (`kind_*.xml`, own work), and one for "something moved". `Marks` draws boxes and symbols on Radar's screen, in panel, window and widget,

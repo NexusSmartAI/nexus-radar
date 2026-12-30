@@ -91,7 +91,7 @@ Do not wait for a mark when you park.
 **"Detection is off: it closed the app last time."** The detection library ended the app twice soon after it began. Radar leaves it off then, and everything else runs. Tap **Try again** on **Live** to
 use it once more. If this comes again, leave it off and report it.
 
-**"Detection is too slow. Fewer cameras can help."** All cameras share one detection. When each camera is looked at less than about every 2 seconds, Radar shows no frames and says this.
+**"Detection is too slow. Fewer cameras can help."** All cameras share one detection. When the answers for a camera usually come too late to be of use, after 2 to 4 seconds, Radar shows no frames there and says this.
 A warning can still come, but late or not at all. Remove a camera that you do not need, under **Cameras**. The features without the model are not affected.
 
 Radar does not stitch single cameras into a top view, does not show distances in metres, and controls nothing in the car.
