@@ -27,6 +27,7 @@ import com.hadesvault.radar.core.detect.Tracker;
 import com.hadesvault.radar.core.detect.UnsureLog;
 import com.hadesvault.radar.core.detect.WayStore;
 import com.hadesvault.radar.core.feature.Alert;
+import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.feature.Feature;
 import com.hadesvault.radar.core.feature.FeatureGate;
 import com.hadesvault.radar.core.feature.FeatureId;
@@ -269,6 +270,11 @@ public final class Radar {
     /** What the driver says about the car's movement; it is not saved. */
     public void choose(Motion.Choice choice) {
         setMotion(motion.withChoice(choice));
+    }
+
+    /** For what is no alert of one camera: no picture at all. The caller decides how often. Main thread. */
+    public void ring() {
+        if (running && !settings.muted) sounder.play(AlertLevel.WARNING);
     }
 
     // --- Watching
