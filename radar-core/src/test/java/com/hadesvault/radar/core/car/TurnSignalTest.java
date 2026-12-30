@@ -55,17 +55,22 @@ public class TurnSignalTest {
     }
 
     @Test
-    public void theSideIsLearnedFromThreeCorners() {
-        corner("1", false);
+    public void theSideIsLearnedFromThreeCornersOfEachValue() {
+        for (int i = 0; i < 3; i++) corner("1", false);
+        value = "1";
+        drive(1, 0, 40);
+        assertEquals("nothing stands for the other side yet", Turn.ON, signal.turn());
+        value = "0";
+        drive(3, 0, 40);
+        assertEquals(Turn.NONE, signal.turn());
         corner("2", true);
-        corner("1", false);
+        corner("2", true);
         value = "1";
         drive(1, 0, 40);
         assertEquals("two are not enough", Turn.ON, signal.turn());
         value = "0";
         drive(3, 0, 40);
-        assertEquals(Turn.NONE, signal.turn());
-        corner("1", false);
+        corner("2", true);
         value = "1";
         drive(1, 0, 40);
         assertEquals(Turn.LEFT, signal.turn());
@@ -73,13 +78,33 @@ public class TurnSignalTest {
         drive(3, 0, 40);
         value = "2";
         drive(1, 0, 40);
-        assertEquals(Turn.ON, signal.turn());
-        assertEquals("1=-3,2=1", kept.get(kept.size() - 1));
+        assertEquals(Turn.RIGHT, signal.turn());
+        assertEquals("1=-3,2=3", kept.get(kept.size() - 1));
         TurnSignal next = new TurnSignal(n -> value, kept.get(kept.size() - 1), kept::add);
         value = "0";
         next.look(0);
         value = "1";
         assertEquals("known at the next start", Turn.LEFT, next.look(250));
+    }
+
+    /** As on the first player: "1" for both sides. Many corners to one side in a row are only chance. */
+    @Test
+    public void aSignalThatIsOnlyOnOrOffNeverHasASide() {
+        for (int i = 0; i < 12; i++) {
+            corner("1", false);
+            value = "1";
+            drive(1, 0, 40);
+            assertEquals(Turn.ON, signal.turn());
+            Attention both = Attention.of(signal.turn(), false);
+            assertTrue(both.urgent(Place.LEFT) && both.urgent(Place.RIGHT));
+            value = "0";
+            drive(3, 0, 40);
+        }
+        // Learned by an older version, and still there after an update.
+        TurnSignal old = new TurnSignal(n -> value, "1=-3", kept::add);
+        old.look(0);
+        value = "1";
+        assertEquals(Turn.ON, old.look(250));
     }
 
     @Test

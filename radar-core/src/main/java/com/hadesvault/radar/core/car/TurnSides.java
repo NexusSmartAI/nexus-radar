@@ -53,11 +53,16 @@ final class TurnSides {
     Turn side(String value) {
         Turn mine = known(votes.get(value));
         if (mine == Turn.ON) return mine;
-        // Two values for the same side: at least one of them was learned wrongly.
+        // A player that only says "on" has one value for both sides. So a side needs a second value that stands for the other one.
+        boolean other = false;
         for (Map.Entry<String, Integer> e : votes.entrySet()) {
-            if (!e.getKey().equals(value) && known(e.getValue()) == mine) return Turn.ON;
+            if (e.getKey().equals(value)) continue;
+            Turn its = known(e.getValue());
+            // Two values for the same side: at least one of them was learned wrongly.
+            if (its == mine) return Turn.ON;
+            other |= its != Turn.ON;
         }
-        return mine;
+        return other ? mine : Turn.ON;
     }
 
     private static Turn known(Integer votes) {

@@ -199,8 +199,10 @@ One line of JSON a minute in `files/radar/stats.jsonl`, at most 1 MB. Pairs are 
 
 ### Signals of the car: `core/car`
 - `PlayerProps` is the one reader of system properties in a process: an answer is used again for 0.2 s, and nothing is read while nobody asks.
-- `TurnSignal` reads `sys.xy.backcar.lrstatus` with each tick of `Radar`, 0.25 s, only while Radar runs. "0" is rest. What the other values mean is **not known**, so `TurnSides` learns it: a value that was on
-  while the car turned a corner (`CornerWatch`: 50 degrees or more in 12 s of driving, 8 to 70 km/h, not backwards) gets one vote. Three votes without a contradiction make the side known; one contradiction deletes them.
+- `TurnSignal` reads `sys.xy.backcar.lrstatus` with each tick of `Radar`, 0.25 s, only while Radar runs. "0" is rest. On the first player it is "1" for **both** sides: the videos show the lamps blinking on the left as well as
+  on the right. So a value that stands alone means "on" and never a side. Only when a player has two values, `TurnSides` learns which is which: a value that was on
+  while the car turned a corner (`CornerWatch`: 50 degrees or more in 12 s of driving, 8 to 70 km/h, not backwards) gets one vote. A side is known when its value has three votes without a contradiction
+  **and** another value has three votes for the other side; one contradiction deletes the votes of a value.
   Until then, and with two values in turn (hazard lights), it is `Turn.ON`. After 3 minutes without a change it counts as no signal. The votes are kept in the preferences `radar_car`.
 - `Radar.attention()` gives `Attention`: which views are urgent now. The rear while reversing, the side of the signal, both sides while it is not known. It is only a hint for the order of the looks, see `LookPlan`.
 - `RadarState.turn` is for the drawing: a small blinking arrow on the bonnet of the own car (`CarDrawing.signal`), only for a known side.
