@@ -34,6 +34,13 @@ final class Body {
     /** The place that it is compared with, see {@link #aim}. */
     private double txx, txy, tyy;
     double tx, ty;
+    /** From the moment of a picture to that of this record: seconds, own way, and own turn, see {@link #since}. */
+    private double sinceS, sinceWay, sinceCos = 1, sinceSin;
+    /** The own speed that was taken off last. */
+    private double taken;
+    private double axle;
+    /** How sure the place was after the last look. */
+    private double lookX, lookY;
     /** The place is of this moment. */
     long atMs;
     long firstMs;
@@ -82,6 +89,9 @@ final class Body {
         across = s.across;
         fits = s.fits;
         ground = own.known(ms);
+        taken = own.speed(ms);
+        lookX = p[0];
+        lookY = p[5];
         for (int i = 0; i < tracks.length; i++) tracks[i] = 0;
         saw(s, view);
         lane.clear();
@@ -125,9 +135,10 @@ final class Body {
         boolean known = own.known(ms);
         if (known != ground) {
             // The same movement, from now on told against something else.
-            vy += known ? own.speed(ms) : -own.speed(atMs);
+            vy += known ? own.speed(ms) : -taken;
             ground = known;
         }
+        if (known) taken = own.speed(ms);
         // F * P * F' for a place that moves on with its speed.
         for (int i = 0; i < 4; i++) {
             p[i] += dt * p[8 + i];
@@ -182,16 +193,29 @@ final class Body {
     }
 
     /**
-     * Prepares to compare it with a place. A picture can be older than what is known already, because a look takes time: then the
-     * place is brought to the moment of this record with the speed of the thing, and is less sure.
+     * The next places come from a picture of that moment. It can be older than what is known already, because a look takes time
+     * and another view may have been faster.
      */
-    void aim(Spot s, long ms, OwnWay own) {
-        double dt = Math.max(0, (atMs - ms) / 1000.0);
-        tx = s.x + vx * dt;
-        ty = s.y + vy * dt - (ground ? own.way(atMs) - own.way(Math.min(ms, atMs)) : 0);
-        txx = s.xx + p[10] * dt * dt;
-        txy = s.xy;
-        tyy = s.yy + p[15] * dt * dt;
+    void since(long ms, OwnWay own, double axle) {
+        sinceS = Math.max(0, (atMs - ms) / 1000.0);
+        sinceWay = sinceS > 0 && ground ? own.way(atMs) - own.way(ms) : 0;
+        double turn = sinceS > 0 ? own.turned(atMs) - own.turned(ms) : 0;
+        sinceCos = turn == 0 ? 1 : Math.cos(turn);
+        sinceSin = turn == 0 ? 0 : Math.sin(turn);
+        this.axle = axle;
+    }
+
+    /** Prepares to compare it with a place: that is brought to the moment of this record, as {@link #carry} does, and is less sure. */
+    void aim(Spot s) {
+        double c = sinceCos;
+        double n = sinceSin;
+        double back = s.y - sinceWay - axle;
+        // The speed is told in the axes of now already.
+        tx = c * s.x - n * back + vx * sinceS;
+        ty = n * s.x + c * back + axle + vy * sinceS;
+        txx = c * c * s.xx - 2 * c * n * s.xy + n * n * s.yy + p[10] * sinceS * sinceS;
+        txy = c * n * (s.xx - s.yy) + (c * c - n * n) * s.xy;
+        tyy = n * n * s.xx + 2 * c * n * s.xy + c * c * s.yy + p[15] * sinceS * sinceS;
     }
 
     /** How badly the aimed place fits, in squared usual errors. */
@@ -214,6 +238,8 @@ final class Body {
     void look(Spot s, int view, long ms) {
         vote(s);
         measure(1);
+        lookX = p[0];
+        lookY = p[5];
         across = s.across;
         fits = s.fits;
         score += (s.score - score) / 2;
@@ -223,8 +249,18 @@ final class Body {
         saw(s, view);
     }
 
+    /**
+     * Its picture was followed. All these places lean on the same look, so they tell where it goes, but do not make its place
+     * surer than that look did.
+     */
+    void follow(double weaker) {
+        measure(weaker);
+        p[0] = Math.max(p[0], lookX);
+        p[5] = Math.max(p[5], lookY);
+    }
+
     /** Takes over the aimed place. @param weaker so many times less sure than it says */
-    void measure(double weaker) {
+    private void measure(double weaker) {
         double xx = p[0] + txx * weaker;
         double xy = p[1] + txy * weaker;
         double yy = p[5] + tyy * weaker;

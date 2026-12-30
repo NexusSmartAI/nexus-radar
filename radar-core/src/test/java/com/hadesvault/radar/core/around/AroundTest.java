@@ -12,11 +12,12 @@ import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.core.detect.Detection;
 import com.hadesvault.radar.core.detect.Kind;
-import com.hadesvault.radar.core.detect.PostProcess;
 import com.hadesvault.radar.core.detect.Tracker;
 import com.hadesvault.radar.core.source.Place;
 
 import org.junit.Test;
+
+import java.util.Random;
 
 public class AroundTest {
     private static final float START = 0.4f;
@@ -235,11 +236,14 @@ public class AroundTest {
     }
 
     private void link(Tracker tracker, double x, double y, long ms) {
-        see(Place.RIGHT, Kind.CAR, x, y, ms);
-        PostProcess post = street.post;
-        for (int i = 0; i < post.count; i++) Street.view(Place.RIGHT).toPicture(post.found[i]);
-        tracker.update(post, ms, 700, START);
-        around.linked(Place.RIGHT, post, tracker);
+        link(Place.RIGHT, tracker, x, y, ms);
+    }
+
+    private void link(Place p, Tracker tracker, double x, double y, long ms) {
+        see(p, Kind.CAR, x, y, ms);
+        toPicture(p);
+        tracker.update(street.post, ms, 700, START);
+        around.linked(p, street.post, tracker);
     }
 
     /** The place of a box can jump by metres. When its tracker says that it is still the same thing, it is one. */
@@ -307,5 +311,164 @@ public class AroundTest {
         assertTrue(around.read(200, out) <= Around.MAX);
         around.clear();
         assertEquals(0, around.read(200, out));
+    }
+
+    /** A look takes time. When its answer comes, another view has already moved the thing on, and the car has turned. */
+    @Test
+    public void anOlderPictureInATurnFitsToo() {
+        around.speed(18, 0);
+        around.turn(25, 0);
+        see(Place.FRONT, Kind.CAR, 0, 9, 0);
+        see(Place.FRONT, Kind.CAR, 0, 9, 0);
+        // The same standing car 0.8 s later: 4 m nearer and 20 degrees more to the left.
+        double c = Math.cos(Math.toRadians(20));
+        double s = Math.sin(Math.toRadians(20));
+        double y = 9 + 1.25 - 4 * (1 + c) / 2;
+        double x = -s * y + 4 * s / 2;
+        around.traffic(Traffic.UNKNOWN);
+        double ty = c * y - 1.25;
+        see(Place.LEFT, Kind.CAR, x, ty, 800);
+        AroundThing t = only(800);
+        double bx = t.x;
+        double by = t.y;
+        // The late answer about the picture of the beginning says nothing new.
+        see(Place.FRONT, Kind.CAR, 0, 9, 0);
+        t = only(800);
+        assertEquals(bx, t.x, 0.3);
+        assertEquals(by, t.y, 0.4);
+    }
+
+    private void toPicture(Place p) {
+        for (int i = 0; i < street.post.count; i++) Street.view(p).toPicture(street.post.found[i]);
+    }
+
+    /** Two cameras follow it. When one of them loses it, the other one goes on. */
+    @Test
+    public void theOtherCameraGoesOn() {
+        Tracker front = new Tracker();
+        Tracker right = new Tracker();
+        around.speed(0, 0);
+        link(Place.FRONT, front, 4, 6, 0);
+        link(Place.RIGHT, right, 4, 6, 100);
+        assertEquals(1, around.read(100, out));
+        right.tracks[0].lost = true;
+        for (long ms = 200; ms <= 2600; ms += 200) {
+            around.followed(Place.RIGHT, right, ms);
+            around.followed(Place.FRONT, front, ms);
+        }
+        AroundThing t = only(2600);
+        assertEquals(4, t.x, 0.7);
+        assertEquals(6, t.y, 1);
+        assertSame(AroundThing.State.SEEN, t.state);
+    }
+
+    /** All followed pictures lean on one look: a wrong place does not become a sure one by them. */
+    @Test
+    public void followingDoesNotMakeSure() {
+        Tracker tracker = new Tracker();
+        around.speed(0, 0);
+        link(tracker, 5.2, 3, 0);
+        double before = around.bodies[0].p[0];
+        for (long ms = 60; ms <= 1500; ms += 60) around.followed(Place.RIGHT, tracker, ms);
+        assertTrue(before + " " + around.bodies[0].p[0], around.bodies[0].p[0] > 0.8 * before);
+        see(Place.RIGHT, Kind.CAR, 4, 2.4, 1560);
+        only(1560);
+    }
+
+    /** The speed ends at a moment before the one until which a thing is known already. */
+    @Test
+    public void anUnknownSpeedThatComesLateIsNoJump() {
+        for (int i = 0; i < 8; i++) {
+            around.speed(36, i * 300);
+            see(Place.FRONT, Kind.CAR, 0, 8, i * 300);
+        }
+        around.speed(Float.NaN, 2050);
+        for (int i = 8; i < 11; i++) see(Place.FRONT, Kind.CAR, 0, 8, i * 300);
+        assertEquals(8, only(3700).y, 1.5);
+    }
+
+    /** The car drives backwards towards a standing one, and away from the one before it. */
+    @Test
+    public void backwards() {
+        for (int i = 0; i <= 6; i++) {
+            around.gps(7.2f, true, 180, i * 500);
+            street.empty().with(Place.REAR, Kind.CAR, 1, -10 + i, 0.8f);
+            look(Place.REAR, i * 500);
+            street.empty().with(Place.FRONT, Kind.CAR, -3, 6 + i, 0.8f);
+            look(Place.FRONT, i * 500);
+        }
+        assertEquals(2, around.read(3500, out));
+        AroundThing rear = out[0].y < 0 ? out[0] : out[1];
+        AroundThing front = out[0].y < 0 ? out[1] : out[0];
+        assertEquals(-3.3, rear.y, 0.5);
+        assertEquals(Way.STANDING, rear.way);
+        assertEquals("the one we come nearer to is in our way", Lane.OWN, rear.lane);
+        assertEquals(12.7, front.y, 1);
+        assertEquals(Lane.LEFT, front.lane);
+        assertTrue("what stands has no direction of movement", Float.isNaN(rear.heading));
+    }
+
+    /** The picture of the rear camera comes as in a mirror; its right edge is the right side. */
+    @Test
+    public void rightIsRightInTheMirroredRearView() {
+        for (double x = -3.4; x <= 3.4; x += 6.8) {
+            around.clear();
+            see(Place.REAR, Kind.CAR, x, -8, 0);
+            see(Place.REAR, Kind.CAR, x, -8, 300);
+            float middle = (street.post.found[0].left + street.post.found[0].right) / 2;
+            assertEquals("in the strip", x > 0, middle > 0.5f);
+            assertEquals(x > 0 ? Lane.RIGHT : Lane.LEFT, only(300).lane);
+        }
+    }
+
+    /** The same road seen in a mirror, with the traffic on the other side, gives the same answers on the other side. */
+    @Test
+    public void rightHandTrafficIsTheMirrorImage() {
+        Around other = Street.around();
+        other.traffic(Traffic.RIGHT_HAND);
+        Street mirror = new Street();
+        AroundThing[] there = new AroundThing[Around.MAX];
+        for (int i = 0; i < there.length; i++) there[i] = new AroundThing();
+        Random random = new Random(5);
+        int seen = 0;
+        for (int run = 0; run < 60; run++) {
+            around.clear();
+            other.clear();
+            float turn = random.nextInt(3) * 8 - 8;
+            double x = random.nextDouble() * 9 - 4.5;
+            double y = 12;
+            double speed = random.nextInt(4) * 8 - 16;
+            for (int k = 0; k < 6; k++, y += speed * 0.3) {
+                long ms = run * 10_000 + k * 300;
+                around.speed(36, ms);
+                other.speed(36, ms);
+                around.turn(turn, ms);
+                other.turn(-turn, ms);
+                double off = x + random.nextGaussian() * 0.3;
+                if (y < 6 || y > 25) break;
+                street.empty().with(Place.FRONT, Kind.CAR, off, y, 0.8f);
+                mirror.empty().with(Place.FRONT, Kind.CAR, -off, y, 0.8f);
+                around.look(Place.FRONT, street.look(), START, ms);
+                other.look(Place.FRONT, mirror.look(), START, ms);
+                int n = around.read(ms, out);
+                assertEquals(n, other.read(ms, there));
+                for (int i = 0; i < n; i++, seen++) {
+                    assertEquals(-out[i].x, there[i].x, 0.02);
+                    assertEquals(out[i].way, there[i].way);
+                    assertEquals(turned(out[i].lane), there[i].lane);
+                }
+            }
+        }
+        assertTrue("only " + seen, seen > 150);
+    }
+
+    private static Lane turned(Lane l) {
+        switch (l) {
+            case LEFT: return Lane.RIGHT;
+            case RIGHT: return Lane.LEFT;
+            case FAR_LEFT: return Lane.FAR_RIGHT;
+            case FAR_RIGHT: return Lane.FAR_LEFT;
+            default: return l;
+        }
     }
 }

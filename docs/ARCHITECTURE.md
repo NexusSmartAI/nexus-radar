@@ -247,9 +247,9 @@ Finds the painted lines of the own lane in the recorder's front view, without se
 
 ### Places in metres: `core/around`
 Not joined with `Engine` yet. `Around` holds one record for each thing around the car, whichever camera sees it: x to the right and y ahead in metres from the middle of the car.
-- `Ground` makes a place out of a box in a strip: its lower edge gives the distance, its sides the direction, and a flat shape of the usual size (`Sizes`) is moved until it fits. It also says how sure that is. What does not fit gets a rough place; it is never left out for that.
+- `Ground` makes a place out of a box in a strip: its lower edge gives the distance, its sides the direction, and a flat shape of the usual size (`Sizes`) is moved until it fits. It also says how sure that is. What does not fit gets a rough place; it is never left out for that. A box over more than 110 degrees is around something long beside the camera, a bus for example: its ends say little, or it would come out before the own car.
 - `CarCameras` holds how the cameras of one car are built in. `first()` is only for the car that was measured; another car needs its own numbers. Without numbers a view is not used. The strips of the detector do not use them.
-- `Body` is a Kalman filter for place and speed; `OwnWay` takes off the own driving and turning. Without the own speed it works with the movement against the own car. After 1.5 s without a new picture a thing is gone, 1 s when its picture was lost.
+- `Body` is a Kalman filter for place and speed; `OwnWay` takes off the own driving and turning. `Around.gps` needs each answer of GPS, also when the speed stays the same, and `Course` makes the turning out of the courses from 8 km/h on. Without the own speed it works with the movement against the own car. After 1.5 s without a new picture a thing is gone, 1 s when its picture was lost and no other camera follows it.
 - `LaneRule` says the lane with a memory; `UNCLEAR` when it is not sure. The own way is straight, or the bend in which the car turns now; painted lines are not used. `Traffic` says on which side one drives.
 - `AroundThing.exact` is only true within 10 m and when the usual error is small. A place that was carried on (`State.CARRIED`) must never be the reason for an alert. An empty place in the list does not mean that nothing is there.
 

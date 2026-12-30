@@ -54,6 +54,7 @@ public final class Around {
     private final Ground[] grounds = new Ground[Place.values().length];
     private final WideView[] views = new WideView[grounds.length];
     private final OwnWay own = new OwnWay();
+    private final Course course = new Course();
     private final Spot[] spots = new Spot[PostProcess.MAX];
     private final Spot moved = new Spot();
     private final boolean[] used = new boolean[PostProcess.MAX];
@@ -86,6 +87,19 @@ public final class Around {
         views[i] = numbers == null ? null : view;
         grounds[i] = numbers == null || view == null ? null : new Ground(numbers, view, mirror);
         return grounds[i] != null;
+    }
+
+    /**
+     * One answer of GPS. Needed for each one, also when nothing has changed: a speed is believed for three seconds only.
+     *
+     * @param kmh       without a sign, NaN when not known
+     * @param backwards the car drives backwards; GPS does not know it
+     * @param bearing   in degrees clockwise from north, NaN when not known
+     * @param ms        when it came, on the clock of the pictures
+     */
+    public synchronized void gps(float kmh, boolean backwards, float bearing, long ms) {
+        own.speed(ms, backwards ? -kmh : kmh);
+        own.turn(ms, course.turn(bearing, kmh, backwards, ms));
     }
 
     /** @param kmh negative backwards, NaN when not known. @param ms when it was measured, on the clock of the pictures */
@@ -132,6 +146,7 @@ public final class Around {
             bodies[i].matched = false;
             bodies[i].from = null;
             bodies[i].carry(ms, own, cameras.axle);
+            bodies[i].since(ms, own, cameras.axle);
         }
         match(n, v, ms);
         for (int i = 0; i < count; i++) bodies[i].missed |= !bodies[i].matched && bodies[i].view == v;
@@ -177,7 +192,7 @@ public final class Around {
                 if (bodies[i].matched) continue;
                 for (int k = 0; k < n; k++) {
                     if (used[k]) continue;
-                    double cost = cost(bodies[i], spots[k], ms);
+                    double cost = cost(bodies[i], spots[k]);
                     if (cost >= best) continue;
                     best = cost;
                     body = i;
@@ -187,7 +202,7 @@ public final class Around {
             if (body < 0) return;
             used[spot] = true;
             Body b = bodies[body];
-            b.aim(spots[spot], ms, own);
+            b.aim(spots[spot]);
             b.look(spots[spot], view, ms);
             b.confirmed |= b.hits >= 2;
             b.shown |= b.confirmed;
@@ -195,9 +210,9 @@ public final class Around {
         }
     }
 
-    private double cost(Body b, Spot s, long ms) {
+    private double cost(Body b, Spot s) {
         if (!likely(b.kind, s.kind)) return Double.MAX_VALUE;
-        b.aim(s, ms, own);
+        b.aim(s);
         double misfit = b.misfit();
         boolean mixed = b.kind.group != s.kind.group;
         double aside = Math.abs(b.tx - b.x);
@@ -247,6 +262,8 @@ public final class Around {
             for (int k = 0; k < post.count && !there; k++) there = post.found[k] == d;
             Track t = there && d.track != 0 ? find(tracker, d.track) : null;
             b.tracks[v] = t == null ? 0 : t.id;
+            // Its picture was lost on the way from the look to the newest one: from now on its place is only calculated.
+            if (!there) b.missed = true;
             if (t == null) continue;
             // The tracker smooths its boxes, so only their further way counts.
             b.footX[v] = b.spots[v].middleX + ((t.left + t.right) - (d.left + d.right)) / 2;
@@ -293,12 +310,12 @@ public final class Around {
         if (g == null) return;
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
-            // Another camera has seen it since then and knows better.
-            if (b.view != v || b.tracks[v] == 0 || ms <= b.seenMs) continue;
+            // Another camera has seen it since then and knows better, as long as it follows it.
+            if (b.view != v && b.tracks[b.view] != 0 || b.tracks[v] == 0 || ms <= b.seenMs) continue;
             Track t = find(tracker, b.tracks[v]);
             if (t == null || t.lost) {
                 b.tracks[v] = 0;
-                b.lost = true;
+                b.lost |= b.view == v;
                 continue;
             }
             double dx = (t.left + t.right) / 2 - b.footX[v];
@@ -309,11 +326,13 @@ public final class Around {
             g.moved(b.spots[v], dx, dy, moved);
             if (!moved.fits) continue;
             b.carry(ms, own, cameras.axle);
-            b.aim(moved, ms, own);
+            b.since(ms, own, cameras.axle);
+            b.aim(moved);
             if (b.misfit() > SAME) continue;
-            b.measure(FOLLOWED);
+            b.follow(FOLLOWED);
+            b.view = v;
             b.seenMs = ms;
-            b.missed = false;
+            b.missed = b.lost = false;
             b.lane.update(b, own, traffic, cameras.axle, false);
         }
         forget(ms);
