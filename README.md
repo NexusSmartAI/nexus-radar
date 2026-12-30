@@ -38,6 +38,7 @@ which people, vehicles and animals it has noticed around you.
 - There each camera was checked about every 2 seconds, and what the screen showed was about a second old. In that time a car at 50 km/h drives 14 metres.
 - In those recordings a large part of the near people and vehicles got no mark, and some marks had nothing under them. The numbers are in the
   [model card](models/MODEL_CARD.md).
+- All of this was with the video of the player's recorder. The other two [ways to get pictures](#where-the-pictures-come-from) have not been shown to work in a car yet.
 - Nobody knows yet how it works in other cars, with other cameras, or in rain. At night it finds clearly less.
 
 ## What it does
@@ -50,7 +51,7 @@ which people, vehicles and animals it has noticed around you.
 - **Notices movement** near the car while it stands, and trouble with a camera: dirty, covered, dazzled, frozen or lost.
 - **Draws the lines of your lane** thinly on the front picture of the recorder. A warning when you leave the lane over 60 km/h is there too, but off.
 - **Shows itself in other places:** a home screen widget, a small floating window, and a panel inside launchers that support it.
-  It is also **built into our launcher [NexusDrive](https://github.com/NexusSmartAI/nexus-drive)**. Then you do not need this app.
+  It is also **built into our launcher [NexusDrive](https://github.com/NexusSmartAI/nexus-drive)**. Then you do not need this app: remove it, because only one of the two can run.
 
 Each hint works only at certain speeds: [table of all features](docs/GUIDE.md#features).
 
@@ -73,12 +74,15 @@ Each hint works only at certain speeds: [table of all features](docs/GUIDE.md#fe
 
 | Your player | What Radar does |
 |---|---|
-| It has a 360 app and recorder of its maker | Radar reads the **video that the recorder writes** to the USB stick, a moment later. It opens **no camera** there, so that it does not disturb the 360 app |
+| It has a recorder and a 360 app of its maker that Radar knows | Radar reads the **video that the recorder writes** to its USB stick or memory card, a moment later. It opens **no camera** there, so that it does not disturb the 360 app |
 | It gives its cameras to other apps | Radar opens a camera **only after you choose it** and confirm where it looks |
 | Its 360 picture is only visible on the screen | Radar can read a part of the screen, if you allow it. Some players show that part as black |
 
+**Your player has a 360 app, but Radar asks you for cameras?** Then Radar does not know that app. Choose no camera: opening one can stop the 360 picture, also while you
+drive backwards. If its recorder writes all four views into one picture, choose **Cameras**, **More**, **Use the recorder's video**.
+
 With four views Radar cannot look at all of them at once. The most important view comes first: the rear while reversing, the sides in heavy traffic,
-the front on an open road. The other views follow; none is left out.
+the front on an open road. The other views follow; none is left out for long.
 
 ## What it does not do
 
@@ -92,7 +96,7 @@ the front on an open road. The other views follow; none is left out.
 ## What you need
 
 - A car player or other device with Android 8.0 or newer and an ARM processor.
-- One of these: a recorder that writes the front, rear, left and right view as one H.264 picture into `.ts` files, at least one camera that Android gives to apps, or a 360 picture on the screen.
+- One of these: a recorder that writes the front, rear, left and right view as one H.264 picture into `.ts` files in the folder `DCIM/Camera`, with day and time in their names; at least one camera that Android gives to apps; or a 360 picture on the screen.
 - For the recorder's video: Android 8, 9, 11 or 12. Android 10, 13 and newer do not let this version read these files. Only Android 9 was tried; the
   others follow from the rules of Android.
 - GPS with reception. Most hints depend on the speed.

@@ -25,7 +25,7 @@ Only while parked.
 - Cameras that were chosen by hand in an older version are replaced by the four views. Under **Cameras** you can change the area of each view or take one out.
 - It was made for a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture. Android 10, 13 and newer keep such files closed for this version. Android 8, 9, 11 and 12 let it read them; only Android 9 was tried.
 
-**Players with free cameras:**
+**Players with free cameras.** If your player has a 360 app and Radar still asks for cameras, Radar does not know that app. Choose no camera then: opening one can stop the 360 picture, also while you drive backwards.
 
 1. Open **Cameras** and allow the camera. Tap a camera in the list.
 2. Follow the steps: where it looks, whether it is upright, whether left and right are swapped, and which area counts. Confirm while the picture is live.
