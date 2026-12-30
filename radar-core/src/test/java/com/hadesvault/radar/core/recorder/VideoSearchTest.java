@@ -146,7 +146,7 @@ public class VideoSearchTest {
 
     @Test
     public void anyNameAndKindCountsWhenItGrows() throws IOException {
-        for (String name : new String[]{"REC_0012.mp4", "holiday.ts", "2026-01-28 06-18-40.avi", "ch01.ts.tmp"}) {
+        for (String name : new String[]{"REC_0012.mp4", "holiday.ts", "2026-01-28 10-18-40.avi", "ch01.ts.tmp"}) {
             write(name, 100);
             any.scan(all, null, now += 300);
             File f = write(name, 100);
