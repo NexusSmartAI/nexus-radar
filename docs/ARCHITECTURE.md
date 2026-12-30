@@ -120,6 +120,10 @@ class Turns { void offered(id, now); boolean due(id, now); void finished(startMs
   Android shows such cameras like a mirror and Radar must not swap left and right.
 - `CameraGuard` is the only place that calls `openCamera`. It refuses on a player with a 360 app of its maker (`MakerApp`: a property of the player or a known package, add new ones there and in the manifest), on a
   player whose camera service has crashed after our opening (`CameraWatch`: all cameras busy, then all free within a second; remembered until the system of the player changes), and while another app uses any camera.
+- `CameraRule` is the rule that `CameraGuard` asks at **each** opening: a maker's 360 app, then a crash, then the choice of the owner, then an app that looks like a 360 app (`LooksLike360`: apps of the player only, by package name, looked through only after
+  the owner has said yes). Without the choice the answer is `ASK_OWNER`: an unknown player is treated like one with a 360 app. `CameraConsent` keeps the choice in one small file, together with the fingerprint of the system, so a launcher reads the same
+  in its own process and an update of the player asks again. Only `CameraQuestion` (and the settings of a launcher, with the same warning) may write it. Tests read the sources: `openCamera` is called in one place only.
+- Every start asks `RadarNeeds.cameras`: tap, widget, launcher, start with the player. While no camera may be opened, a chosen camera counts as none there, and the camera permission is not asked for.
 - `RawFrame.takenMs()` is the latest moment at which the picture can have been taken, or 0.
 - `CameraPlan` (no Android, tested against a simulated player) opens cameras one after the other, measures how many fit, and lets them take turns of
   at least 4 s (`RESTING`). When another app takes one of our cameras, or uses any camera that was free at the start, **all** cameras are closed at once
@@ -152,6 +156,12 @@ The player's recorder writes one H.264 video in a transport stream after the oth
 - **The player sleeps** instead of starting again: all threads stand still, and the clocks jump by hours. `VideoFinder.forget()` begins again after a gap, so growth from before the night is not taken for a running recording, and the
   loop opens a video that goes on again, because its clock may have stood still. `HangWatch` and the engine count only the time awake, and `Nap` keeps such times out of the averages. `DriveTest` plays whole days with all of this.
 - States: `BLOCKED` (permission), `NO_STICK` (see below), `NOT_RECORDING`, `UNAVAILABLE` (cannot be read or another form), `FAILED` (decoder; again after 1, 2, 4 ... 60 s). After three faults Android's own decoder shows only key pictures; after 20 s, then 40, 80 ... s the usual one is tried again, and when it works everything is as before.
+- `VideoAccess` knows which permission each Android wants. `Volumes.allowed()` is true only with it or with a chosen folder. A choice of single videos (Android 14) is not enough.
+- `Shelf` is how folders are listed and videos are read; there is no way to write. `Shelf.PLAIN` works by paths. `TreeShelf` works in the folder that the owner has chosen in Android's page (`FolderAccess`, `ChosenDocs`), under made-up paths that begin with
+  `/chosen`. Each list there is a question to another app, so it is asked again only after four times the time that the last one took (at least 0.25 s, at most 5 s). If the same folder can be read by its path, that is used, because it costs less.
+- Never call `getExternalFilesDirs()`: Android creates folders on the stick for it, and nothing may be written while the recorder writes.
+- `PictureLayout` says which part of the picture is which side; `SourceConfig.cut` marks a view whose part and mirror the owner has confirmed. Without it a view is its usual quarter. `LayoutHint` can propose a layout while `LayoutCheck` is open;
+  `LayoutHints.make()` is the one place that knows it. A larger view than a quarter is taken for an ordinary lens (`SourceConfig.wideLens`), and lane lines are looked for only in the usual front view. Both are guesses, not measured.
 - Without a recorder the folders are looked at every 0.3 s for one minute, then every 2 s.
 - When Android tells that a stick goes, the file is closed at once: Android ends apps that keep one open.
 - `MakerApp` is the one rule for "a player with a 360 app of its maker", for Radar and for a launcher that it is built into.
@@ -365,14 +375,17 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 | Permission | Why |
 |---|---|
 | `CAMERA` | pictures; not asked for and not used with the recorder |
-| `READ_EXTERNAL_STORAGE` (up to Android 12) | the newest video of the player's recorder; `RadarNeeds.atFirst` tells a launcher what its first page has to ask for |
+| `READ_EXTERNAL_STORAGE` (up to Android 12), `READ_MEDIA_VIDEO` (from 13) | the newest video of the player's recorder; `RadarNeeds.atFirst` tells a launcher what its first page has to ask for |
+| `READ_MEDIA_VISUAL_USER_SELECTED` (from 14) | only so that Android says honestly when the user has picked some videos; Radar then explains why that is not enough |
 | `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` | speed, only while Radar runs; Android wants both together |
 | `FOREGROUND_SERVICE`, `..._CAMERA`, `..._LOCATION`, `..._MEDIA_PROJECTION` | the visible service and what it may use |
+| `FOREGROUND_SERVICE_SPECIAL_USE` | Android 14 and newer want a type for each service; used only when Radar reads the recorder's video and the location was refused |
 | `POST_NOTIFICATIONS` | its notification with Stop, from Android 13 |
 | `SYSTEM_ALERT_WINDOW` | small floating window; the user allows it in the Android settings |
 | `RECEIVE_BOOT_COMPLETED` | "start with the car", off at first |
 
-There is no `INTERNET` permission, and none may be added; the build checks it. No storage permission: reports go where the user saves them.
+There is no `INTERNET` permission, and none may be added; the build checks it. No permission to write files: reports go where the user saves them.
+The folder that the owner chooses for the recorder is a right of Android for this one folder, only for reading. `requestLegacyExternalStorage` lets Android 10 read by paths; newer ones ignore it.
 
 Android limits to know:
 - Service types: `camera` exists from API 30, `mediaProjection` and `location` from 29. From 34 a type may be used only when its permission is granted.

@@ -43,7 +43,7 @@ Only while parked.
 3. Play Protect may ask or warn, because the app does not come from the Play Store and Google does not know it. We cannot
    switch that off. Go on only if the file is from the page above and you trust it, or build the app yourself.
 4. Open **NexusRadar**, read the first notice and tap **Agree and start**. On a player with its own 360 app and recorder that is
-   the only tap: after Android's questions Radar starts and reads the recorder's video from the USB stick. On other players the cameras come next: set them up.
+   the only tap: after Android's questions Radar starts and reads the recorder's video from the USB stick. On other players you choose next where the pictures come from: the recorder's video, or the cameras after a warning.
 5. There tap **Start** on **Live**. Then do the [reversing camera test](docs/TEST_ON_CAR.md#5-reversing-view-the-most-important-test)
    before you drive.
 
@@ -109,7 +109,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
   never says that the way is clear.
 - **Private.** The app has no internet permission, and the build stops if a library brings one. Pictures are not recorded or saved. Another app gets them only if you
   allow it, or if you add the widget.
-- **Leaves the 360 app alone.** On a player with such an app Radar never opens a camera. It reads the video of the recorder instead.
+- **Leaves the 360 app alone.** On a player with such an app Radar never opens a camera. It reads the video of the recorder instead. On an unknown player it opens none before you have read a warning and allowed it.
 - **Reversing comes first.** Radar closes its cameras when it notices that another app uses one, and waits for your tap.
   It cannot notice every reversing view, so test yours.
 - **For any car.** No root, no Google services, no account and no advertising.

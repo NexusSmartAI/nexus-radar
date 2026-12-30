@@ -27,6 +27,13 @@ Note first: player, Android version, number and kind of cameras, camera app of t
 7. Watch the first seconds after step 4: does Radar close and come back by itself? Some seconds are fine; note it.
 Steps 3 and 4 below are then not needed.
 
+## 2b. A player that Radar does not know
+1. After **Agree and start** the page **Cameras** must come. Nothing may ask for the camera, and no camera may be open: the reversing view works as before.
+2. **Use the recorder's video**: Android asks for files or videos now, not earlier. Refuse once: the page must say what is missing. From Android 14 on also pick single videos: the page must say that this is not enough.
+3. Does the whole picture come? Choose how it is divided and the side of each part. Swap two sides and look whether the names follow the pictures.
+4. If the video is not found: **Choose the recorder's folder**. Does Android's page open, and does it show the stick? Note how late the picture is compared with the way without a chosen folder. Pull the stick out and put it in again.
+5. Only on a player without a 360 picture: **Use the cameras of this player**. Take the answer back under **More**: all cameras must be closed at once, and after a restart of the player none may be opened.
+
 ## 3. Cameras
 1. **Cameras**: which ones are listed? None, or only some, is a normal and important result.
 2. Set each one up. The picture must be live and upright. Hold something on one side: left must be left.
