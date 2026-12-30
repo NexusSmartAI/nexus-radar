@@ -37,7 +37,7 @@ import java.util.function.Supplier;
 /**
  * Opens and closes the sources, each one only once for the whole app. Main thread only, except for the frames.
  * {@link CameraPlan} decides which cameras are open; this class does it. All screen parts share one screen capture, and all
- * views of the recorder one {@link RecorderLink}.
+ * views of the recorder one {@link RecorderLink}, or one for each camera when it writes a video for each.
  */
 public final class SourceHub {
     public interface Listener {
@@ -83,8 +83,14 @@ public final class SourceHub {
         Entry(SourceConfig config) {
             this.config = config;
             gate = new FrameGate(config.isRecorder());
-            if (config.isRecorder()) view = new ViewFrame(config.place);
+            if (config.isRecorder()) view = new ViewFrame(config);
         }
+    }
+
+    /** Main thread only. */
+    private static final class Recorder {
+        RecorderLink link;
+        SourceState state = SourceState.OPENING;
     }
 
     private final Context context;
@@ -130,8 +136,8 @@ public final class SourceHub {
     private boolean screenTaken;
     private volatile Entry[] parts = {};
     private volatile Entry[] views = {};
-    private RecorderLink recorder;
-    private SourceState recorderState = SourceState.OPENING;
+    /** By the series of their videos: one, or one for each camera. */
+    private final Map<String, Recorder> recorders = new HashMap<>();
     /** Grows with each capture, because what was seen in the last one says nothing about the next. */
     private volatile int capture;
 
@@ -178,6 +184,7 @@ public final class SourceHub {
                 entries.put(c.id, e);
                 fresh.add(e);
             } else {
+                if (c.isRecorder() && !c.same(e.config)) e.view = new ViewFrame(c);
                 e.config = c;
                 plan.place(c.id, c.place);
             }
@@ -204,7 +211,7 @@ public final class SourceHub {
             plan.retry(id, now());
         } else if (id.startsWith(SourceConfig.RECORDER)) {
             closeRecorder();
-            for (Entry e : views) e.view = new ViewFrame(e.config.place);
+            for (Entry e : views) e.view = new ViewFrame(e.config);
             applyRecorder();
         } else {
             screenFailed = false;
@@ -483,27 +490,33 @@ public final class SourceHub {
     // --- Recorder
 
     private void applyRecorder() {
-        if (views.length == 0) {
-            closeRecorder();
-            return;
+        Set<String> wanted = new HashSet<>();
+        for (Entry e : views) wanted.add(e.config.series);
+        for (Iterator<Map.Entry<String, Recorder>> i = recorders.entrySet().iterator(); i.hasNext(); ) {
+            Map.Entry<String, Recorder> r = i.next();
+            if (wanted.contains(r.getKey())) continue;
+            r.getValue().link.close();
+            i.remove();
         }
-        if (recorder == null) {
-            recorderState = SourceState.OPENING;
-            recorder = new RecorderLink(context, new RecorderLink.Listener() {
+        for (String series : wanted) {
+            if (recorders.containsKey(series)) continue;
+            Recorder r = new Recorder();
+            recorders.put(series, r);
+            r.link = new RecorderLink(context, series, new RecorderLink.Listener() {
                 @Override
                 public void onRecorder(SourceState state) {
-                    recorderState = state;
-                    for (Entry e : views) if (e.state != state) tell(e, state);
+                    r.state = state;
+                    for (Entry e : views) if (e.config.series.equals(series) && e.state != state) tell(e, state);
                 }
 
                 @Override
                 public void onPicture(RecorderPicture picture) {
-                    SourceHub.this.onRecorded(picture);
+                    SourceHub.this.onRecorded(series, picture);
                 }
 
                 @Override
                 public void onAgain(RecorderPicture picture) {
-                    SourceHub.this.onAgain(picture);
+                    SourceHub.this.onAgain(series, picture);
                 }
 
                 @Override
@@ -511,25 +524,31 @@ public final class SourceHub {
                     Stats.get().event(what);
                 }
             });
-            recorder.open();
+            r.link.open();
         }
-        for (Entry e : views) if (e.state != recorderState) tell(e, recorderState);
+        for (Entry e : views) {
+            SourceState state = recorders.get(e.config.series).state;
+            if (e.state != state) tell(e, state);
+        }
     }
 
     private void closeRecorder() {
-        if (recorder != null) recorder.close();
-        recorder = null;
+        for (Recorder r : recorders.values()) r.link.close();
+        recorders.clear();
     }
 
     /** For the numbers of the performance: the part of a picture's age that cannot be measured, at the most, or -1. */
     public long hiddenAgeMs() {
-        return recorder == null ? -1 : recorder.hiddenMs();
+        long most = -1;
+        for (Recorder r : recorders.values()) most = Math.max(most, r.link.hiddenMs());
+        return most;
     }
 
-    /** Thread of the recorder. All four views are from the same moment. */
-    private void onRecorded(RecorderPicture picture) {
+    /** Thread of this recorder. All views of one video are from the same moment. */
+    private void onRecorded(String series, RecorderPicture picture) {
         Stats.get().decoder(picture.waiting());
         for (Entry e : views) {
+            if (!e.config.series.equals(series)) continue;
             Stats.get().picture(e.config.id);
             if (!due(e, now(), picture.takenMs())) continue;
             ViewFrame view = e.view;
@@ -547,8 +566,9 @@ public final class SourceHub {
     }
 
     /** The detector is quicker than the pictures: it goes on with a view that it has not looked at in the last one. */
-    private void onAgain(RecorderPicture picture) {
+    private void onAgain(String series, RecorderPicture picture) {
         for (Entry e : views) {
+            if (!e.config.series.equals(series)) continue;
             if (!e.gate.due(now(), true) || !listener.wants(e.config.id, picture.takenMs())) continue;
             ViewFrame view = e.view;
             view.set(picture, e.config.mirror);

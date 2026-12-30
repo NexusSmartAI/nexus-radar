@@ -7,6 +7,9 @@ package com.hadesvault.radar.core.recorder;
 import com.hadesvault.radar.core.Base;
 import com.hadesvault.radar.core.source.SourceState;
 
+import java.util.Collections;
+import java.util.List;
+
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -29,18 +32,21 @@ public final class RecorderLink {
         void onPicture(RecorderPicture picture);
 
         /** Thread of the recorder: the last picture can still be read, see RecorderLoop. */
-        void onAgain(RecorderPicture picture);
+        default void onAgain(RecorderPicture picture) {
+        }
 
         /** Any thread. */
         void onEvent(String what);
     }
 
+    public static final String ANY = VideoSearch.ANY;
     private static final long LOOK_MS = 1000;
     private static final long FIRST_REST_MS = 2000, LONGEST_REST_MS = 60_000;
     /** So many looks without a fault, and the next rest is short again. */
     private static final int GOOD_LOOKS = 600;
 
     private final Context context;
+    private final String series;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable look = this::look;
@@ -51,8 +57,10 @@ public final class RecorderLink {
     private int goodLooks;
     private HangWatch watch = new HangWatch();
 
-    public RecorderLink(Context context, Listener listener) {
+    /** @param series the videos of one camera as in the settings, "" for the first player, {@link #ANY} for the set-up */
+    public RecorderLink(Context context, String series, Listener listener) {
         this.context = context.getApplicationContext();
+        this.series = series;
         this.listener = listener;
     }
 
@@ -86,10 +94,34 @@ public final class RecorderLink {
         return l == null ? VideoClock.UNKNOWN : l.hiddenMs();
     }
 
+    /** The kind of a video that grows but cannot be read before it is finished, or not at all; else null. */
+    public VideoKind refused() {
+        RecorderLoop l = loop;
+        return l == null ? null : l.refused();
+    }
+
+    /** What is followed now, for the settings; "" before the first picture. */
+    public String series() {
+        RecorderLoop l = loop;
+        return l == null ? "" : l.series();
+    }
+
+    /** See {@link RecorderLoop#alike}. */
+    boolean alike() {
+        RecorderLoop l = loop;
+        return l != null && l.alike();
+    }
+
+    /** One for each video that grows at the same time, only with {@link #ANY}. */
+    public List<String> cameras() {
+        RecorderLoop l = loop;
+        return l == null ? Collections.emptyList() : l.cameras();
+    }
+
     private void begin() {
         if (closed) return;
         RecorderLoop[] mine = new RecorderLoop[1];
-        mine[0] = new RecorderLoop(new Volumes(context), HardDecoder.FACTORY, TIME, new RecorderLoop.Listener() {
+        mine[0] = new RecorderLoop(series, new Volumes(context), HardDecoder.FACTORY, TIME, new RecorderLoop.Listener() {
             @Override
             public void state(SourceState state) {
                 main.post(() -> {

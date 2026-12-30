@@ -31,7 +31,7 @@ public final class LookPlan {
     /** More looks in a second would bring nothing. */
     static final long LEAST_CYCLE_MS = 100;
     /** Share of all cores that the whole of Radar may use: two of eight. */
-    static final float SHARE = 0.25f;
+    public static final float SHARE = 0.25f;
     private static final long MOST_REST_MS = 1500;
     /** Runs may become so much longer than usual; from then on half of the rest is given to the other apps. */
     private static final float BUSY = 1.25f;
@@ -94,6 +94,8 @@ public final class LookPlan {
     private final Place[] order = new Place[PLACES];
     private final float[] shares = new float[PLACES];
     private int places;
+    /** So many of them are looked at; the others are not watched. */
+    private int regular = PLACES;
 
     private long nextMs = NEVER;
     private float averageMs;
@@ -125,6 +127,13 @@ public final class LookPlan {
         // What matters most now does not wait until the others have used up what they have saved.
         Place p = now == Situation.REVERSING ? Place.REAR : Place.FRONT;
         for (View v : views) v.saved = v.place == p ? 1 : Math.min(v.saved, 0.9f);
+    }
+
+    /** @param views on a slow player not all: see PlayerSpeed. The first ones in the order of the moment are meant */
+    public synchronized void regular(int views) {
+        if (Math.max(1, views) == regular) return;
+        regular = Math.max(1, views);
+        next = null;
     }
 
     /** What the driver is about to do. The signal says only that it is on, so both sides move up. */
@@ -163,10 +172,10 @@ public final class LookPlan {
         View best = null;
         for (int i = 0; i < views.size(); i++) {
             View v = views.get(i);
-            if (v == latest || !waits(v, now)) continue;
+            if (v == latest || v.share <= 0 || !waits(v, now)) continue;
             if (best == null || v.saved + v.share > best.saved + best.share) best = v;
         }
-        return best != null || latest == null || !waits(latest, now) ? best : latest;
+        return best != null || latest == null || latest.share <= 0 || !waits(latest, now) ? best : latest;
     }
 
     /** It gives pictures, and a look would tell something new. */
@@ -180,6 +189,7 @@ public final class LookPlan {
     /** Gives each view its share for now: that of its place in the order, divided when several views show the same side. */
     private void share(long now) {
         order(now);
+        for (int k = regular; k < places; k++) shares[k] = 0;
         for (int i = 0; i < views.size(); i++) {
             View v = views.get(i);
             int same = 0;

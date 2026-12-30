@@ -16,6 +16,7 @@ import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.detect.LabelMap;
 import com.hadesvault.radar.core.detect.LookPlan;
 import com.hadesvault.radar.core.detect.PostProcess;
+import com.hadesvault.radar.core.detect.SpeedMeter;
 import com.hadesvault.radar.core.detect.Track;
 import com.hadesvault.radar.core.detect.Tracker;
 import com.hadesvault.radar.core.detect.WideView;
@@ -59,8 +60,6 @@ public final class Engine {
     static final int MAX_RAW = PostProcess.MAX_RAW;
     static final int MAX_SIDE = 1024;
     private static final int MAX_FAILURES = 3;
-    /** See SourceConfig: a view in the video of the player's recorder. */
-    private static final String RECORDER = "rec:";
     /** Input of the network for pictures of the usual shape. */
     static final int PLAIN_W = 480, PLAIN_H = 256;
     /** In a straight picture the detector is much surer about what is there, and makes fewer mistakes. Measured, see MODEL_CARD.md. */
@@ -267,8 +266,7 @@ public final class Engine {
 
         Slot(SourceConfig config, LongSupplier clock) {
             this.config = config;
-            // The views of the recorder are known: always the same lens and the same places.
-            wide = config.id.startsWith(RECORDER) ? WideView.of(config.place) : null;
+            wide = WideView.of(config);
             road = RoadWatch.of(config, clock);
         }
     }
@@ -283,6 +281,8 @@ public final class Engine {
     private volatile boolean plain;
     private final Turns turns = new Turns();
     private final LookPlan plan;
+    /** Only measured and written into the numbers. All views are looked at on each player. */
+    private final SpeedMeter speed;
     private final SituationWatch situations = new SituationWatch();
     private final LookStore<Shot> store = new LookStore<>(Shot::new);
     private final Alarm alarm;
@@ -367,6 +367,7 @@ public final class Engine {
         this.alarm = alarm;
         this.cpu = cpu;
         plan = new LookPlan(cores);
+        speed = new SpeedMeter(cores, LookPlan.SHARE, null);
         this.clock = clock;
         this.listener = listener;
         this.features = new ArrayList<>(features);
@@ -878,7 +879,10 @@ public final class Engine {
         long end = clock.getAsLong();
         Detector d = detector;
         long all = cpu.getAsLong();
-        plan.finished(shot.beganMs, end, cpuMs < 0 || all < 0 ? -1 : all - cpuMs, d == null ? 1 : d.threads());
+        long work = cpuMs < 0 || all < 0 ? -1 : all - cpuMs;
+        int threads = d == null ? 1 : d.threads();
+        plan.finished(shot.beganMs, end, work, threads);
+        if (speed.look(shot.beganMs, end, work, threads, false)) Stats.get().event("player_" + speed.speed());
         cpuMs = all;
         shot.endedMs = idleSince = end;
         shot.runMs = Nap.took(shot.beganMs, end, 0);

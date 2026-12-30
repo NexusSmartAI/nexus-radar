@@ -14,6 +14,8 @@ final class FakeVideo {
     final ByteArrayOutputStream out = new ByteArrayOutputStream();
     /** Writes pictures without their length, as for big ones. */
     boolean noLength;
+    /** As H.265 and not H.264. */
+    boolean newer;
     /** Fills up the first packet of a picture and not the last one. */
     boolean paddingFirst;
     private final Random random = new Random(7);
@@ -36,6 +38,20 @@ final class FakeVideo {
     }
 
     static final byte[] PPS = {0x68, (byte) 0xCA, 0x43, (byte) 0xC8};
+
+    static final byte[] VPS265 = {0x40, 1, 0x0C, 1, (byte) 0xFF, (byte) 0xFF, 1, 0x60}, PPS265 = {0x44, 1, (byte) 0xC1, 0x72, (byte) 0xB4};
+
+    static byte[] sps265(int width, int height) {
+        Bits b = new Bits();
+        // The second byte of the head, then one layer of time, and the profile and level.
+        b.bits(1, 8).bits(0, 4).bits(0, 3).bits(1, 1).bits(0x01, 8).bits(0x60000000, 32).bits(0x9000, 16).bits(0, 32).bits(120, 8);
+        int w = (width + 7) / 8 * 8;
+        int h = (height + 7) / 8 * 8;
+        b.ue(0).ue(1).ue(w).ue(h).bits(w + h > width + height ? 1 : 0, 1);
+        if (w + h > width + height) b.ue(0).ue((w - width) / 2).ue(0).ue((h - height) / 2);
+        b.ue(0).ue(0).ue(4).bits(1, 1).ue(4).ue(0).ue(0);
+        return b.ue(0).ue(3).ue(0).ue(2).ue(0).ue(0).bits(1, 1).nal(0x42);
+    }
 
     static final class Bits {
         private final StringBuilder s = new StringBuilder();
@@ -69,7 +85,7 @@ final class FakeVideo {
     }
 
     FakeVideo tables() {
-        return tables(0x1b);
+        return tables(newer ? 0x24 : 0x1b);
     }
 
     FakeVideo tables(int type) {
@@ -92,9 +108,10 @@ final class FakeVideo {
 
     FakeVideo settings(int width, int height, long pts) {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
-        put(o, new byte[]{9, (byte) 0xF0});
-        put(o, sps(width, height));
-        put(o, PPS);
+        put(o, newer ? new byte[]{0x46, 1, 0x50} : new byte[]{9, (byte) 0xF0});
+        if (newer) put(o, VPS265);
+        put(o, newer ? sps265(width, height) : sps(width, height));
+        put(o, newer ? PPS265 : PPS);
         pes(o.toByteArray(), pts, false);
         return this;
     }
@@ -102,10 +119,11 @@ final class FakeVideo {
     /** @return the coded picture, as it must come out again */
     byte[] picture(boolean key, long pts, int size) {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
-        if (!key) put(o, new byte[]{9, (byte) 0xF0});
+        if (!key) put(o, newer ? new byte[]{0x46, 1, 0x50} : new byte[]{9, (byte) 0xF0});
         byte[] body = new byte[size];
         for (int i = 0; i < size; i++) body[i] = (byte) (1 + random.nextInt(255)); // No zero, so no start code.
-        body[0] = (byte) (key ? 0x65 : 0x41);
+        body[0] = (byte) (newer ? key ? 0x26 : 0x02 : key ? 0x65 : 0x41);
+        if (newer) body[1] = 1;
         put(o, body);
         byte[] all = o.toByteArray();
         pes(all, pts, noLength);

@@ -8,6 +8,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.layout.FrameLuma;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 
@@ -124,6 +125,55 @@ public class PictureTest {
                 }
             }
         }
+    }
+
+    /** The set-up reads single rows of the whole picture. */
+    @Test
+    public void givesTheRowsForTheSetUp() {
+        SourceConfig c = SourceConfig.recorder(Place.FRONT);
+        c.laid = true;
+        c.partRight = c.partBottom = 1000;
+        for (int form : new int[]{Yuv.PLANAR, Yuv.SEMI, Yuv.MTK_YV12, Yuv.MTK_TILES}) {
+            RecorderPicture p = new RecorderPicture();
+            p.set(decoder(memory(form, 0)), W, H, 0, 0);
+            ViewFrame f = new ViewFrame(c);
+            f.set(p, false);
+            FrameLuma l = new FrameLuma(f);
+            assertEquals(W, l.width());
+            byte[] row = new byte[W];
+            for (int y = 0; y < H; y += 7) {
+                l.row(y, row);
+                for (int x = 0; x < W; x++) assertEquals(bright(x), row[x] & 0xFF, 1);
+            }
+        }
+    }
+
+    /** Views of any size: three below each other, and one large beside three small ones. */
+    @Test
+    public void aViewCanLieAnywhere() {
+        SourceConfig c = SourceConfig.recorder(Place.LEFT);
+        c.laid = true;
+        c.partLeft = 667;
+        c.partTop = 333;
+        c.partRight = 1000;
+        c.partBottom = 667;
+        RecorderPicture p = new RecorderPicture();
+        p.set(decoder(memory(Yuv.PLANAR, 0)), W, H, 0, 0);
+        ViewFrame f = new ViewFrame(c);
+        f.set(p, false);
+        // 64 points: from 42 to the edge, and rows 20 to 42. Colours lie in pairs, so all is even.
+        assertEquals(22, f.width());
+        assertEquals(22, f.height());
+        byte[] grey = new byte[22 * 22];
+        f.grey(grey, 22, 22);
+        for (int i = 0; i < grey.length; i++) assertEquals(bright(42 + i % 22), grey[i] & 0xFF, 1);
+
+        c.partLeft = c.partTop = 0;
+        c.partRight = c.partBottom = 1000;
+        f = new ViewFrame(c);
+        f.set(p, false);
+        assertEquals(W, f.width());
+        assertEquals(H, f.height());
     }
 
     private static double limit(double v) {

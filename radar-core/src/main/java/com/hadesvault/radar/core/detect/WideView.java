@@ -5,6 +5,7 @@
 package com.hadesvault.radar.core.detect;
 
 import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.SourceConfig;
 
 /**
  * Makes a straight, wide strip out of the very wide picture of a 360 camera. The network knows upright people and cars; near
@@ -12,7 +13,7 @@ import com.hadesvault.radar.core.source.Place;
  * upright things are upright, each part has the same scale, and the same number of points shows more of what matters.
  *
  * <p>Measured with recordings of the first car: a lens where the distance from the middle grows evenly with the angle, and
- * how far each camera looks down. Another set of cameras can differ. One thread only.
+ * how far each camera looks down. For other cameras the user chooses a {@link LensShape}. One thread only.
  */
 public final class WideView {
     /** Size of the picture that it reads, and of the strip. The strip has the size of the network's input. */
@@ -36,6 +37,13 @@ public final class WideView {
     /** Half of the width of the car with some room for its mirrors, in metres. */
     private static final double HALF_CAR = 1.1;
 
+    /** Points of the read picture for 90 degrees, along its rows and its columns. */
+    private final double quarterX;
+    private final double quarterY;
+    /** To the left and right in the strip, in degrees. */
+    private final double wing;
+    /** The numbers of this camera are measured. Else its metres are only good for "near". */
+    final boolean measured;
     private final double lens;
     private final boolean side;
     /** The left camera sees the own front at its right edge, the right camera at its left edge. */
@@ -57,6 +65,15 @@ public final class WideView {
 
     /** @param lens height above the road in metres, so that the cars in the recordings come out as high as cars are */
     private WideView(double lens, double down, double from, double to, boolean side, boolean carAtRight) {
+        this(lens, down, from, to, side, carAtRight, SIDE, QUARTER, QUARTER, true);
+    }
+
+    private WideView(double lens, double down, double from, double to, boolean side, boolean carAtRight, double wing,
+            double quarterX, double quarterY, boolean measured) {
+        this.wing = wing;
+        this.quarterX = quarterX;
+        this.quarterY = quarterY;
+        this.measured = measured;
         this.lens = lens;
         this.down = Math.toRadians(down);
         this.from = from;
@@ -80,6 +97,32 @@ public final class WideView {
         }
     }
 
+    /** @return null when the picture of this source goes to the network as it is */
+    public static WideView of(SourceConfig c) {
+        if (c.measured()) return of(c.place);
+        return c.lens.isEmpty() ? null : of(LensShape.read(c.lens), c.place, c.shape / 100f);
+    }
+
+    /**
+     * A strip for a camera that nobody has measured, with the same scale upwards and sideways as the other strips.
+     *
+     * @param shape width of the picture compared with its height. What is far from any camera was squeezed by the recorder; such
+     *              a picture counts as 16 to 9, and so does 0
+     */
+    static WideView of(LensShape l, Place place, float shape) {
+        if (l.kind == LensShape.Kind.NORMAL || place == Place.TOP || place == Place.INSIDE) return null;
+        boolean side = place == Place.LEFT || place == Place.RIGHT;
+        double wing = Math.min(SIDE, l.half - 2);
+        double high = 2 * wing * H / W;
+        // More of it below the horizon; behind the car the roof edge hides what is higher.
+        double above = high * (place == Place.REAR ? 0.28 : 0.38);
+        double quarterX = 90.0 / l.half * FROM_W / 2;
+        double real = shape < 1.2f || shape > 2.4f ? 16 / 9.0 : shape;
+        double quarterY = quarterX * FROM_H * real / FROM_W;
+        return new WideView(l.height(place), l.down(place), -above, high - above, side, place == Place.LEFT, wing, quarterX,
+                quarterY, false);
+    }
+
     /** @return null for a place without such a camera */
     public static WideView of(Place place) {
         switch (place) {
@@ -99,7 +142,7 @@ public final class WideView {
 
     /** Where a place in the strip is in the picture; both as shares, the result in x and y. */
     private void project(double column, double row) {
-        double turn = Math.toRadians((column * 2 - 1) * SIDE);
+        double turn = Math.toRadians((column * 2 - 1) * wing);
         double low = Math.toRadians(from + (to - from) * row);
         double dx = Math.cos(low) * Math.sin(turn);
         double dy = Math.sin(low);
@@ -107,9 +150,9 @@ public final class WideView {
         double cy = Math.cos(down) * dy - Math.sin(down) * dz;
         double cz = Math.sin(down) * dy + Math.cos(down) * dz;
         double flat = Math.sqrt(dx * dx + cy * cy);
-        double away = flat < 1e-9 ? 0 : Math.atan2(flat, cz) / (Math.PI / 2) * QUARTER / flat;
-        x = 0.5 + dx * away / FROM_W;
-        y = 0.5 + cy * away / FROM_H;
+        double away = flat < 1e-9 ? 0 : Math.atan2(flat, cz) / (Math.PI / 2) / flat;
+        x = 0.5 + dx * away * quarterX / FROM_W;
+        y = 0.5 + cy * away * quarterY / FROM_H;
     }
 
     /**
@@ -147,7 +190,7 @@ public final class WideView {
         double bottom = from + d.bottom * (to - from);
         double ground = Math.tan(Math.toRadians(Math.max(MEASURE_FROM, bottom)));
         tall = (float) (lens * (1 - Math.tan(Math.toRadians(from + d.top * (to - from))) / ground));
-        wide = (float) (lens * (d.right - d.left) * Math.toRadians(2 * SIDE) / ground);
+        wide = (float) (lens * (d.right - d.left) * Math.toRadians(2 * wing) / ground);
         exact = bottom >= MEASURE_FROM && d.top * (to - from) > CUT;
     }
 
@@ -164,8 +207,8 @@ public final class WideView {
     }
 
     /** Metres to the right of the middle of the car. */
-    private static double across(float column, double metres) {
-        return metres * Math.sin(Math.toRadians((column * 2 - 1) * SIDE));
+    private double across(float column, double metres) {
+        return metres * Math.sin(Math.toRadians((column * 2 - 1) * wing));
     }
 
     boolean aboveHorizon(Detection d) {
@@ -182,6 +225,8 @@ public final class WideView {
         float bottom = (float) (from + d.bottom * (to - from));
         float top = (float) (from + d.top * (to - from));
         boolean big = kind.group == Kind.Group.VEHICLE && !kind.vulnerable || kind.group == Kind.Group.THING;
+        // Where another car has its body in the picture is not known. Only beside it, at the edge towards the own front, it is likely.
+        if (!measured && (!side || wing < SIDE)) return false;
         boolean person = kind == Kind.PERSON || d.rider;
         if (!side) {
             // Behind it is the own tail. Before it only the road and the own bumper: a vehicle there reaches higher.

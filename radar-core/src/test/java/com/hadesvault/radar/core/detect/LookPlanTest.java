@@ -379,4 +379,23 @@ public class LookPlanTest {
         p.remove("REAR1");
         assertEquals(0, p.gapMs("REAR1"));
     }
+
+    /** On a slow player the others are not watched at all, instead of all of them much too seldom. */
+    @Test
+    public void aSlowPlayerLooksOnlyAtWhatMattersMost() {
+        LookPlan plan = new LookPlan(8);
+        plan.regular(2);
+        Run r = new Run(plan, 900, FOUR);
+        assertTrue(r.of(F) > 20 && r.of(L) > 15);
+        assertEquals(0, r.of(B) + r.of(R));
+        plan.situation(Situation.REVERSING, false, false);
+        r = new Run(plan, 900, FOUR);
+        assertTrue(r.of(B) > 20);
+        plan.regular(1);
+        r = new Run(plan, 900, FOUR);
+        assertEquals(r.all, r.of(B));
+        plan.regular(4);
+        r = new Run(plan, 285, FOUR);
+        for (Place p : FOUR) assertTrue(r.of(p) > 0);
+    }
 }

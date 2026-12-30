@@ -33,12 +33,12 @@ final class SizeProof {
     /**
      * Also notes in d what it is surely not, and how much surer the model must be.
      *
-     * @param view   null when the picture was not made straight: then no size is known, only the shape
+     * @param view   null when the picture was not made straight. Then, and with a lens that was not measured, only the shape is known
      * @param aspect width of the picture that the detector got, compared with its height
      * @return null when it is nothing at all
      */
     static Kind check(Kind kind, Detection d, WideView view, float aspect) {
-        if (view == null) return withoutSize(kind, d, aspect);
+        if (view == null || !view.measured) return withoutSize(kind, d, aspect);
         view.measure(d);
         boolean veryWide = d.right - d.left > VERY_WIDE;
         if (kind.group == Kind.Group.VEHICLE) {

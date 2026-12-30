@@ -45,7 +45,7 @@ public final class RoadWatch {
 
     /** @return null for every other view: only the lens and the place of this one are known */
     public static RoadWatch of(SourceConfig c, LongSupplier clock) {
-        return c.isRecorder() && c.place == Place.FRONT ? new RoadWatch(clock) : null;
+        return c.measured() && c.place == Place.FRONT ? new RoadWatch(clock) : null;
     }
 
     private RoadWatch(LongSupplier clock) {

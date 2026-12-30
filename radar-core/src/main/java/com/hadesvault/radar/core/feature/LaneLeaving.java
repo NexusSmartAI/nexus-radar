@@ -43,14 +43,14 @@ final class LaneLeaving implements Feature {
 
     @Override
     public boolean linesReady(SourceConfig s) {
-        return s.isRecorder() || s.straight && s.horizon != SourceConfig.NO_LINE;
+        return s.measured() || s.straight && s.horizon != SourceConfig.NO_LINE;
     }
 
     @Override
     public void look(Sight s, Hints out) {
         if (s.grey == null) return;
         Lane l = lanes.computeIfAbsent(s.source.id, k -> new Lane());
-        if (s.source.isRecorder()) {
+        if (s.source.measured()) {
             if (s.road != null) known(l, s.road, s.now);
             show(l, s.now, out);
             return;
