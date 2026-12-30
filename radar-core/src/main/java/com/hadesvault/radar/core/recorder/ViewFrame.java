@@ -5,21 +5,24 @@
 package com.hadesvault.radar.core.recorder;
 
 import com.hadesvault.radar.core.MemoryCare;
+import com.hadesvault.radar.core.layout.ViewPart;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.RawFrame;
+import com.hadesvault.radar.core.source.SourceConfig;
 
 import java.util.Arrays;
 
 /**
- * One of the four views in the picture of the recorder: front and rear above, left and right below. Thread of the recorder
- * only.
+ * One of the views in the picture of the recorder. Thread of the recorder only.
  */
 public final class ViewFrame implements RawFrame {
     /** So many sizes are kept ready: detection, search for movement, live page, panel, widget, window. */
     private static final int READERS = 8;
 
-    private final int column;
-    private final int row;
+    /** In thousandths of the picture. */
+    private final int partLeft, partTop, partRight, partBottom;
+    /** In points of the present picture, all even. */
+    private int left, top, width, height;
     private final PartReader[] readers = new PartReader[READERS];
     private final long[] sizes = new long[READERS];
     private int next;
@@ -29,9 +32,16 @@ public final class ViewFrame implements RawFrame {
     private boolean read;
     private boolean detected;
 
+    /** One of the four views of the first player. */
     public ViewFrame(Place place) {
-        column = place == Place.REAR || place == Place.RIGHT ? 1 : 0;
-        row = place == Place.LEFT || place == Place.RIGHT ? 1 : 0;
+        this(SourceConfig.recorder(place));
+    }
+
+    public ViewFrame(SourceConfig c) {
+        partLeft = c.partLeft;
+        partTop = c.partTop;
+        partRight = c.partRight;
+        partBottom = c.partBottom;
     }
 
     /** @param picture null when it is over */
@@ -39,6 +49,12 @@ public final class ViewFrame implements RawFrame {
         this.picture = picture;
         this.mirror = mirror;
         read = detected = false;
+        if (picture != null) {
+            left = ViewPart.edge(partLeft, picture.width()) / 2 * 2;
+            top = ViewPart.edge(partTop, picture.height()) / 2 * 2;
+            width = (ViewPart.edge(partRight, picture.width()) - left) / 2 * 2;
+            height = (ViewPart.edge(partBottom, picture.height()) - top) / 2 * 2;
+        }
         if (memoryRound == MemoryCare.round()) return;
         memoryRound = MemoryCare.round();
         Arrays.fill(readers, null);
@@ -56,12 +72,12 @@ public final class ViewFrame implements RawFrame {
 
     @Override
     public int width() {
-        return picture.width() / 2;
+        return width;
     }
 
     @Override
     public int height() {
-        return picture.height() / 2;
+        return height;
     }
 
     @Override
@@ -108,9 +124,7 @@ public final class ViewFrame implements RawFrame {
             if (readers[at] == null) readers[at] = new PartReader();
             sizes[at] = size;
         }
-        int w = width() / 2 * 2;
-        int h = height() / 2 * 2;
-        readers[at].prepare(column * w, row * h, w, h, mirror, width, height);
+        readers[at].prepare(left, top, this.width, this.height, mirror, width, height);
         return readers[at];
     }
 }

@@ -10,6 +10,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.SourceConfig;
 
 import org.junit.Test;
 
@@ -120,5 +121,73 @@ public class WideViewTest {
             assertTrue("before a door", w.inTheWay(box(0.45f, 0.4f, 0.55f, (22 + 34) / 58f)));
             assertFalse("along the road", w.inTheWay(box(0.45f, 0.4f, 0.55f, (22 + 20) / 58f)));
         }
+    }
+
+    @Test
+    public void eachSourceGetsItsOwnLens() {
+        SourceConfig c = SourceConfig.recorder(Place.LEFT);
+        assertTrue(WideView.of(c).measured);
+        c.laid = true;
+        assertNull("nobody knows its lens", WideView.of(c));
+        c.lens = LensShape.NORMAL.toString();
+        assertNull("nothing to make straight", WideView.of(c));
+        for (LensShape l : new LensShape[]{LensShape.WIDE, LensShape.FISHEYE}) {
+            c.lens = l.toString();
+            assertFalse(WideView.of(c).measured);
+        }
+        SourceConfig camera = new SourceConfig("cam:0");
+        camera.place = Place.FRONT;
+        assertNull("as before", WideView.of(camera));
+        camera.lens = LensShape.WIDE.toString();
+        assertFalse(WideView.of(camera).measured);
+    }
+
+    /** The ready fisheye must come near the lens that was measured, else it would be no help for others of that kind. */
+    @Test
+    public void theReadyFisheyeIsNearTheMeasuredOne() {
+        for (Place p : VIEWS) {
+            Detection a = box(0.3f, 0.45f, 0.4f, 0.65f);
+            Detection b = box(0.3f, 0.45f, 0.4f, 0.65f);
+            WideView.of(p).toPicture(a);
+            WideView.of(LensShape.FISHEYE, p, 16 / 9f).toPicture(b);
+            assertEquals(a.left, b.left, 0.05f);
+            assertEquals(a.right, b.right, 0.05f);
+            assertEquals(a.top, b.top, 0.08f);
+            assertEquals(a.bottom, b.bottom, 0.08f);
+        }
+    }
+
+    /** An upright pole beside the road is bent in the picture; in the strip it stands upright for each ready lens. */
+    @Test
+    public void uprightThingsStandUpright() {
+        for (LensShape l : new LensShape[]{LensShape.WIDE, LensShape.FISHEYE, LensShape.WIDE.with(75, 20)}) {
+            for (Place p : VIEWS) {
+                WideView w = WideView.of(l, p, 0);
+                byte[] picture = new byte[WideView.FROM_W * WideView.FROM_H * 3];
+                Detection thin = box(0.25f, 0.4f, 0.26f, 0.42f);
+                Detection low = box(0.25f, 0.68f, 0.26f, 0.7f);
+                w.toPicture(thin);
+                w.toPicture(low);
+                float above = (thin.left + thin.right) / 2;
+                float below = (low.left + low.right) / 2;
+                assertTrue(l + " " + p + " " + above + " " + below, below > above + 0.005f);
+                assertTrue(thin.left > 0 && low.bottom < 1);
+            }
+        }
+    }
+
+    @Test
+    public void aLensIsKeptAsAFewWords() {
+        for (LensShape l : new LensShape[]{LensShape.NORMAL, LensShape.WIDE, LensShape.FISHEYE, LensShape.FISHEYE.with(95, 30),
+                LensShape.WIDE.with(70, 0)}) {
+            assertEquals(l, LensShape.read(l.toString()));
+        }
+        for (String bad : new String[]{null, "", "round", "wide,x,y", "fisheye,1"}) {
+            assertTrue(bad, LensShape.read(bad).half() <= 100);
+        }
+        assertEquals(LensShape.NORMAL, LensShape.read("something else"));
+        assertEquals("not wider than any lens", 115, LensShape.FISHEYE.with(400, 0).half());
+        assertEquals(24, LensShape.FISHEYE.down(Place.FRONT));
+        assertEquals(30, LensShape.FISHEYE.with(95, 30).down(Place.LEFT));
     }
 }

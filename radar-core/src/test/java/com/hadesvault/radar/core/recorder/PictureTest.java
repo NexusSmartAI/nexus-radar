@@ -126,6 +126,34 @@ public class PictureTest {
         }
     }
 
+    /** Views of any size: three below each other, and one large beside three small ones. */
+    @Test
+    public void aViewCanLieAnywhere() {
+        SourceConfig c = SourceConfig.recorder(Place.LEFT);
+        c.laid = true;
+        c.partLeft = 667;
+        c.partTop = 333;
+        c.partRight = 1000;
+        c.partBottom = 667;
+        RecorderPicture p = new RecorderPicture();
+        p.set(decoder(memory(Yuv.PLANAR, 0)), W, H, 0);
+        ViewFrame f = new ViewFrame(c);
+        f.set(p, false);
+        // 64 points: from 42 to the edge, and rows 20 to 42. Colours lie in pairs, so all is even.
+        assertEquals(22, f.width());
+        assertEquals(22, f.height());
+        byte[] grey = new byte[22 * 22];
+        f.grey(grey, 22, 22);
+        for (int i = 0; i < grey.length; i++) assertEquals(bright(42 + i % 22), grey[i] & 0xFF, 1);
+
+        c.partLeft = c.partTop = 0;
+        c.partRight = c.partBottom = 1000;
+        f = new ViewFrame(c);
+        f.set(p, false);
+        assertEquals(W, f.width());
+        assertEquals(H, f.height());
+    }
+
     private static double limit(double v) {
         return Math.max(0, Math.min(255, v));
     }

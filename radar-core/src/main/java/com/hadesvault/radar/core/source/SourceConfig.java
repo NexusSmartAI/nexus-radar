@@ -18,11 +18,12 @@ public final class SourceConfig {
     public static final String CAMERA = "cam:";
     /** "screen:" and a number: a part of the screen. */
     public static final String SCREEN = "screen:";
-    /** "rec:" and the place: one of the four views in the video that the player's recorder writes. */
+    /** "rec:" and the place: one of the views in the videos that the player's recorder writes. */
     public static final String RECORDER = "rec:";
-    /** The four views, in the order of the picture: front and rear above, left and right below. */
+    /** The four views of the first player, in the order of the picture: front and rear above, left and right below. */
     public static final Place[] RECORDER_PLACES = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
     public static final int MAX_ID = 72;
+    private static final int MAX_TEXT = 200;
     /** Smallest side of a screen part, in thousandths of the screen. */
     public static final int MIN_PART = 50;
     /** A line that is not drawn. */
@@ -35,7 +36,7 @@ public final class SourceConfig {
     public boolean mirror;
     /** The user has confirmed the place, and that left and right are not swapped. */
     public boolean checked;
-    /** Screen part in thousandths of the screen. Not used by cameras. */
+    /** Screen part in thousandths of the screen; for a view of the recorder in thousandths of its picture. Not used by cameras. */
     public int partLeft, partTop, partRight = 1000, partBottom = 1000;
     /** Screen part: a small place that always looks the same while the 360 picture is shown, in thousandths too. */
     public int anchorLeft = 450, anchorTop = 450, anchorRight = 550, anchorBottom = 550;
@@ -47,6 +48,17 @@ public final class SourceConfig {
     public boolean straight;
     /** Rows in percent of the picture height, or NO_LINE: the horizon, and the ground five metres before the car. */
     public int horizon = NO_LINE, markRow = NO_LINE;
+    /**
+     * View of the recorder: the user has said where it lies, whether it is mirrored and what lens it has. Else it is one of
+     * the four views of the first player, whose numbers are measured.
+     */
+    public boolean laid;
+    /** Which videos these are when the recorder writes one for each camera; "" when there is only one. */
+    public String series = "";
+    /** A lens that is not the measured one, see LensShape; "" when nothing is known about it. */
+    public String lens = "";
+    /** Width of the view compared with its height, in hundredths; 0 when not known. */
+    public int shape;
 
     public SourceConfig(String id) {
         this.id = id;
@@ -81,6 +93,11 @@ public final class SourceConfig {
 
     public boolean isScreen() {
         return id.startsWith(SCREEN);
+    }
+
+    /** The lens and the mounting are the measured ones of the first player, so metres mean something. */
+    public boolean measured() {
+        return isRecorder() && !laid;
     }
 
     /** Which view of the recorder this ID means, or null. */
@@ -148,6 +165,10 @@ public final class SourceConfig {
         c.straight = flag(m, key + "straight");
         c.horizon = number(m, key + "horizon", c.horizon);
         c.markRow = number(m, key + "mark", c.markRow);
+        c.laid = flag(m, key + "laid");
+        c.series = text(m, key + "series");
+        c.lens = text(m, key + "lens");
+        c.shape = number(m, key + "shape", 0);
         c.clean();
         return c;
     }
@@ -173,6 +194,10 @@ public final class SourceConfig {
         m.put(key + "straight", straight);
         m.put(key + "horizon", horizon);
         m.put(key + "mark", markRow);
+        m.put(key + "laid", laid);
+        m.put(key + "series", series);
+        m.put(key + "lens", lens);
+        m.put(key + "shape", shape);
     }
 
     /** Brings all values into their limits. */
@@ -190,9 +215,14 @@ public final class SourceConfig {
         if (isRecorder()) {
             place = recorderPlace(id);
             turn = 0;
-            // The recorder keeps the picture as the camera sees it; everywhere here the right edge of the rear is the right side.
-            mirror = place == Place.REAR;
+            if (!laid) usual();
+        } else {
+            laid = false;
+            series = "";
         }
+        if (series.length() > MAX_TEXT) series = "";
+        if (lens.length() > MAX_TEXT) lens = "";
+        shape = limit(shape, 0, 1000);
         // Without it nobody could tell the 360 picture from anything else at this place.
         if (isScreen() && anchor.isEmpty()) checked = false;
         zoneCenter = limit(zoneCenter, 20, 80);
@@ -202,6 +232,18 @@ public final class SourceConfig {
         markRow = limit(markRow, NO_LINE, 100);
         // The ground is below the horizon.
         if (horizon == NO_LINE || markRow <= horizon) markRow = NO_LINE;
+    }
+
+    /** The places and the lenses of the first player. */
+    private void usual() {
+        // The recorder keeps the picture as the camera sees it; everywhere here the right edge of the rear is the right side.
+        mirror = place == Place.REAR;
+        partLeft = place == Place.REAR || place == Place.RIGHT ? 500 : 0;
+        partTop = place == Place.LEFT || place == Place.RIGHT ? 500 : 0;
+        partRight = partLeft + 500;
+        partBottom = partTop + 500;
+        series = lens = "";
+        shape = 0;
     }
 
     public SourceConfig copy() {
@@ -225,6 +267,10 @@ public final class SourceConfig {
         c.straight = straight;
         c.horizon = horizon;
         c.markRow = markRow;
+        c.laid = laid;
+        c.series = series;
+        c.lens = lens;
+        c.shape = shape;
         return c;
     }
 
@@ -233,7 +279,8 @@ public final class SourceConfig {
                 && partLeft == o.partLeft && partTop == o.partTop && partRight == o.partRight
                 && partBottom == o.partBottom && anchorLeft == o.anchorLeft && anchorTop == o.anchorTop
                 && anchorRight == o.anchorRight && anchorBottom == o.anchorBottom && anchor.equals(o.anchor) && zoneCenter == o.zoneCenter && zoneWidth == o.zoneWidth
-                && zoneTop == o.zoneTop && straight == o.straight && horizon == o.horizon && markRow == o.markRow;
+                && zoneTop == o.zoneTop && straight == o.straight && horizon == o.horizon && markRow == o.markRow
+                && laid == o.laid && series.equals(o.series) && lens.equals(o.lens) && shape == o.shape;
     }
 
     private static boolean validId(String id) {
@@ -243,6 +290,11 @@ public final class SourceConfig {
 
     private static boolean flag(Map<String, ?> m, String key) {
         return Boolean.TRUE.equals(m.get(key));
+    }
+
+    private static String text(Map<String, ?> m, String key) {
+        Object v = m.get(key);
+        return v instanceof String ? (String) v : "";
     }
 
     private static int number(Map<String, ?> m, String key, int def) {
