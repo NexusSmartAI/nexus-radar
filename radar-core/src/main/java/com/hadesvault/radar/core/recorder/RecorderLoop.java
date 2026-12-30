@@ -32,6 +32,16 @@ final class RecorderLoop implements Runnable {
         default File inside() {
             return null;
         }
+
+        /** Folders with videos that the owner has chosen himself; looked at as they are. */
+        default List<File> chosen() {
+            return Collections.emptyList();
+        }
+
+        /** How all of these are read. */
+        default Shelf shelf() {
+            return Shelf.PLAIN;
+        }
     }
 
     interface Time {
@@ -94,8 +104,8 @@ final class RecorderLoop implements Runnable {
     private final Time time;
     private final Listener listener;
     private final TsParser parser = new TsParser(this::unit);
-    private final TailReader reader = new TailReader(parser);
-    private final VideoFinder finder = new VideoFinder();
+    private final TailReader reader;
+    private final VideoFinder finder;
     private final VideoClock clock = new VideoClock();
     private final RecorderPicture picture = new RecorderPicture();
     private volatile boolean closed;
@@ -138,6 +148,8 @@ final class RecorderLoop implements Runnable {
         this.decoders = decoders;
         this.time = time;
         this.listener = listener;
+        reader = new TailReader(parser, sticks.shelf());
+        finder = new VideoFinder(sticks.shelf());
         aliveMs = time.now();
     }
 
@@ -210,7 +222,8 @@ final class RecorderLoop implements Runnable {
                 alive();
                 if (slept) continue; // In the middle of this look: the sizes are from two days.
                 if (f != null) return f;
-                why = !roots.isEmpty() && finder.unreadable() ? SourceState.UNAVAILABLE : missing(roots);
+                boolean closedFor = !roots.isEmpty() && finder.unreadable() && sticks.chosen().isEmpty();
+                why = closedFor ? SourceState.UNAVAILABLE : missing(roots);
             }
             // At the start the stick and the recorder need some time too, and one look is too few to see a video grow.
             boolean early = why == SourceState.NOT_RECORDING && finder.firstLook() || !everLive && start - since < STOPPED_MS;
@@ -232,13 +245,14 @@ final class RecorderLoop implements Runnable {
     /** Without a stick it is asked for, unless this recorder has written videos inside of the player: then it needs none. */
     private SourceState missing(List<File> roots) {
         File inside = sticks.inside();
-        boolean needed = roots.isEmpty() && (inside == null || !finder.holds(new File(inside, FOLDER)));
+        boolean needed = roots.isEmpty() && sticks.chosen().isEmpty()
+                && (inside == null || !finder.holds(new File(inside, FOLDER)));
         return needed ? SourceState.NO_STICK : SourceState.NOT_RECORDING;
     }
 
-    /** Where the recorder may write: on each stick or card, and inside of the player. */
+    /** Where the recorder may write: in the chosen folder, on each stick or card, and inside of the player. */
     private List<File> folders(List<File> roots) {
-        List<File> out = new ArrayList<>(roots.size() + 1);
+        List<File> out = new ArrayList<>(sticks.chosen());
         for (File r : roots) out.add(new File(r, FOLDER));
         File inside = sticks.inside();
         if (inside != null && !roots.contains(inside)) out.add(new File(inside, FOLDER));

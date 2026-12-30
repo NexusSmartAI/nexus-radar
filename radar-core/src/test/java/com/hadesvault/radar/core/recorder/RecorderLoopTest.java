@@ -52,6 +52,7 @@ public class RecorderLoopTest {
     private File camera;
     /** The storage of the player itself. */
     private File inside;
+    private final List<File> chosen = new ArrayList<>();
     private RecorderLoop loop;
 
     private static final class Job implements Comparable<Job> {
@@ -106,6 +107,11 @@ public class RecorderLoopTest {
             @Override
             public File inside() {
                 return inside;
+            }
+
+            @Override
+            public List<File> chosen() {
+                return chosen;
             }
         }, (size, sps, pps, onlyKeys) -> {
             assertEquals(1080, size.height);
@@ -223,6 +229,17 @@ public class RecorderLoopTest {
         assertTrue(shownAt.size() > 360);
         assertEquals(1, decoders.size());
         assertTrue(decoders.get(0).most <= 4);
+    }
+
+    /** Android hides the stick, but the owner has chosen the folder in Android's own page. */
+    @Test
+    public void aChosenFolderIsEnough() {
+        roots.clear();
+        chosen.add(camera);
+        long end = record(name(1), 103_000, 200, 2000);
+        runUntil(end);
+        assertEquals("a chosen folder is no missing stick", "[OPENING, RUNNING]", states.toString().replace("NOT_RECORDING, OPENING, ", ""));
+        assertTrue(shownAt.size() > 150);
     }
 
     @Test

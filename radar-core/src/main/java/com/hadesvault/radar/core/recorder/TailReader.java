@@ -7,7 +7,6 @@ package com.hadesvault.radar.core.recorder;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 
 /**
  * Reads a video that another app is still writing. A long one is not read from its begin: only the tables there, then it goes
@@ -22,11 +21,13 @@ final class TailReader implements Closeable {
 
     private final byte[] buffer = new byte[1024 * TsParser.PACKET];
     private final TsParser parser;
-    private RandomAccessFile file;
+    private final Shelf shelf;
+    private Shelf.Video file;
     private long at;
 
-    TailReader(TsParser parser) {
+    TailReader(TsParser parser, Shelf shelf) {
         this.parser = parser;
+        this.shelf = shelf;
     }
 
     /**
@@ -34,7 +35,7 @@ final class TailReader implements Closeable {
      */
     boolean open(File f) throws IOException {
         close();
-        file = new RandomAccessFile(f, "r");
+        file = shelf.open(f);
         boolean ok = false;
         try {
             parser.reset();
@@ -130,7 +131,7 @@ final class TailReader implements Closeable {
 
     @Override
     public void close() {
-        RandomAccessFile old = file;
+        Shelf.Video old = file;
         file = null;
         if (old == null) return;
         try {

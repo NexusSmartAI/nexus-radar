@@ -17,6 +17,7 @@ import java.util.Set;
  * read, the last piece of an older one can still reach the stick: such a video is not the next one. One thread.
  */
 final class VideoFinder {
+    private final Shelf shelf;
     private Map<String, Long> sizes = new HashMap<>();
     /** Folders of the last look. What lies in another one is not new, only not seen before. */
     private Set<String> folders = new HashSet<>();
@@ -26,6 +27,14 @@ final class VideoFinder {
     /** The video that is read now, and the one that was read before it. */
     private File present;
     private File left;
+
+    VideoFinder() {
+        this(Shelf.PLAIN);
+    }
+
+    VideoFinder(Shelf shelf) {
+        this.shelf = shelf;
+    }
 
     /**
      * @param not the video that is read already, or null
@@ -41,9 +50,9 @@ final class VideoFinder {
         else if (!not.equals(present)) left = present;
         present = not;
         for (File folder : all) {
-            String[] names = folder.list();
+            String[] names = shelf.names(folder);
             if (names == null) {
-                unreadable |= folder.isDirectory();
+                unreadable |= shelf.isFolder(folder);
                 continue;
             }
             seen.add(folder.getPath());
@@ -53,7 +62,7 @@ final class VideoFinder {
                 if (!VideoName.fits(name)) continue;
                 File f = new File(folder, name);
                 String path = f.getPath();
-                long size = f.length();
+                long size = shelf.length(f);
                 now.put(path, size);
                 Long before = sizes.get(path);
                 if (!known || size == 0 || f.equals(not) || before != null && size <= before) continue;
