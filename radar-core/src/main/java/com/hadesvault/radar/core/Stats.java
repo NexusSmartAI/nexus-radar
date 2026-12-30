@@ -4,9 +4,12 @@
  */
 package com.hadesvault.radar.core;
 
+import com.hadesvault.radar.core.car.Situation;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -68,11 +71,23 @@ public final class Stats {
         int looks;
         final Times age = new Times();
         final Times answer = new Times();
+        /** Age of the picture when the detector began with it, and the time between two answers. */
+        final Times looked = new Times();
+        final Times gap = new Times();
+        long unwatchedMs;
     }
 
     private final Map<String, View> views = new TreeMap<>();
     private final Times runs = new Times();
     private final Times roads = new Times();
+    /** Around a run: from the picture to its begin, how long the detector had nothing to do, and from its end to the answer. */
+    private final Times waits = new Times();
+    private final Times idles = new Times();
+    private final Times afters = new Times();
+    /** Pictures in the decoder of the recorder's video. */
+    private final Times waiting = new Times();
+    private final long[] situations = new long[Situation.values().length];
+    private int lost;
     private final List<String> events = new ArrayList<>();
     private String kind = "";
     private String way = "";
@@ -100,6 +115,12 @@ public final class Stats {
         views.clear();
         runs.clear();
         roads.clear();
+        waits.clear();
+        idles.clear();
+        afters.clear();
+        waiting.clear();
+        Arrays.fill(situations, 0);
+        lost = 0;
         hiddenMs = -1;
         lastView = null;
     }
@@ -158,6 +179,35 @@ public final class Stats {
         answer(lastView, runMs, lastTaken, now);
     }
 
+    /** Where the time of one look went, see the listener of the engine; below 0 what is not known. */
+    public synchronized void times(String view, long ageMs, long waitMs, long idleMs, long afterMs, long gapMs) {
+        View v = view(view);
+        if (ageMs >= 0) v.looked.add(ageMs);
+        if (gapMs > 0) v.gap.add(gapMs);
+        waits.add(waitMs);
+        if (idleMs >= 0) idles.add(idleMs);
+        afters.add(afterMs);
+    }
+
+    /** A look had no answer that could be used. */
+    public synchronized void lost() {
+        lost++;
+    }
+
+    /** For so long the detection has not really watched this view. */
+    public synchronized void unwatched(String view, long ms) {
+        view(view).unwatchedMs += ms;
+    }
+
+    public synchronized void situation(Situation now, long ms) {
+        situations[now.ordinal()] += ms;
+    }
+
+    /** When a picture of the recorder is handed over: so many newer ones are still in the decoder. */
+    public synchronized void decoder(int pictures) {
+        waiting.add(pictures);
+    }
+
     // --- Both
 
     /** One look for the lines of the lane is over. */
@@ -188,11 +238,27 @@ public final class Stats {
             v.age.write(b, "age_ms");
             b.append(",\"looks_s\":").append(perSecond(v.looks, took));
             v.answer.write(b, "answer_ms");
+            v.looked.write(b, "look_age_ms");
+            v.gap.write(b, "gap_ms");
+            if (v.unwatchedMs > 0) b.append(",\"unwatched_s\":").append((v.unwatchedMs + 500) / 1000);
             b.append('}');
         }
         text(b.append("},\"detector\":{\"way\":"), way);
         runs.write(b, "run_ms");
+        waits.write(b, "wait_ms");
+        idles.write(b, "idle_ms");
+        afters.write(b, "after_ms");
+        if (lost > 0) b.append(",\"lost\":").append(lost);
         b.append('}');
+        boolean any = false;
+        for (Situation s : Situation.values()) {
+            long seconds = (situations[s.ordinal()] + 500) / 1000;
+            if (seconds == 0) continue;
+            b.append(any ? "," : ",\"situation_s\":{").append('"').append(s.name().toLowerCase(Locale.ROOT)).append("\":").append(seconds);
+            any = true;
+        }
+        if (any) b.append('}');
+        waiting.write(b, "decoder_waiting");
         roads.write(b, "road_ms");
         // 100 is one whole core; the player has eight.
         b.append(",\"cpu\":").append(Math.max(0, u.cpuMs - cpuMs) * 100 / took);

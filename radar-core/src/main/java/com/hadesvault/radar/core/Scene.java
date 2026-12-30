@@ -12,7 +12,7 @@ import com.hadesvault.radar.core.feature.AlertLevel;
 /** The objects on the last picture of one source, the most urgent first. The worker writes it; other threads read it with {@link #copyTo}. */
 public final class Scene {
     /** What the detector has not seen for so long is shown nowhere, although its box still moves with the picture. */
-    static final long UNSEEN_MS = 2500;
+    static final long UNSEEN_MS = Engine.MAX_RESULT_MS;
     /** The same for something that has left its place and that nobody can follow: its box would soon stand on an empty road. */
     static final long LOST_MS = 500;
     /** From this age of the last look that saw a thing on its box gets paler, up to {@link #UNSEEN_MS}. */

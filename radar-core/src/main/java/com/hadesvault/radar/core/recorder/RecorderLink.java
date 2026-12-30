@@ -28,6 +28,9 @@ public final class RecorderLink {
         /** Thread of the recorder. */
         void onPicture(RecorderPicture picture);
 
+        /** Thread of the recorder: the last picture can still be read, see RecorderLoop. */
+        void onAgain(RecorderPicture picture);
+
         /** Any thread. */
         void onEvent(String what);
     }
@@ -97,6 +100,11 @@ public final class RecorderLink {
             @Override
             public void picture(RecorderPicture p) {
                 listener.onPicture(p);
+            }
+
+            @Override
+            public void again(RecorderPicture p) {
+                listener.onAgain(p);
             }
 
             @Override

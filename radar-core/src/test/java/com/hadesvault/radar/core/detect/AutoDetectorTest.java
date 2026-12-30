@@ -6,6 +6,7 @@ package com.hadesvault.radar.core.detect;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -34,7 +35,7 @@ public class AutoDetectorTest {
         store = new WayStore(new File(folder.getRoot(), "ways"), "k");
     }
 
-    /** Test double: a network that sleeps; XNNPACK with four threads is the fastest. */
+    /** Test double: a network that needs the time that the test has set for its way. */
     private final class Fake implements Detector {
         private final Way way;
         private final int width;
@@ -61,11 +62,7 @@ public class AutoDetectorTest {
         @Override
         public int detect(byte[] rgb, int w, int h, Detection[] out) throws DetectorException {
             if (doNotRun.contains(way.toString())) throw new DetectorException("test");
-            try {
-                Thread.sleep(way.toString().equals("xnnpack4") ? 5 : 30);
-            } catch (InterruptedException e) {
-                throw new DetectorException("test");
-            }
+            nanos += 1_000_000L * (slow + (way.toString().equals(fastest) ? 4 : 16));
             return 0;
         }
 
@@ -75,8 +72,13 @@ public class AutoDetectorTest {
         }
     }
 
+    private String fastest = "xnnpack4";
+    private int slow;
+    private long now;
+    private long nanos;
+
     private AutoDetector start() throws DetectorException {
-        return AutoDetector.open(new ModelGuard(new File(folder.getRoot(), "mark")), store, 8, 64, 32, () -> 0, (w, x, y) -> {
+        return AutoDetector.open(new ModelGuard(new File(folder.getRoot(), "mark")), store, 8, 64, 32, () -> now, () -> nanos, (w, x, y) -> {
             opened.add(w.toString());
             if (doNotOpen.contains(w.toString())) throw new DetectorException("test");
             return new Fake(w, x, y);
@@ -87,30 +89,100 @@ public class AutoDetectorTest {
         for (int i = 0; i < times; i++) d.detect(null, 1, 1, null);
     }
 
+    /** Until the trial has ended, but not for ever. */
+    private void untilMeasured(AutoDetector d) throws DetectorException {
+        for (int i = 0; i < 400 && store.best() == null; i++) look(d, 1);
+        assertNotNull(store.best());
+    }
+
     @Test
     public void measuresOnceAndRemembers() throws Exception {
         AutoDetector d = start();
-        look(d, 3);
-        assertEquals("not while the player is busy", "[cpu2]", opened.toString());
+        look(d, AutoDetector.RECENT + 1);
+        assertEquals("the most likely one, and nothing is tried while the player is busy", "[xnnpack2]", opened.toString());
         d.calm(true);
-        look(d, 40);
+        untilMeasured(d);
         assertEquals("xnnpack4", d.way());
+        assertEquals("xnnpack4", store.best().toString());
+        assertTrue("" + store.bestMs(), store.bestMs() >= 4 && store.bestMs() < 14);
         d.close();
         opened.clear();
         d = start();
         d.calm(true);
-        look(d, 10);
+        look(d, 2 * AutoDetector.RECENT);
         assertEquals("[xnnpack4]", opened.toString());
         d.close();
         assertEquals(0, open);
     }
 
     @Test
+    public void whatIsFastestAlreadyStaysAndItsTimeIsKept() throws Exception {
+        fastest = "xnnpack2";
+        AutoDetector d = start();
+        d.calm(true);
+        untilMeasured(d);
+        assertEquals("xnnpack2", d.way());
+        assertEquals("xnnpack2", store.best().toString());
+        assertTrue(store.bestMs() > 0);
+        d.close();
+    }
+
+    /** Everything is much slower than in the minutes before: the wrong moment to compare anything. */
+    @Test
+    public void nothingIsTriedWhileThePlayerIsSlow() throws Exception {
+        AutoDetector d = start();
+        look(d, AutoDetector.RECENT);
+        slow = 14;
+        look(d, AutoDetector.RECENT);
+        d.calm(true);
+        look(d, 2 * AutoDetector.RECENT);
+        assertEquals("[xnnpack2]", opened.toString());
+        slow = 0;
+        look(d, AutoDetector.RECENT + 10);
+        assertTrue(opened.toString(), opened.size() > 1);
+        d.close();
+    }
+
+    /** The kept time is compared at the next starts, but a slow phase alone changes nothing. */
+    @Test
+    public void aWayThatStaysSlowIsMeasuredAgain() throws Exception {
+        store.best(Way.read("cpu3"), 4);
+        AutoDetector d = start();
+        d.calm(true);
+        look(d, AutoDetector.RECENT);
+        now = AutoDetector.AGAIN_MS - 1000;
+        look(d, AutoDetector.RECENT + 1);
+        assertEquals("[cpu3]", opened.toString());
+        now = AutoDetector.AGAIN_MS + 1000;
+        for (int i = 0; i < 400 && store.best().toString().equals("cpu3"); i++) look(d, 1);
+        assertEquals("xnnpack4", store.best().toString());
+        d.close();
+    }
+
+    @Test
+    public void reversingStopsTheTrialAndItGoesOnLater() throws Exception {
+        AutoDetector d = start();
+        d.calm(true);
+        look(d, AutoDetector.RECENT + WayTrial.BLOCK + 3);
+        assertEquals("[xnnpack2, xnnpack4]", opened.toString());
+        d.calm(false);
+        look(d, 60);
+        assertEquals("no network is opened now", 2, opened.size());
+        d.calm(true);
+        look(d, 1);
+        assertEquals("the round begins again", "[xnnpack2, xnnpack4, xnnpack2]", opened.toString());
+        untilMeasured(d);
+        assertEquals("xnnpack4", d.way());
+        d.close();
+    }
+
+    @Test
     public void waysThatDoNotWorkAreLeft() throws Exception {
         for (String w : new String[]{"xnnpack4", "xnnpack3", "xnnpack2"}) doNotOpen.add(w);
         AutoDetector d = start();
+        assertEquals("cpu2", d.way());
         d.calm(true);
-        look(d, 40);
+        untilMeasured(d);
         assertTrue(d.way(), d.way().startsWith("cpu"));
         assertTrue(store.isBad(Way.read("xnnpack2")));
         d.close();
@@ -134,11 +206,22 @@ public class AutoDetectorTest {
     public void neverEndsInALoop() throws Exception {
         AutoDetector d = start();
         d.calm(true);
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 300 && store.best() == null; i++) {
             d.detect(null, 1, 1, null);
             if (opened.contains("xnnpack3")) doNotOpen.add("xnnpack4");
         }
         assertFalse(d.way().equals("xnnpack4"));
+        d.close();
+    }
+
+    @Test
+    public void anotherShapeInTheMiddleOfATrialGoesBackToTheKnownWay() throws Exception {
+        AutoDetector d = start();
+        d.calm(true);
+        look(d, AutoDetector.RECENT + WayTrial.BLOCK + 3);
+        assertEquals("xnnpack4", d.way());
+        d.shape(96, 64);
+        assertEquals("xnnpack2", d.way());
         d.close();
     }
 

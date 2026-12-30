@@ -18,7 +18,7 @@ import org.junit.Test;
 /** Leaving the lane in the front view of the recorder, through the whole engine and without any set-up. */
 public class KnownLaneTest {
     private long now = 100_000;
-    private final EngineRig rig = new EngineRig(() -> now, work -> { });
+    private final EngineRig rig = new EngineRig(() -> now, work -> { }, (ms, work) -> { });
     private final DrawnRoad road = new DrawnRoad(22);
 
     /** @return the number of looks with this warning */

@@ -59,6 +59,11 @@ public final class WayStore {
         return best;
     }
 
+    /** Usual time of the best one when it was measured, 0 when not known. */
+    synchronized int bestMs() {
+        return bestMs;
+    }
+
     synchronized boolean isBad(Way w) {
         return bad.contains(w);
     }

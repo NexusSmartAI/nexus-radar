@@ -15,7 +15,7 @@ public final class Way {
     static final String PLAIN = "cpu";
     /** Hand-made kernels, among others for 32-bit ARM; faster there as a rule, but not known for this player. */
     static final String XNNPACK = "xnnpack";
-    /** Used until something better was measured, and always possible. */
+    /** Always possible, so everything falls back to it. */
     public static final Way SAFE = new Way(PLAIN, 2);
 
     public final String kernels;
@@ -26,14 +26,18 @@ public final class Way {
         this.threads = threads;
     }
 
+    /** Used until something better was measured: on the first player it was the fastest one, 200 ms instead of 290 ms with cpu3. */
+    static Way first(int cores) {
+        return new Way(XNNPACK, Math.max(1, Math.min(2, cores / 2)));
+    }
+
     /** What is worth a try on a player with so many cores: never more threads than half of them. The most likely one comes first. */
     static List<Way> all(int cores) {
         int most = Math.max(1, Math.min(4, cores / 2));
         List<Way> out = new ArrayList<>();
         for (String k : new String[]{XNNPACK, PLAIN}) {
             for (int t = most; t >= Math.min(2, most); t--) {
-                Way w = new Way(k, t);
-                if (!w.equals(SAFE)) out.add(w);
+                out.add(new Way(k, t));
             }
         }
         return out;

@@ -110,21 +110,22 @@ final class HardDecoder implements Decoder {
     @Override
     public long take(int waitMs) throws IOException {
         try {
-            drop();
+            boolean newer = false;
             long wait = waitMs * 1000L;
             while (true) {
                 int at = codec.dequeueOutputBuffer(info, wait);
                 if (at == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     format(codec.getOutputFormat());
                 } else if (at >= 0) {
-                    if (held >= 0) codec.releaseOutputBuffer(held, false);
+                    drop();
                     held = at;
                     heldAt = info.offset;
                     heldSize = info.size;
                     number = info.presentationTimeUs / STEP_US;
+                    newer = true;
                     wait = 0;
                 } else if (at == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                    return held >= 0 ? number : NONE;
+                    return newer ? number : NONE;
                 }
             }
         } catch (RuntimeException e) {

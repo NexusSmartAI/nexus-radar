@@ -50,6 +50,13 @@ final class RecorderLoop implements Runnable {
 
         void picture(RecorderPicture picture);
 
+        /**
+         * No newer picture is there yet: this one can still be read, for a view that the detector has not looked at in it. Comes
+         * again and again, so it must cost nothing when nobody wants it.
+         */
+        default void again(RecorderPicture picture) {
+        }
+
         /** For the numbers of the performance: fixed words, never a name or a place. */
         void event(String what);
 
@@ -70,6 +77,11 @@ final class RecorderLoop implements Runnable {
     private static final int WAITING = 4, MOST_WAITING = 16;
     private static final long DEEPER_MS = 250;
     private static final long STUCK_MS = 2000;
+    /**
+     * The recorder often writes several pictures at once. Then only the newest one is handed over, as soon as it is out of the
+     * decoder, but never later than this after the first one.
+     */
+    static final long BURST_MS = 150;
     /** Nothing on the stick is touched for so long, until Android has let it go. */
     private static final long LET_GO_MS = 1500;
     /** After so many faults only key pictures are shown, with the decoder that every Android has. */
@@ -116,6 +128,13 @@ final class RecorderLoop implements Runnable {
     private long answered;
     private int waiting = WAITING;
     private int fedSince;
+    /** Number of a picture that the decoder holds and that was not handed over yet, 0: none; and since when. */
+    private long kept;
+    private long keptMs;
+    /** {@link #picture} was handed over, and the decoder still holds it. */
+    private boolean open;
+    /** Pictures that went into the decoder since the last one was handed over. */
+    private int burst;
     private long decoderMs;
     /** The number of the last picture of the video before: the decoder may still hold it, and its time says nothing now. */
     private long oldNumber;
@@ -269,6 +288,9 @@ final class RecorderLoop implements Runnable {
         try {
             clock.restart(VideoName.startMs(f.getName()));
             oldNumber = number;
+            // From the video before.
+            if (kept != 0 || open) drop();
+            kept = 0;
             if (!open(f)) return null;
             long grewMs = time.now();
             long lookedMs = grewMs;
@@ -286,6 +308,9 @@ final class RecorderLoop implements Runnable {
                     long behind = reader.behind();
                     if (behind > TailReader.NEAR && reader.skip()) listener.event("skipped");
                     pump(0);
+                    // Else a newer picture is in the file already.
+                    if (behind <= 0) newest();
+                    if (behind <= 0 || late()) show();
                     continue;
                 }
                 if (reader.behind() < 0) return null; // Another video has got its name.
@@ -297,6 +322,7 @@ final class RecorderLoop implements Runnable {
                     if (next != null) {
                         while (!closed && reader.read() > 0) check(); // The last pictures of the old one.
                         pump(0);
+                        show();
                         return next;
                     }
                 }
@@ -306,6 +332,8 @@ final class RecorderLoop implements Runnable {
                 }
                 if (number > answered) pump(NAP_MS);
                 else time.sleep(NAP_MS);
+                if (kept != 0) show();
+                else if (open) again();
             }
             if (letGo) lost("stick_out");
             if (letGo && !closed) tell(missing(Collections.emptyList()));
@@ -426,11 +454,22 @@ final class RecorderLoop implements Runnable {
             }
         }
         number = next;
+        burst++;
         if (++fedSince > 3 * MOST_WAITING) throw new IOException("decoder silent");
         pump(0);
+        if (late()) show();
     }
 
-    /** Takes what is ready out of the decoder. @return whether there was a picture */
+    /** After several pictures at once the newer ones come out of the decoder one after the other. Waits for the last one. */
+    private void newest() throws IOException {
+        while (burst > 1 && kept != 0 && number > answered && !late() && pump(NAP_MS)) alive();
+    }
+
+    private boolean late() {
+        return kept != 0 && time.now() - keptMs >= BURST_MS;
+    }
+
+    /** Takes what is ready out of the decoder, for {@link #show}. @return whether there was a picture */
     private boolean pump(int waitMs) throws IOException {
         if (decoder == null) return false;
         long found;
@@ -442,21 +481,35 @@ final class RecorderLoop implements Runnable {
         if (found == Decoder.NONE) return false;
         answered = Math.max(answered, Math.min(number, found));
         fedSince = 0;
+        // The decoder has let go the one before.
+        picture.end();
+        open = false;
         if (found <= oldNumber) {
             decoder.drop();
             return true;
         }
-        try {
-            show(times[(int) (found % NUMBERS)]);
-        } finally {
-            decoder.drop();
-        }
+        if (kept == 0) keptMs = time.now();
+        kept = found;
         return true;
     }
 
-    private void show(long pts) throws IOException {
-        long taken = clock.taken(pts);
-        if (closed || time.now() - taken > MAX_AGE_MS) return;
+    private void drop() throws IOException {
+        picture.end();
+        open = false;
+        decoder.drop();
+    }
+
+    /** Hands over the picture that the decoder holds, if there is one. It stays until a newer one comes. */
+    private void show() throws IOException {
+        if (kept == 0) return;
+        long shown = kept;
+        kept = 0;
+        burst = 0;
+        long taken = clock.taken(times[(int) (shown % NUMBERS)]);
+        if (closed || time.now() - taken > MAX_AGE_MS) {
+            drop();
+            return;
+        }
         if (!live) {
             live = everLive = true;
             listener.event("live");
@@ -469,13 +522,26 @@ final class RecorderLoop implements Runnable {
             faults = 0;
             plainFor = FIRST_PLAIN_MS;
         }
-        picture.set(decoder, size.width, size.height, taken);
+        picture.set(decoder, size.width, size.height, taken, (int) (number - shown));
+        open = true;
         try {
             listener.picture(picture);
         } catch (RuntimeException e) {
             if (picture.fault() == null) listener.fault("recorder_view", e);
-        } finally {
-            picture.end();
+        }
+        if (picture.fault() != null) throw new DecoderFault(picture.fault());
+    }
+
+    /** The detector can be free again before a newer picture comes. Another view of this one is better than none. */
+    private void again() throws IOException {
+        if (closed || time.now() - picture.takenMs() > MAX_AGE_MS) {
+            drop();
+            return;
+        }
+        try {
+            listener.again(picture);
+        } catch (RuntimeException e) {
+            if (picture.fault() == null) listener.fault("recorder_view", e);
         }
         if (picture.fault() != null) throw new DecoderFault(picture.fault());
     }
@@ -490,7 +556,10 @@ final class RecorderLoop implements Runnable {
         Decoder old = decoder;
         decoder = null;
         usedSps = null;
-        number = answered = oldNumber = 0;
+        picture.end();
+        open = false;
+        number = answered = oldNumber = kept = 0;
+        burst = 0;
         if (old != null) old.close();
     }
 

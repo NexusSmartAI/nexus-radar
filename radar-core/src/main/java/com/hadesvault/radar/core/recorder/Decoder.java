@@ -24,16 +24,17 @@ interface Decoder {
     boolean put(byte[] data, int length, long number, boolean key) throws IOException;
 
     /**
-     * Waits for a picture, but not longer than this. When several are ready, only the newest one counts.
+     * Waits for a picture, but not longer than this. When several are ready, only the newest one counts. It stays valid until
+     * a newer one is taken or it is dropped; while it waits it costs nothing.
      *
-     * @return its number, or NONE
+     * @return its number, or NONE when there is no newer one
      */
     long take(int waitMs) throws IOException;
 
-    /** The picture of the last {@link #take}, valid until {@link #drop}. Costs time, so ask only for a picture that is used. */
+    /** The picture that was taken last. Costs time, so ask only for a picture that is used. */
     Yuv picture() throws IOException;
 
-    /** The picture of the last take is not needed any more. */
+    /** The picture that was taken last is not needed any more. */
     void drop() throws IOException;
 
     void close();

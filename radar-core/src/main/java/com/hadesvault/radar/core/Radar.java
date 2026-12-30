@@ -16,6 +16,7 @@ import android.os.SystemClock;
 
 import com.hadesvault.radar.core.car.Attention;
 import com.hadesvault.radar.core.car.PlayerProps;
+import com.hadesvault.radar.core.car.Situation;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.car.TurnSignal;
 import com.hadesvault.radar.core.detect.AutoDetector;
@@ -58,6 +59,9 @@ import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -104,7 +108,7 @@ public final class Radar {
     private volatile Engine engine;
     private ExecutorService worker;
     /** Only for the detector, so that a slow look holds up nothing else. */
-    private ExecutorService looker;
+    private ScheduledExecutorService looker;
     /** Grows with every engine, so that late background answers are ignored. */
     private int round;
     private ModelFile.Status model;
@@ -139,6 +143,18 @@ public final class Radar {
             @Override
             public void onFrame(String id, RawFrame frame) {
                 Radar.this.onFrame(id, frame);
+            }
+
+            @Override
+            public boolean wants(String id, long takenMs) {
+                Engine e = engine;
+                return e != null && e.wants(id, takenMs);
+            }
+
+            @Override
+            public void onWanted(String id, RawFrame frame) {
+                Engine e = engine;
+                if (e != null) e.again(id, frame);
             }
         });
     }
@@ -371,7 +387,8 @@ public final class Radar {
             // The detector first: its last answer still goes to the worker.
             looker.shutdown();
             worker.shutdown();
-            looker = worker = null;
+            looker = null;
+            worker = null;
         }
         if (!running && trial == null) {
             open = Collections.emptyList();
@@ -379,10 +396,12 @@ public final class Radar {
             publishSoon();
             return;
         }
-        worker = thread("radar", Process.THREAD_PRIORITY_DEFAULT + Process.THREAD_PRIORITY_LESS_FAVORABLE);
-        looker = thread("radar-look", Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE);
+        worker = Executors.newSingleThreadExecutor(
+                thread("radar", Process.THREAD_PRIORITY_DEFAULT + Process.THREAD_PRIORITY_LESS_FAVORABLE));
+        ScheduledExecutorService look = looker = Executors.newSingleThreadScheduledExecutor(
+                thread("radar-look", Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE));
         features = Features.create();
-        Engine next = new Engine(worker, looker, Runtime.getRuntime().availableProcessors(),
+        Engine next = new Engine(worker, look, (ms, work) -> look.schedule(work, ms, TimeUnit.MILLISECONDS), Runtime.getRuntime().availableProcessors(),
                 SystemClock::elapsedRealtime, Process::getElapsedCpuTime, new Engine.Listener() {
             @Override
             public void onChange() {
@@ -399,6 +418,26 @@ public final class Radar {
             public void onLook(SourceConfig view, String way, long runMs, long takenMs, long now) {
                 Stats.get().way(way);
                 Stats.get().answer(view.id, runMs, takenMs, now);
+            }
+
+            @Override
+            public void onTimes(SourceConfig view, long ageMs, long waitMs, long idleMs, long afterMs, long gapMs) {
+                Stats.get().times(view.id, ageMs, waitMs, idleMs, afterMs, gapMs);
+            }
+
+            @Override
+            public void onLost() {
+                Stats.get().lost();
+            }
+
+            @Override
+            public void onWatched(SourceConfig view, boolean watched, long passedMs) {
+                if (!watched) Stats.get().unwatched(view.id, passedMs);
+            }
+
+            @Override
+            public void onSituation(Situation now, long passedMs) {
+                Stats.get().situation(now, passedMs);
             }
 
             private final UnsureLog unsure = unsureFile == null ? null : new UnsureLog(Radar.this::noteUnsure);
@@ -440,11 +479,11 @@ public final class Radar {
         });
     }
 
-    private static ExecutorService thread(String name, int priority) {
-        return Executors.newSingleThreadExecutor(work -> new Thread(() -> {
+    private static ThreadFactory thread(String name, int priority) {
+        return work -> new Thread(() -> {
             Process.setThreadPriority(priority);
             work.run();
-        }, name));
+        }, name);
     }
 
     private void loadModel(Engine to) {

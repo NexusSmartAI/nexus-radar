@@ -169,9 +169,8 @@ public class TurnSignalTest {
         assertFalse(left.urgent(Place.RIGHT));
         Attention both = Attention.of(Turn.ON, true);
         assertTrue(both.urgent(Place.LEFT) && both.urgent(Place.RIGHT) && both.urgent(Place.REAR));
-        assertEquals(Attention.URGENT_MS, left.wanted(Place.LEFT, 600));
-        assertEquals(100, left.wanted(Place.LEFT, 100));
-        assertEquals("others wait no longer than usual", 600, left.wanted(Place.RIGHT, 600));
+        assertTrue(left.signal() && both.signal());
+        assertFalse(Attention.NONE.signal() || Attention.of(Turn.NONE, true).signal());
         assertEquals(left, Attention.of(Turn.LEFT, false));
     }
 

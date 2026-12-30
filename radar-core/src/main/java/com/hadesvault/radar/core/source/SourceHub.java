@@ -46,6 +46,15 @@ public final class SourceHub {
 
         /** Thread of the source; several sources can call at the same time. */
         void onFrame(String id, RawFrame frame);
+
+        /** Whether a picture of this source is needed now although the last ones have cost much. Thread of the source. */
+        default boolean wants(String id, long takenMs) {
+            return false;
+        }
+
+        /** After {@link #wants}: a picture that {@link #onFrame} has already had, but the detector has not. Thread of the source. */
+        default void onWanted(String id, RawFrame frame) {
+        }
     }
 
     private static final long BEAT_MS = 500;
@@ -410,7 +419,7 @@ public final class SourceHub {
                     if (entries.get(id) == e && e.use == use) plan.picture(id, now());
                 });
             }
-            if (!e.gate.due(now())) return;
+            if (!due(e, now(), 0)) return;
             SourceConfig c = e.config;
             frame.set(image, Geometry.sensorTurn(info.sensorTurn, displayTurn, c.turn, front),
                     Geometry.mirrored(front, c.mirror));
@@ -456,6 +465,11 @@ public final class SourceHub {
         });
     }
 
+    /** Thread of the source. The question to the listener is only asked when it matters. */
+    private boolean due(Entry e, long now, long takenMs) {
+        return e.gate.due(now) || e.gate.due(now, true) && listener.wants(e.config.id, takenMs);
+    }
+
     /** Thread of the source. */
     private void handOver(Entry e, RawFrame frame) {
         long start = now();
@@ -488,6 +502,11 @@ public final class SourceHub {
                 }
 
                 @Override
+                public void onAgain(RecorderPicture picture) {
+                    SourceHub.this.onAgain(picture);
+                }
+
+                @Override
                 public void onEvent(String what) {
                     Stats.get().event(what);
                 }
@@ -509,9 +528,10 @@ public final class SourceHub {
 
     /** Thread of the recorder. All four views are from the same moment. */
     private void onRecorded(RecorderPicture picture) {
+        Stats.get().decoder(picture.waiting());
         for (Entry e : views) {
             Stats.get().picture(e.config.id);
-            if (!e.gate.due(now())) continue;
+            if (!due(e, now(), picture.takenMs())) continue;
             ViewFrame view = e.view;
             view.set(picture, e.config.mirror);
             long begin = now();
@@ -522,6 +542,23 @@ public final class SourceHub {
                 }
             } finally {
                 view.set(null, false);
+            }
+        }
+    }
+
+    /** The detector is quicker than the pictures: it goes on with a view that it has not looked at in the last one. */
+    private void onAgain(RecorderPicture picture) {
+        for (Entry e : views) {
+            if (!e.gate.due(now(), true) || !listener.wants(e.config.id, picture.takenMs())) continue;
+            ViewFrame view = e.view;
+            view.set(picture, e.config.mirror);
+            long begin = now();
+            try {
+                listener.onWanted(e.config.id, view);
+                if (view.detected()) Stats.get().used(e.config.id, begin - picture.takenMs(), picture.takenMs(), true);
+            } finally {
+                view.set(null, false);
+                e.gate.finished(begin, now(), strain);
             }
         }
     }
@@ -580,7 +617,7 @@ public final class SourceHub {
         Image.Plane plane = image.getPlanes()[0];
         for (Entry e : parts) {
             long now = now();
-            if (!e.gate.due(now)) continue;
+            if (!due(e, now, 0)) continue;
             if (e.part == null) {
                 e.part = new PartFrame();
                 e.watch = new PartWatch();
