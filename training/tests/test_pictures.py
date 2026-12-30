@@ -3,7 +3,6 @@
 
 """Cutting, labels, blurring, split and the data set."""
 import json
-import random
 from pathlib import Path
 
 import numpy as np
@@ -267,25 +266,11 @@ class LabelTest(FolderTest):
         # The person is 0.8 of the picture high, so the upper part of the box is without detail; the rest is not touched.
         self.assertGreater(np.abs(small - made)[60:120, 140:270].mean(), 1)
         self.assertLess(np.abs(small - made)[200:].mean(), 1)
+        prepare.run(self.data, form="stretch", heads="none", only=("train",))
+        clear = np.asarray(load_picture(self.data / "coco" / "train" / f"{key}.jpg")).astype(int)
+        self.assertLess(np.abs(small - clear)[60:120, 140:270].mean(), 1)
         self.assertTrue(privacy.recognisable(("face", 0, 0, 0.1, 0.15), 160))
         self.assertFalse(privacy.recognisable(("face", 0, 0, 0.1, 0.14), 160))
-
-    def test_a_blurred_place_says_nothing(self):
-        pixels = np.random.default_rng(1).integers(0, 255, (160, 480, 3), np.uint8)
-        box = (0.25, 0.25, 0.35, 0.5)
-        privacy.blur(pixels, "face", box)
-        before = pixels.copy()
-        privacy.soften(pixels, box)
-        steps = [np.abs(np.diff(p[42:78, 122:166].astype(int), axis=1)).max() for p in (before, pixels)]
-        self.assertLess(steps[1], steps[0] / 2)
-        self.assertTrue((before[:, 200:] == pixels[:, 200:]).all())
-        boxes = [("person", 0.2, 0.2, 0.4, 0.9), ("car", 0.5, 0.5, 0.9, 0.9)]
-        heads = privacy.areas(boxes, "rear")
-        found = privacy.decoys(heads * 9, boxes, random.Random(1))
-        self.assertEqual(9, len(found))
-        for _, l, t, r, b in found:
-            self.assertAlmostEqual(0.2, r - l)
-            self.assertTrue(l >= 0.4 or r <= 0.2 or t >= 0.9 or b <= 0.2)
 
     def test_nothing_with_a_name_is_painted_over(self):
         pixels = np.zeros((100, 200, 3), np.uint8)

@@ -49,36 +49,6 @@ def blur(pixels, kind, box):
             cell[:] = cell.reshape(-1, 3).mean(axis=0).round()
 
 
-def soften(pixels, box):
-    """
-    Goes smoothly from cell to cell instead of in steps. It only looks at the few mean colours of these cells, so there is
-    nothing more to see than before. But a model does not learn that a person is somebody with a field of squares.
-    """
-    height, width = pixels.shape[:2]
-    l, t, r, b = box
-    mx, my = (r - l) * MARGIN, (b - t) * MARGIN
-    x1, x2 = max(0, int((l - mx) * width)), min(width, int(np.ceil((r + mx) * width)))
-    y1, y2 = max(0, int((t - my) * height)), min(height, int(np.ceil((b + my) * height)))
-    if x2 - x1 < 2 or y2 - y1 < 2:
-        return
-    cells = Image.fromarray(pixels[y1:y2, x1:x2]).resize(CELLS[FACE], Image.Resampling.BOX)
-    pixels[y1:y2, x1:x2] = np.asarray(cells.resize((x2 - x1, y2 - y1), Image.Resampling.BICUBIC))
-
-
-def decoys(heads, boxes, rng):
-    """
-    @param heads areas of kind FACE  @return areas of the same sizes where no person is, so that a blurred place says nothing
-    """
-    persons, out = [b[1:] for b in boxes if b[0] == "person"], []
-    for _, l, t, r, b in heads:
-        for _ in range(20):
-            x, y = rng.uniform(0, 1 - (r - l)), rng.uniform(0, 1 - (b - t))
-            if not any(x < p[2] and x + r - l > p[0] and y < p[3] and y + b - t > p[1] for p in persons):
-                out.append((FACE, x, y, x + r - l, y + b - t))
-                break
-    return out
-
-
 def label_mark(boxes, view):
     """Of everything that decides what is blurred."""
     return hashlib.sha256(f"{view}\n{format_boxes(boxes)}".encode()).hexdigest()

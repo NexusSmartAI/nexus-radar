@@ -63,7 +63,8 @@ def parser():
     c.add_argument("--fewest-drives", type=int, default=prepare.FEWEST_SESSIONS, help="the same for a class from fewer drives")
     c.add_argument("--classes", choices=prepare.SETS, default="all", help="round: only what is labelled on the sheets")
     c.add_argument("--heads", choices=prepare.HEADS, default="all",
-                   help="which heads are blurred for the training. large: only those that could be recognised in the small picture")
+                   help="which heads are blurred for the training. large: only those that could be recognised in the small picture; none: for "
+                        "pictures that never leave the PC")
     c.add_argument("--parts", nargs="+", choices=(*split.PARTS, split.LATE), help="write only these")
     c = s.add_parser("start-weights", help="adapt published 80-class weights to our classes")
     c.add_argument("--weights", type=Path, required=True)

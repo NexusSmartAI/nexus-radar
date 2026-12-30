@@ -10,7 +10,8 @@ well the detector agrees with such labels, not with a person. A person should ch
 
 ## Rules
 - Pictures show people and number plates. They stay in `training/data/`, which git ignores. Only weights, the model card and numbers are published.
-- Faces and plates are blurred before training. Delete `training/data/` and the ZIP files when the model is finished.
+- **Faces and number plates are only blurred when you ask for it** (`--heads`, see step 6). Our own rounds since the second one were trained with clear pictures, because a model that
+  learned from blurred people does not see clear ones. Such pictures must never leave the PC: not into a repository, a cloud or a chat. The finished model file holds no pictures. Delete `training/data/` and the ZIP files when the model is finished.
 - Split by session (one engine start), never by picture. The test part is for one honest test at the end, not for tuning.
 - No AGPL code and no data sets for non-commercial use only.
 
@@ -208,9 +209,9 @@ python -m radar_train prepare
 - `prepare` makes strips of 480x160, as soft as those that the app gives to the network. `--form stretch` is for views from the screen: 416x416, stretched.
   One model learns one form. `package` writes `fit=letterbox` for strips, because such a model has only seen true shapes, and `fit=stretch` for the other form.
 - `--classes round`: the model learns only the 11 classes of the sheets, see 5b. Use it for labels from sheets: with all 27 classes it would learn that poles, kerbs and signs are nothing.
-- `--heads large` needs no step `blur`. It blurs a head only when it could be recognised in the small strip (a person of half its height or more). The usual `all` blurs each head in the
-  large picture. In the small one the same few colours are then made smooth, and as many blurred places are put where nobody is. Without this a trial model
-  learned that a person is somebody with a field of squares, and saw 9 % of the near ones instead of 33 %.
+- `--heads none` needs no step `blur` and changes nothing. Only for pictures that never leave the PC, and say so in the model card.
+- `--heads large` needs no step `blur`. It blurs a head only when it could be recognised in the small strip (a person of half its height or more). The usual `all` blurs each head in the large
+  picture. **With it the model unlearns people:** it takes the blurred field as the sign of a person, and the app never shows it one. Use it only when the pictures must be given to somebody. See "What has been run".
 - Only the training pictures are blurred and painted over. What is measured stays as the app sees it, else the numbers would be too good.
 - `--parts train val` leaves the test part away until it is needed.
 - A class with fewer than 100 boxes in the training part, or from fewer than 5 drives, is **trained as its plain word** (`van` as `vehicle`, `cat` as `animal`, `pothole` as
@@ -353,5 +354,10 @@ leave out `prelabel`, and write "none" for the start weights in the model card.
 - Windows 11 slows programs without a window down. The steps switch this off for themselves (`full_speed`); else a training takes about eight times as long.
 - A trained model gives many people on foot a small score for a two-wheeler. With `YoloxOutput.WEAK` = 0.05 the app then calls half of the surely seen ones BICYCLE or MOTORCYCLE. With 0.3 for
   a model of ours it does not, and riders are seen as often as before. The published model needs its 0.05.
+- **First round, 1868 strips, all heads blurred: no model was good enough, so the published one stays.** On 431 validation strips, with as many wrong boxes (23 for 100 strips), the best of six saw
+  81 instead of 47 % of the near riders and 61 instead of 37 % of the near vehicles, but only 6 instead of 24 % of the near people on foot. The others saw 3 to 16 % of them.
+  The cause was the blur: with the heads blurred as in the training the same model found 64 % of these people, with clear heads 6 %; the published one 13 and 30 %.
+  Making the blurred fields smooth and putting others where nobody is did not help.
+  The test parts were not used.
 - **Never run:** the window of `lanes`; labelImg; the import of an export from a car; `prelabel`; `predict`, `report` and `package` with a model of our own.
 - The numbers for training length, learning rate and amount of pictures are estimates.
