@@ -22,7 +22,7 @@ public final class LayoutChoice {
     public static final Place[] SIDES = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
     /** With fewer pairs the movement counts less. */
     private static final float ENOUGH_PAIRS = 6;
-    /** Less movement says nothing, up to 1. In tests with one car nearly all above it were right, but not all views come so far. */
+    /** Less movement says nothing, up to 1. In tests with one car 56 hints of 65 above it were right, and most views got none. */
     private static final float SEEN = 0.7f;
 
     public static final class View {
