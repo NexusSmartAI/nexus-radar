@@ -21,6 +21,7 @@ Only while parked.
 **Players with a 360 app of their own.** Nothing has to be set up. Read the notice, tap **Agree and start**, and answer Android's questions about files and location once. Then Radar starts by itself. Radar opens no camera there, so the
 360 app works as before. Radar reads the video that the recorder of the player writes, and it starts with the car.
 - The recorder must be switched on, and its USB stick must be in. If your recorder can write inside of the player, Radar finds the video there too, and no stick is needed; whether a player can do that is up to its maker. If not, Radar says so: "Put the recorder's USB stick in" or "The recorder does not write a video now".
+- If the recorder stops writing while you drive, or its stick is gone, Radar shows that it has no pictures and makes one short sound. No side of the car is watched then. Radar tries again by itself. "Sound off" also switches this sound off.
 - The picture comes from a file, so it is a little late. On a PC with real videos it was about 0.1 seconds. On a player it is not measured yet, and Radar cannot measure all of it itself.
 - Cameras that were chosen by hand in an older version are replaced by the four views. Under **Cameras** you can change the area of each view or take one out.
 - It was made for a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture. On Android 10 and newer, Android may keep such files closed for other apps.

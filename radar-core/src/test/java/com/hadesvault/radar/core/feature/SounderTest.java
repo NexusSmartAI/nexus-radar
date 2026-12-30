@@ -75,6 +75,12 @@ public class SounderTest {
     }
 
     @Test
+    public void anOutageHasASoundAlthoughItIsNoAlert() {
+        sounder.outage();
+        assertEquals(1, tones);
+    }
+
+    @Test
     public void noticesAreSilent() {
         play(AlertLevel.NOTICE);
         assertEquals(0, open);

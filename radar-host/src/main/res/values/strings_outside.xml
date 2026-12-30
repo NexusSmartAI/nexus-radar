@@ -4,6 +4,10 @@
     <!-- The notification does not know which sides are watched, so it does not say that all is well. -->
     <string name="outside_running">Radar is switched on</string>
     <string name="outside_running_text">Open it to see which sides it watches. It is only an aid.</string>
+    <string name="outside_starting">Radar is starting</string>
+    <string name="outside_starting_text">Not all sides are watched yet.</string>
+    <string name="outside_blind">Radar has no pictures</string>
+    <string name="outside_blind_text">No side of the car is watched now. Radar tries again by itself.</string>
     <string name="outside_stopped">Radar is stopped</string>
     <string name="outside_setting_up">A camera is being set up</string>
     <string name="outside_setting_up_text">Radar reads the screen only until the set-up is closed.</string>
