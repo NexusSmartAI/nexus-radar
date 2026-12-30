@@ -202,6 +202,11 @@ public class PlacedTest {
         draw();
         assertFalse("nobody knows on which side one drives", of(t).arrow);
         assertEquals(0, of(t).turn, 0);
+        m.side = Traffic.LEFT_HAND;
+        m.stands = false;
+        draw();
+        assertFalse("wrong too often while the own car drives", of(t).arrow);
+        assertEquals(0, of(t).turn, 0);
     }
 
     @Test

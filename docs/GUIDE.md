@@ -180,7 +180,7 @@ The normal display of panel, widget and floating window: your car in the middle,
 | the brighter band under your car | your own lane, about 3.7 m wide. It is drawn straight, also in a bend, and does not follow painted lines |
 | a bright figure in the band | in your lane. Grey figures beside it are in other lanes or beside the road |
 | a figure on a pale patch with "?" (in a small widget only the patch) | Radar is not sure whether it is in your lane. Take it as if it were |
-| a white arrow at a vehicle | it comes towards you. Many oncoming vehicles get no arrow, so no arrow says nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
+| a white arrow at a vehicle | it comes towards you. It is drawn only while your car stands, because on recorded drives the arrows were wrong too often while it drove. Many oncoming vehicles get no arrow, so no arrow says nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
 | a figure with soft lines | its place is only rough |
 | a figure that fades | no camera sees it now |
 

@@ -23,6 +23,7 @@ final class Metres implements Places {
     final List<AroundThing> all = new ArrayList<>();
     final Scene[] scenes = new Scene[Place.values().length];
     Traffic side = Traffic.LEFT_HAND;
+    boolean stands = true;
     long look = 1;
     private int last;
 
@@ -74,5 +75,10 @@ final class Metres implements Places {
     @Override
     public Traffic traffic() {
         return side;
+    }
+
+    @Override
+    public boolean stands(long now) {
+        return stands;
     }
 }

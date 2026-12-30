@@ -61,7 +61,7 @@ final class Placed extends Things {
         for (int i = 0; i < count; i++) all[i].seen = false;
         for (int i = 0; i < more.length; i++) more[i] = 0;
         copy(state);
-        boolean arrows = state.places.traffic() != Traffic.UNKNOWN;
+        boolean arrows = state.places.traffic() != Traffic.UNKNOWN && state.places.stands(now);
         int n = state.placed() ? state.places.read(now, found) : 0;
         for (int i = 0; i < n; i++) levels[i] = AlertLevel.NONE;
         int kept = count;
