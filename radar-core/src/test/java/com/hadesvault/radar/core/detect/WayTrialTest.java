@@ -11,26 +11,44 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.function.IntToDoubleFunction;
 
 public class WayTrialTest {
     private final Map<String, Integer> times = new HashMap<>();
-    private final List<String> tried = new ArrayList<>();
+    private final Map<String, Integer> counted = new HashMap<>();
+    private final List<String> opened = new ArrayList<>();
     private int runs;
+    /** How much slower everything is at this look. */
+    private IntToDoubleFunction busy = i -> 1;
+    private WayTrial trial;
 
-    private String fastest(String... broken) {
-        WayTrial t = new WayTrial(Way.SAFE, Way.all(8));
-        tried.add(t.way().toString());
-        while (!t.over() && runs < 200) {
-            String w = t.way().toString();
-            boolean bad = java.util.Arrays.asList(broken).contains(w);
-            // The first run is always slow.
-            boolean other = bad ? t.failed() : t.ran(times.get(w) + (tried.size() == ++runs ? 500 : 0));
-            if (other) tried.add(t.way().toString());
+    private String fastest(String now, String... broken) {
+        trial = new WayTrial(Way.read(now), Way.all(8));
+        opened.add(trial.way().toString());
+        boolean first = true;
+        while (!trial.over() && runs < 400) {
+            String w = trial.way().toString();
+            boolean other;
+            if (Arrays.asList(broken).contains(w)) {
+                other = trial.failed();
+            } else {
+                // The first run is always slow.
+                other = trial.ran((int) (times.get(w) * busy.applyAsDouble(runs++)) + (first ? 500 : 0));
+                if (!first) counted.merge(w, 1, Integer::sum);
+                first = false;
+            }
+            assertEquals("tells each change", other, !trial.way().toString().equals(w) || Arrays.asList(broken).contains(w));
+            if (!other) continue;
+            opened.add(trial.way().toString());
+            first = true;
         }
-        return t.best().toString();
+        assertTrue(trial.over());
+        return trial.best().toString();
     }
 
     private void takes(int cpu2, int cpu3, int cpu4, int xnn2, int xnn3, int xnn4) {
@@ -43,29 +61,89 @@ public class WayTrialTest {
     }
 
     @Test
-    public void theFastestWins() {
+    public void theFastestWinsAndHasToWinAgain() {
         takes(300, 220, 180, 200, 140, 100);
-        assertEquals("xnnpack4", fastest());
-        assertTrue(runs + " looks", runs <= 36);
+        assertEquals("xnnpack4", fastest("xnnpack2"));
+        assertEquals(100, trial.bestMs());
+        assertTrue("" + counted, counted.get("xnnpack4") >= 2 * WayTrial.BLOCK * WayTrial.ROUNDS);
+        List<String> end = opened.subList(opened.size() - 5, opened.size());
+        assertEquals("[xnnpack4, xnnpack2, xnnpack4, xnnpack2, xnnpack4]", end.toString());
     }
 
     @Test
-    public void littleGainIsNotWorthMoreThreads() {
-        takes(300, 290, 280, 105, 102, 100);
-        assertEquals("xnnpack2", fastest());
+    public void aChangeNeedsFifteenLooksOfEachInTurnsAndAClearGain() {
+        takes(300, 300, 300, 200, 180, 300);
+        assertEquals("10 % is not enough", "xnnpack2", fastest("xnnpack2"));
+        assertEquals(15, (int) counted.get("xnnpack3"));
+        assertTrue(opened.toString(), opened.toString().contains("xnnpack2, xnnpack3, xnnpack2, xnnpack3, xnnpack2, xnnpack3, xnnpack2"));
+        assertEquals("its time is known now", 200, trial.bestMs());
     }
 
     @Test
     public void slowWaysAreLeftEarly() {
-        takes(100, 500, 500, 500, 500, 500);
-        assertEquals("cpu2", fastest());
-        assertTrue(runs + " looks", runs <= 6 + 5 * 3);
+        takes(500, 500, 500, 100, 500, 500);
+        assertEquals("xnnpack2", fastest("xnnpack2"));
+        assertTrue(runs + " looks", runs <= 5 * 2 * (WayTrial.BLOCK + 1));
     }
 
     @Test
     public void brokenWaysAreLeftOut() {
         takes(300, 220, 180, 200, 140, 100);
-        assertEquals("cpu4", fastest("xnnpack2", "xnnpack3", "xnnpack4"));
-        assertFalse(tried.isEmpty());
+        assertEquals("cpu4", fastest("cpu2", "xnnpack2", "xnnpack3", "xnnpack4"));
+    }
+
+    @Test
+    public void theBestOneThatDoesNotOpenAgainIsLeft() {
+        takes(300, 220, 180, 200, 140, 100);
+        WayTrial t = new WayTrial(Way.read("xnnpack2"), Way.all(8));
+        for (int i = 0; i <= WayTrial.BLOCK; i++) t.ran(200);
+        for (int i = 0; i <= WayTrial.BLOCK; i++) t.ran(100);
+        assertEquals("xnnpack2", t.way().toString());
+        assertTrue(t.failed());
+        assertTrue(t.over());
+        assertEquals(Way.SAFE, t.best());
+        assertEquals("not known", 0, t.bestMs());
+    }
+
+    /** As on the first player: it was busy first and got calmer, and the slower way was measured last. */
+    @Test
+    public void aPlayerThatGetsCalmerDoesNotChooseTheSlowerWay() {
+        takes(320, 270, 270, 199, 210, 215);
+        for (int shape = 0; shape < 40; shape++) {
+            runs = 0;
+            opened.clear();
+            int s = shape;
+            Random random = new Random(shape);
+            // From nearly three times the usual time down to it, at another moment each time, and every look a little different.
+            busy = i -> (1 + 1.7 / (1 + Math.exp((i - 5 * s) / 8.0))) * (0.85 + 0.3 * random.nextDouble());
+            assertEquals("calm from look " + 5 * s, "xnnpack2", fastest("xnnpack2"));
+        }
+    }
+
+    @Test
+    public void aRestlessPlayerChangesNothing() {
+        takes(320, 270, 270, 199, 210, 215);
+        int gaveUp = 0;
+        for (int period = 1; period <= 60; period++) {
+            runs = 0;
+            opened.clear();
+            int p = period;
+            busy = i -> i / p % 2 == 0 ? 1 : 3;
+            assertEquals("every " + p, "xnnpack2", fastest("xnnpack2"));
+            if (trial.gaveUp()) gaveUp++;
+        }
+        assertTrue("" + gaveUp, gaveUp > 0);
+    }
+
+    @Test
+    public void anInterruptedRoundBeginsAgain() {
+        WayTrial t = new WayTrial(Way.read("xnnpack2"), Way.all(8));
+        for (int i = 0; i <= WayTrial.BLOCK; i++) t.ran(200);
+        assertEquals("xnnpack4", t.way().toString());
+        t.ran(100);
+        t.interrupted();
+        assertEquals("xnnpack2", t.way().toString());
+        for (int i = 0; i < WayTrial.BLOCK; i++) assertFalse(t.ran(200));
+        assertTrue(t.ran(200));
     }
 }
