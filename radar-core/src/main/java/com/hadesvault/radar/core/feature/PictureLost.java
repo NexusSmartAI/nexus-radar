@@ -16,7 +16,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Picture frozen or camera lost. It has two halves with one memory: one looks at each picture, the other one is called
  * without pictures. Both always report the common result, so it does not matter which one was called last.
  * A loss is a warning only while the car drives; at low speed the factory reversing view may just use the camera. The
- * engine finds frozen pictures with {@link FrozenWatch}, also when this feature is switched off.
+ * engine finds frozen pictures with {@link FrozenWatch}, also when this feature is switched off. Views of the recorder are always
+ * lost together: then there is one sign and one sound for all of them, see Outage, and nothing comes from here.
  */
 final class PictureLost implements Feature {
     /** Since when each source is bad. */
@@ -50,7 +51,7 @@ final class PictureLost implements Feature {
     public void look(Sight s, Hints out) {
         boolean stopped = s.state == SourceState.RUNNING
                 && (s.flow == StallWatch.State.NO_FRAMES || s.flow == StallWatch.State.FROZEN);
-        if (!stopped && !lost(s.state)) {
+        if (s.blind || !stopped && !lost(s.state)) {
             bad.remove(s.source.id);
             return;
         }

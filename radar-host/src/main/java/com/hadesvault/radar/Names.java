@@ -202,7 +202,6 @@ public final class Names {
         }
     }
 
-    /** The same as {@link #of(SourceView)} in one or two words, for small pictures. */
     public static int of(Kind kind) {
         switch (kind) {
             case PERSON: return R.string.kind_person;

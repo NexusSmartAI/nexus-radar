@@ -60,7 +60,7 @@ dark, hatched and says "Front: not watched"; the reason stands only in the list 
 The places are rough, never distances, and nothing in the drawing may suggest that a side is clear. While Radar runs, one fixed sentence says that it can miss things.
 A button says what a tap does; a switch shows whether it is on. Stop stands apart from the other tools.
 Radar runs in a visible foreground service only after the user starts it (or chose "start with the car"), with a Stop button. When its process is ended while it runs, it comes back by itself within seconds, also under another app, but not again and again; stopped by the user it stays stopped.
-It says "starting" until each side has had its first answer. When the recorder gives no pictures for 3 s, there is one clear sign that no side is watched, and one short sound for each outage; not at a normal start, and not when the player goes to sleep. All ways share one engine; the cameras are never opened twice.
+It says "starting" until each side has had its first answer. When there has been no picture at all for 3 s, there is one clear sign that no side is watched, and one short sound for each outage; not at a normal start, and not when the player goes to sleep. All ways share one engine; the cameras are never opened twice.
 
 ## Modules
 `radar-core` (Android library: engine, features, sources), `radar-host` (Android library: pages, service, panel, widget, floating window), `radar-app` (application `com.hadesvault.radar`), `radar-client` (Android library for launchers). So a launcher can bundle it or use the separate app.

@@ -11,6 +11,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.Watched.Title;
 import com.hadesvault.radar.core.Banner;
+import com.hadesvault.radar.core.Outage;
 import com.hadesvault.radar.core.source.Place;
 
 import org.junit.Test;
@@ -89,6 +90,27 @@ public class WatchedTest {
         w = new Watched();
         w.add(Place.INSIDE, true, Watch.YES);
         assertEquals("the inside is no side of the car", Title.NO_SIDE, w.title());
+    }
+
+    /** The recorder has stopped: all sides at once, one sign, and no other word until a picture is there again. */
+    @Test
+    public void theLargeSignWaitsForTheOutageAndStaysUntilItsEnd() {
+        Watched w = of(Watch.NOT, Watch.NOT, Watch.NOT, Watch.NOT);
+        w.outage(Outage.State.NONE);
+        assertEquals("a slow stick", Title.NO_SIDE, w.title());
+        w.outage(Outage.State.NO_PICTURES);
+        assertEquals(Title.NO_PICTURES, w.title());
+        w = of(Watch.STARTING, Watch.STARTING, Watch.STARTING, Watch.STARTING);
+        w.outage(Outage.State.NO_PICTURES);
+        assertEquals("Radar tries again", Title.NO_PICTURES, w.title());
+        w.outage(Outage.State.STARTING);
+        assertEquals("the recorder comes late after the start of the player", Title.STARTING, w.title());
+        w = of(Watch.NOT, Watch.NOT);
+        w.outage(Outage.State.STARTING);
+        assertEquals("a fault is not hidden behind the start", Title.NO_PICTURES, w.title());
+        w = of(Watch.YES, Watch.STARTING, Watch.STARTING, Watch.STARTING);
+        w.outage(Outage.State.NO_PICTURES);
+        assertEquals("the first picture is there", Title.STARTING, w.title());
     }
 
     @Test

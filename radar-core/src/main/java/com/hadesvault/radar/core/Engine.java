@@ -264,11 +264,11 @@ public final class Engine {
         /** Features that may look now; the others start fresh when they may again. */
         final Set<FeatureId> looking = EnumSet.noneOf(FeatureId.class);
 
-        Slot(SourceConfig config) {
+        Slot(SourceConfig config, LongSupplier clock) {
             this.config = config;
             // The views of the recorder are known: always the same lens and the same places.
             wide = config.id.startsWith(RECORDER) ? WideView.of(config.place) : null;
-            road = RoadWatch.of(config);
+            road = RoadWatch.of(config, clock);
         }
     }
 
@@ -339,6 +339,8 @@ public final class Engine {
     /** Start of the look that the time belongs to. */
     private long hungLook;
     private long hungMs;
+    /** See {@link Sight#blind}, at the last tick. */
+    private boolean blind;
     private final int[] featureFailures = new int[FeatureId.values().length];
     private final PostProcess post = new PostProcess();
     private final BoxMover mover = new BoxMover(Sight.GREY_W, Sight.GREY_H);
@@ -477,7 +479,7 @@ public final class Engine {
                 kept.add(before);
                 continue;
             }
-            Slot fresh = all[i] = new Slot(c.copy());
+            Slot fresh = all[i] = new Slot(c.copy(), clock);
             fresh.roadLook = () -> roadLook(fresh);
             if (before != null) {
                 all[i].state = before.state;
@@ -541,6 +543,20 @@ public final class Engine {
     RoadWatch road(String id) {
         Slot s = find(slots, id);
         return s == null ? null : s.road;
+    }
+
+    /** Any thread. New pictures come from at least one view; always the same one is none. */
+    boolean pictures() {
+        for (Slot s : slots) {
+            StallWatch.State flow = flow(s);
+            if (s.state == SourceState.RUNNING && flow != StallWatch.State.NO_FRAMES && flow != StallWatch.State.FROZEN) return true;
+        }
+        return false;
+    }
+
+    private boolean onlyRecorder() {
+        for (Slot s : slots) if (!s.config.isRecorder()) return false;
+        return slots.length > 0;
     }
 
     private StallWatch.State flow(Slot s) {
@@ -932,6 +948,12 @@ public final class Engine {
             if (wide != null) straighten(wide);
             // The answer belongs to the picture of the look; meanwhile newer ones have come.
             boolean newer = shot.hasGrey && s.grey != null && s.greyMs >= now - FOLLOW_MS;
+            // Before the lost ones are left out: a vehicle that has just gone past was close all the same.
+            for (int i = 0; i < post.count; i++) {
+                Detection d = post.found[i];
+                boolean beside = post.kinds[i].rolls() && d.score >= start && (d.bottom - d.top) * post.kinds[i].sizeFactor >= BESIDE_SIZE;
+                if (beside) situations.close(s.config.place, now);
+            }
             if (newer) mover.move(shot.grey, s.grey, post);
             if (shot.hasGrey) s.stir.looked(shot.grey);
             long gap = s.answeredMs == 0 ? 0 : now - s.answeredMs;
@@ -1020,6 +1042,7 @@ public final class Engine {
             listener.onFault("detector_hangs", null);
             listener.onChange();
         }
+        blind = onlyRecorder() && !pictures();
         sight.objects = null;
         sight.grey = null;
         for (Slot s : slots) {
@@ -1078,6 +1101,7 @@ public final class Engine {
         sight.motion = motion;
         sight.now = now;
         sight.keepMs = s.keepMs;
+        sight.blind = blind;
         arbiter.begin(id, s.config.id, now, keepMs());
         try {
             f.look(sight, arbiter);

@@ -8,6 +8,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.car.Situation;
 import com.hadesvault.radar.core.detect.Detection;
 import com.hadesvault.radar.core.detect.Detector;
 import com.hadesvault.radar.core.detect.DetectorException;
@@ -807,6 +808,7 @@ public class EngineTest {
 
     private final ArrayDeque<Runnable> looker = new ArrayDeque<>();
     private final List<String> looks = new ArrayList<>();
+    private Situation situation;
 
     /** As in the app: the detector has its own thread. */
     private Engine two(Place... views) {
@@ -824,6 +826,11 @@ public class EngineTest {
             @Override
             public void onLook(SourceConfig view, String way, long runMs, long takenMs, long at) {
                 looks.add(view.place + " " + runMs + " " + (at - takenMs));
+            }
+
+            @Override
+            public void onSituation(Situation s, long passedMs) {
+                situation = s;
             }
         }, Features.create());
         List<SourceConfig> all = new ArrayList<>();
@@ -876,10 +883,16 @@ public class EngineTest {
     /** Test double: a thing with a pattern on quiet ground, at a place that the test chooses. */
     private final class Street extends Picture {
         private final int x;
+        private final int top;
 
         Street(int x) {
+            this(x, 60);
+        }
+
+        Street(int x, int top) {
             super(60);
             this.x = x;
+            this.top = top;
         }
 
         @Override
@@ -890,7 +903,7 @@ public class EngineTest {
         @Override
         public void grey(byte[] out, int w, int h) {
             for (int i = 0; i < out.length; i++) out[i] = (byte) (90 + (i % w * 7 + i / w * 3) % 5);
-            for (int j = 60; j < 150; j++) {
+            for (int j = top; j < top + 90; j++) {
                 for (int i = 0; i < 40; i++) out[j * w + x + i] = (byte) (40 + (i / 7 * 53 + j / 9 * 97) % 160);
             }
         }
@@ -1061,6 +1074,41 @@ public class EngineTest {
         }
     }
 
+    /** In a queue the vehicles beside the car are often gone when the answer comes. They have no box, but they were there. */
+    @Test
+    public void aVehicleThatHasGonePastStillCountsForTheSituation() {
+        Shaped d = new Shaped();
+        d.takes = 0;
+        d.thing = PostProcessTest.d(PostProcessTest.CAR, 0, 0.42f, 0.5f, 0.58f, 0.99f);
+        Engine e = two(Place.FRONT, Place.REAR);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        for (int i = 0; i < 25; i++) {
+            e.motion(new Motion(10, Motion.Choice.NONE));
+            now += 1000;
+        }
+        for (Place p : new Place[]{Place.FRONT, Place.REAR}) {
+            e.tick();
+            work();
+            assertEquals(Situation.NORMAL, situation);
+            int top = p == Place.FRONT ? 60 : 30; // The rear camera looks down more.
+            e.offer("rec:" + p, new Street(140, top));
+            Runnable slow = looker.poll();
+            work();
+            now += 100;
+            e.offer("rec:" + p, new Street(270, top));
+            work();
+            slow.run();
+            work();
+            assertEquals(0, e.scene("rec:" + p).count);
+            now += 2000; // The picture that is ready gets too old.
+            e.motion(new Motion(10, Motion.Choice.NONE));
+        }
+        e.tick();
+        work();
+        assertEquals(Situation.HEAVY_TRAFFIC, situation);
+    }
+
     /** Both threads at the same moment: the worker answers and the next look begins before the first one has ended its call. */
     @Test
     public void anAnswerAtOnceDoesNotDisturbTheNextLook() {
@@ -1140,6 +1188,41 @@ public class EngineTest {
         assertTrue("the plain features go on", e.offer("rec:FRONT", new Street(140)));
     }
 
+    /** Its views are lost together. There is one sign and one sound for that, see Outage, and no warning for one side. */
+    @Test
+    public void aRecorderThatStopsIsNotToldForOneSide() {
+        for (boolean camera : new boolean[]{false, true}) {
+            Engine e = two(Place.FRONT, Place.REAR);
+            if (camera) {
+                e.sources(Arrays.asList(config("rec:FRONT", Place.FRONT), config("cam:9", Place.REAR)));
+                e.state("rec:FRONT", SourceState.RUNNING);
+                e.state("cam:9", SourceState.RUNNING);
+            }
+            e.motion(new Motion(60, Motion.Choice.NONE));
+            assertTrue("waits for its first picture", e.pictures());
+            for (int i = 0; i < 12; i++) {
+                for (String id : new String[]{"rec:FRONT", camera ? "cam:9" : "rec:REAR"}) e.offer(id, new Street(140 + i % 7));
+                tick(e, 250);
+            }
+            assertTrue(e.pictures());
+            assertEquals(AlertLevel.NONE, e.alert().level);
+            for (int i = 0; i < 12; i++) {
+                if (camera) e.offer("cam:9", new Street(140 + i % 7));
+                // The recorder counts as stopped after three seconds.
+                else if (i == 11) e.state("rec:REAR", SourceState.NOT_RECORDING);
+                if (i == 11) e.state("rec:FRONT", SourceState.NOT_RECORDING);
+                tick(e, 250);
+            }
+            for (int i = 0; i < 4; i++) {
+                if (camera) e.offer("cam:9", new Street(140 + i % 7));
+                tick(e, 250);
+            }
+            assertEquals(camera, e.pictures());
+            assertEquals("the other camera still sees", camera ? AlertLevel.WARNING : AlertLevel.NONE, e.alert().level);
+            e.close();
+        }
+    }
+
     private void tick(Engine e, long after) {
         now += after;
         e.tick();
@@ -1207,7 +1290,6 @@ public class EngineTest {
         e.motion(new Motion(80, Motion.Choice.NONE));
         com.hadesvault.radar.core.road.DrawnRoad road = new com.hadesvault.radar.core.road.DrawnRoad(22);
         now = 1000;
-        // The first ones are slow until Java has compiled them, and each look is followed by a rest.
         for (int i = 0; i < 200; i++) {
             if (i == 100) looks[0] = 0;
             now += 99;

@@ -95,7 +95,7 @@ use it once more. If this comes again, leave it off and report it.
 **"Front: not watched".** Radar does not look at this side now, or too seldom to help you: there is no picture, the picture stands still, the detection is off, or the player is too slow at the moment. Look yourself. The other sides go on.
 Tap **Show why** or the line of text on **Live**: **Cameras** then says the reason for each camera. "Too slow" means that the answers for this camera usually come too late to be of use, after 2 to 4 seconds. A warning can still come from there, but late or not at all.
 
-**"Radar has no pictures".** Nothing at all is watched. Radar shows one large sign and rings once, after a start only when no picture has come for half a minute. With a recorder, look whether its stick is in and whether it records.
+**"Radar has no pictures".** Nothing at all is watched. After 3 seconds Radar shows one large sign and makes one short sound. In a standing car the sound comes after 15 seconds, and after a start of the player both wait up to 45 seconds. With a recorder, look whether its stick is in and whether it records.
 
 Radar does not stitch single cameras into a top view, does not show distances in metres, and controls nothing in the car.
 

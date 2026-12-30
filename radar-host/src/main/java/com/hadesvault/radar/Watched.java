@@ -5,6 +5,7 @@
 package com.hadesvault.radar;
 
 import com.hadesvault.radar.core.Banner;
+import com.hadesvault.radar.core.Outage;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
 import com.hadesvault.radar.core.source.Place;
@@ -28,7 +29,7 @@ public final class Watched {
         NOT,
         /** Only the named side is watched. */
         ONLY,
-        /** There are pictures, but nothing looks at them. */
+        /** There are pictures, but nothing looks at them; or there has been none for a moment only. */
         NO_SIDE,
         /** Radar runs and has not one live picture. */
         NO_PICTURES
@@ -40,10 +41,13 @@ public final class Watched {
     private final Watch[] own = new Watch[Place.values().length];
     private boolean picture;
     private boolean starting;
+    /** Null when nobody knows how long there has been no picture. */
+    private Outage.State outage;
 
     public static Watched of(RadarState s) {
         Watched w = new Watched();
         for (SourceView v : s.sources) w.add(v.config.place, v.live(), Watch.of(v.live(), v.banner));
+        w.outage(s.outage);
         return w;
     }
 
@@ -65,6 +69,11 @@ public final class Watched {
         starting |= watch == Watch.STARTING;
     }
 
+    /** How long there has been no picture at all, see Outage. */
+    public void outage(Outage.State now) {
+        outage = now;
+    }
+
     /** A side has a camera of its own. For the view from above: there is one. */
     public boolean camera(Place p) {
         return own[p.ordinal()] != null;
@@ -78,7 +87,13 @@ public final class Watched {
     }
 
     public Title title() {
-        if (!picture) return starting ? Title.STARTING : Title.NO_PICTURES;
+        if (!picture) {
+            // While Radar tries again by itself the sign stays.
+            if (outage == Outage.State.NO_PICTURES) return Title.NO_PICTURES;
+            if (starting) return Title.STARTING;
+            // A slow stick can hold the recorder up for a moment. That is true for all sides, but no reason for the large sign.
+            return outage == Outage.State.NONE ? Title.NO_SIDE : Title.NO_PICTURES;
+        }
         int missing = sides(false).size();
         if (missing == 0) return sides(Watch.PARTLY).isEmpty() ? Title.RUNNING : Title.PARTLY;
         // Shortly after the start. When one side has a fault, that is more important.

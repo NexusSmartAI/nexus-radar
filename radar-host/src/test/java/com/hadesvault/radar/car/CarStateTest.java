@@ -11,14 +11,18 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.Watch;
+import com.hadesvault.radar.core.Outage;
+import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
 
 import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.List;
 
 public class CarStateTest {
     /** The surface is drawn again only when something differs. */
@@ -32,8 +36,8 @@ public class CarStateTest {
         assertFalse(before.same(Cars.state(Cars.live(Place.REAR, new Scene()))));
         assertFalse(before.same(Cars.state(Cars.live(Place.REAR, s, AlertLevel.WARNING, false))));
         assertFalse(before.same(new CarState(before.cameras, Cars.message("Stopped", ""))));
-        assertFalse("blinks", new CarState(before.cameras, CarState.Say.NOTHING, Turn.LEFT)
-                .same(new CarState(before.cameras, CarState.Say.NOTHING, Turn.LEFT)));
+        assertFalse("blinks", new CarState(before.cameras, CarState.Say.NOTHING, Turn.LEFT, null)
+                .same(new CarState(before.cameras, CarState.Say.NOTHING, Turn.LEFT, null)));
         s.clear();
         assertTrue("still nothing", before.same(Cars.state(Cars.live(Place.REAR, s))));
         Cars.add(s, 1, Kind.CAR, 0.4f, 0.4f, 0.6f, 0.6f);
@@ -78,6 +82,13 @@ public class CarStateTest {
         assertFalse("the first picture is on its way", state(new CarState.Camera("cam:1", Place.REAR, false, Watch.STARTING, null,
                 AlertLevel.NONE, false)).lost());
         assertFalse("it does not run", CarState.still(CarState.Say.NOTHING).lost());
+    }
+
+    @Test
+    public void theSignFollowsTheOutage() {
+        List<CarState.Camera> all = Arrays.asList(dark(Place.LEFT), dark(Place.REAR));
+        assertFalse("a short break", new CarState(all, CarState.Say.NOTHING, Turn.NONE, Outage.State.NONE).lost());
+        assertTrue(new CarState(all, CarState.Say.NOTHING, Turn.NONE, Outage.State.NO_PICTURES).lost());
     }
 
     @Test

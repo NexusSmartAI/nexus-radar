@@ -248,7 +248,7 @@ public class CarDrawingTest {
     public void onlyAKnownSideOfTheTurnSignalIsShown() {
         Stage stage = new Stage(540, 487, 18, true);
         for (Turn t : Turn.values()) {
-            CarState s = new CarState(Collections.singletonList(live(Place.REAR, none)), CarState.Say.NOTHING, t);
+            CarState s = new CarState(Collections.singletonList(live(Place.REAR, none)), CarState.Say.NOTHING, t, null);
             Notes lit = new Notes();
             CarDrawing.signal(lit, stage, s, 1000);
             Notes unlit = new Notes();

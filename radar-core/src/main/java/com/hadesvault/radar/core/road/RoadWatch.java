@@ -12,6 +12,7 @@ import com.hadesvault.radar.core.source.RawFrame;
 import com.hadesvault.radar.core.source.SourceConfig;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 
 /**
  * Looks for the lines of the own lane in the front view of the recorder, only while the car drives forward and somebody uses
@@ -27,6 +28,8 @@ public final class RoadWatch {
     static final long EACH_MS = 200;
     private static final int REST = 19;
 
+    /** In ms; measures the work. */
+    private final LongSupplier clock;
     private final AtomicBoolean busy = new AtomicBoolean();
     private volatile long nextMs = Long.MIN_VALUE;
     /** The result; whoever reads or writes it holds its lock. */
@@ -34,15 +37,19 @@ public final class RoadWatch {
 
     /** Memory only when the car drives. The other fields belong to the one who has set busy. */
     private byte[] grey;
-    private long takenMs, startMs, readNs;
+    private long takenMs, startMs, readMs;
     private GroundView view;
     private LineFinder finder;
     private final LaneWatch lanes = new LaneWatch();
     private final LaneCross cross = new LaneCross();
 
     /** @return null for every other view: only the lens and the place of this one are known */
-    public static RoadWatch of(SourceConfig c) {
-        return c.isRecorder() && c.place == Place.FRONT ? new RoadWatch() : null;
+    public static RoadWatch of(SourceConfig c, LongSupplier clock) {
+        return c.isRecorder() && c.place == Place.FRONT ? new RoadWatch(clock) : null;
+    }
+
+    private RoadWatch(LongSupplier clock) {
+        this.clock = clock;
     }
 
     /** Any thread. */
@@ -76,14 +83,14 @@ public final class RoadWatch {
                 || !busy.compareAndSet(false, true)) return false;
         boolean read = false;
         try {
-            long start = System.nanoTime();
+            long start = clock.getAsLong();
             // From the time when it was due, else the wait for the next picture would make each step longer.
             nextMs = nextMs < now - EACH_MS ? now + EACH_MS : Math.max(nextMs + EACH_MS, now + EACH_MS / 2);
             if (grey == null) grey = new byte[GroundView.FROM_W * (GroundView.BOTTOM - GroundView.TOP)];
             read = frame.greyRows(grey, GroundView.TOP, GroundView.BOTTOM);
             takenMs = frame.takenMs() > 0 ? frame.takenMs() : now;
             startMs = now;
-            readNs = System.nanoTime() - start;
+            readMs = clock.getAsLong() - start;
             return read;
         } finally {
             if (!read) busy.set(false);
@@ -96,7 +103,7 @@ public final class RoadWatch {
 
     /** @param signal where the driver wants to go @return the time that reading and looking took, in ms */
     public long look(Attention signal) {
-        long start = System.nanoTime();
+        long start = clock.getAsLong();
         try {
             if (view == null) {
                 view = new GroundView();
@@ -117,7 +124,7 @@ public final class RoadWatch {
                     marks.number++;
                 }
             }
-            long took = (readNs + System.nanoTime() - start) / 1_000_000;
+            long took = readMs + clock.getAsLong() - start;
             nextMs = Math.max(nextMs, startMs + took * (1 + REST));
             return took;
         } finally {

@@ -133,6 +133,20 @@ public class CameraFeaturesTest {
         assertEquals(AlertLevel.NOTICE, tick.picture(null, 250));
     }
 
+    /** All sides are lost together, and that has a sign and a sound of its own, see Outage. */
+    @Test
+    public void aRecorderWithoutPicturesIsNotToldForEachSide() {
+        tick.sight.motion = new Motion(60, Motion.Choice.NONE);
+        tick.sight.blind = true;
+        for (SourceState s : SourceState.values()) {
+            tick.sight.state = s;
+            assertEquals(s.name(), AlertLevel.NONE, tick.picture(null, 250));
+        }
+        tick.sight.state = SourceState.NOT_RECORDING;
+        tick.sight.blind = false;
+        assertEquals("another camera still sees", AlertLevel.WARNING, tick.picture(null, 250));
+    }
+
     @Test
     public void lossWhileDrivingWarnsForAShortTime() {
         tick.sight.motion = new Motion(60, Motion.Choice.NONE);

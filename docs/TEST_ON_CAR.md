@@ -26,7 +26,7 @@ Note first: player, Android version, number and kind of cameras, camera app of t
 6. Switch the player off and on: Radar must start by itself. Do it once after a few minutes and once after a night: no old picture may be seen, not even for a moment, and within about 15 seconds after the recorder has begun
    the pictures must run. "Detection had a fault" and "Detection is off" must **not** come.
 7. Watch the first seconds after step 4: does Radar close and come back by itself? Some seconds are fine; note it.
-8. Start the engine and open a map or the phone app at once, before the home screen shows Radar. The notification of Radar must come within about 20 seconds, first "Radar is starting", and "Radar is running" only when all four sides are watched.
+8. Start the engine and open a map or the phone app at once, before the home screen shows Radar. The notification of Radar must come within about 20 seconds, first "Radar is starting", and "Radar is switched on" only when all four sides have had their first look. The title on **Live** may say "Radar is running" only while all four are watched.
 Steps 3 and 4 below are then not needed.
 
 ## 3. Cameras
@@ -85,7 +85,7 @@ The model is a general one, so notes about what it misses are the most useful re
 3. Can you read the names in the sun? Are the colours right on the picture?
 4. Does the view go to the rear when you shift to reverse, and back to front? The reversing picture of the car must still come at once and whole.
 5. Leave the page: with Radar still running, does the player feel as before?
-6. Pull the stick out: the pictures must be covered within about a second, the sign "Radar has no pictures" must come, and after about three seconds one tone. Put it back: the sign must go away.
+6. Pull the stick out: the pictures must be covered within about a second, and after about three seconds the sign "Radar has no pictures" must come, with one short sound (in a standing car after 15 seconds). Put it back: the sign must go away.
 
 ## 8. Widget, window, panel
 In all of them: can you read every text from your seat? Note a text that is cut off.

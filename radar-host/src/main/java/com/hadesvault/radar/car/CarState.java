@@ -6,6 +6,7 @@ package com.hadesvault.radar.car;
 
 import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.Watched;
+import com.hadesvault.radar.core.Outage;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -105,10 +106,12 @@ public final class CarState {
 
     /** Radar runs. The view of the inside is left out. */
     CarState(List<Camera> all, Say say) {
-        this(all, say, Turn.NONE);
+        this(all, say, Turn.NONE, null);
     }
 
-    CarState(List<Camera> all, Say say, Turn turn) {
+    /** @param outage how long there has been no picture at all, or null */
+    CarState(List<Camera> all, Say say, Turn turn, Outage.State outage) {
+        watched.outage(outage);
         List<Camera> outside = new ArrayList<>();
         for (Camera c : all) {
             if (c.place == Place.INSIDE) continue;
@@ -182,7 +185,7 @@ public final class CarState {
 
     /** Whether the ground and the cones look the same, so that they need not be drawn again. */
     boolean looksLike(CarState o) {
-        if (o == null || still != o.still || silent() != o.silent() || !around.same(o.around)) return false;
+        if (o == null || still != o.still || silent() != o.silent() || lost() != o.lost() || !around.same(o.around)) return false;
         for (Place p : SIDES) if (!side(p).same(o.side(p))) return false;
         return true;
     }

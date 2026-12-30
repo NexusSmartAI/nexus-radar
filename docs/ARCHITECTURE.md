@@ -156,8 +156,10 @@ The player's recorder writes one H.264 video in a transport stream after the oth
   loop opens a video that goes on again, because its clock may have stood still. `HangWatch` and the engine count only the time awake, and `Nap` keeps such times out of the averages. `DriveTest` plays whole days with all of this.
 - States: `BLOCKED` (permission), `NO_STICK` (see below), `NOT_RECORDING`, `UNAVAILABLE` (cannot be read or another form), `FAILED` (decoder; again after 1, 2, 4 ... 60 s). After three faults Android's own decoder shows only key pictures; after 20 s, then 40, 80 ... s the usual one is tried again, and when it works everything is as before.
 - Without a recorder the folders are looked at every 0.3 s for one minute, then every 2 s. Empty files (0 bytes) are never taken for the newest video.
-- **No pictures at all** (`Outage`, asked with each tick of `Radar`, only for the recorder): 3 s after the last picture `RadarState.outage` is `NO_PICTURES` and stays so until the next one. No side is watched then; a surface shows **one** clear sign for
+- **No pictures at all** (`Outage`, asked with each tick of `Radar`): 3 s after the last picture `RadarState.outage` is `NO_PICTURES` and stays so until the next one. No side is watched then; a surface shows **one** clear sign for
   it, not one for each side. `Sounder.outage()` plays one short sound for each outage: at once while the car surely moves, else after 15 s, because the recorder also ends with the engine, before the player. Stutters within 10 s are one outage.
+  A frozen picture is no picture. There is no sound when a warning about a lost camera has just rung, or when all sources are away for a reason that the driver sees himself (`Outage.away`), for example the reversing view of the car.
+  The views of the recorder are always lost together, so `PictureLost` says nothing for one side then (`Sight.blind`).
   After a start of the player, a sleep or a dark screen there are 45 s without a sign (`STARTING`); meanwhile `NOT_RECORDING` and `NO_STICK` are shown as `OPENING`. After a tap these 45 s are 10 s, and the reason is shown at once.
 - When Android tells that a stick goes, the file is closed at once: Android ends apps that keep one open.
 - `MakerApp` is the one rule for "a player with a 360 app of its maker", for Radar and for a launcher that it is built into.
@@ -187,7 +189,7 @@ One large picture with a box and a name for each found thing, and a small pictur
 - **Boxes on the right place.** The answer of the detector belongs to an older picture than the one on the screen. Drawing that old picture would fit exactly, but it would jump a few times in a second and be later than it has to be. So the
   newest picture is drawn, and the engine keeps the boxes with it: `BoxMover` moves them with each grey picture. The view that stands large (`Radar.watched`) gets such a picture in between the turns of the others (`Turns`), so its boxes are
   about one or two pictures behind at the most. **Only the engine moves boxes.** The live page, the car from above and the panel draw the same `Scene`: `placedMs` is the time of the picture that the places belong to, `seenMs` the
-  last time the detector saw the thing. What was not seen for 1 s gets paler (`Scene.strength`), and after 2.5 s it is left out, for all of them; at once when `BoxMover` has lost it, because then nobody knows where it is. `BoxPlaces` only lets boxes get old: paler from 0.5 s on, gone after 1 s.
+  last time the detector saw the thing. What was not seen for 1 s gets paler (`Scene.strength`), and after 5 s it is left out, for all of them; at once when `BoxMover` has lost it, because then nobody knows where it is. `BoxPlaces` only lets boxes get old: paler from 0.5 s on, gone after 1 s.
 - `NamePlan` places the names: above the box, else inside, below, or at the right end. Never outside of the picture, on another name or under the border of an alert. Without room only the name is left out. The most urgent thing comes first.
 - Colours are those of `Marks`. A near thing without an alert is drawn as "seen". There is no green, because it could be read as "all is well".
 - **Cost.** `ReadPlan`: a large picture at most every 80 ms, a small one every 250 ms, and never more than about a quarter of one core for a picture. The picture is read in its real size, or a half, a third and so on, straight into 16 bits a point
@@ -327,8 +329,8 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
 ### Watched or not: `Watch`, `Watched`
 - `Watch.of(live, banner)` is the one answer for one camera, on every surface: YES, PARTLY (only for a side with several cameras), STARTING or NOT. A live picture that is looked at too seldom, or not at all, is NOT.
 - `Watched.of(state)` has it for each side and gives the title: `Names.title`. The title says that Radar is running only when nothing is missing. `NO_PICTURES` means that no source has a picture and none is on its way.
+  With `RadarState.outage` this sign waits until there has been no picture for 3 s (before that: "No side is watched now"), and then stays until the first picture, also while Radar opens the video again.
 - The driver sees only these words. The reasons (`Names.of(SourceView)`) stand in the list of the cameras; `Names.help` gives the one thing to do when all sources of the recorder have the same fault, for example "Put the recorder's USB stick in".
-- `outside.Outage` decides about the one tone for `NO_PICTURES`: after 3 s (30 s before the first picture, because the recorder comes late after the start of the player), once until there were pictures for 10 s, and not when an alert has rung for it or the car shows its own reversing view. `RadarService` asks it at each state and calls `Radar.ring()`.
 
 ### The car from above: `car`
 ```

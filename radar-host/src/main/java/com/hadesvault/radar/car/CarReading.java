@@ -30,6 +30,6 @@ public final class CarReading {
                         mine && s.alert.feature == FeatureId.MOVED_NEAR));
             }
         }
-        return new CarState(cameras, say, s.turn);
+        return new CarState(cameras, say, s.turn, s.outage);
     }
 }

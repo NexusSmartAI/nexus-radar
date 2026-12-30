@@ -8,13 +8,19 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.source.SourceState;
+
 import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
 
 public class OutageTest {
     private static final long TICK = 250;
     private final Outage o = new Outage();
     private long now = 1_000_000;
     private long picture = Long.MIN_VALUE / 2;
+    private boolean known;
     private int sounds;
     private long soundAt;
 
@@ -23,7 +29,7 @@ public class OutageTest {
         for (long end = now + ms; now < end; ) {
             now += TICK;
             if (pictures) picture = now;
-            if (!o.look(now, picture, moving, awake)) continue;
+            if (!o.look(now, picture, moving, awake, known)) continue;
             sounds++;
             soundAt = now;
         }
@@ -139,5 +145,29 @@ public class OutageTest {
         run(120_000, false, true, true);
         assertEquals(Outage.State.NONE, o.state());
         assertEquals(0, sounds);
+    }
+
+    @Test
+    public void silentWhenTheDriverKnowsItAlready() {
+        drive();
+        known = true;
+        run(Outage.LIMIT_MS + 1000, false, true, true);
+        assertEquals("the sign stands there all the same", Outage.State.NO_PICTURES, o.state());
+        known = false;
+        run(60_000, false, true, true);
+        assertEquals("a warning has rung for it", 0, sounds);
+        run(Outage.STEADY_MS + 1000, true, true, true);
+        run(5000, false, true, true);
+        assertEquals("the next one", 1, sounds);
+    }
+
+    @Test
+    public void theReversingViewOfTheCarIsNoFault() {
+        assertTrue(Outage.away(Arrays.asList(SourceState.IN_USE, SourceState.PAUSED)));
+        assertTrue("a 360 window that was closed", Outage.away(Collections.singletonList(SourceState.NOT_SHOWN)));
+        assertFalse("one of them has a fault of its own", Outage.away(Arrays.asList(SourceState.LOST, SourceState.FAILED)));
+        assertFalse(Outage.away(Arrays.asList(SourceState.NO_STICK, SourceState.NOT_RECORDING)));
+        assertFalse(Outage.away(Collections.singletonList(SourceState.RUNNING)));
+        assertFalse(Outage.away(Collections.emptyList()));
     }
 }

@@ -53,7 +53,6 @@ public final class RadarService extends Service {
     /** Only for the set-up. */
     private boolean setUp;
     private boolean setUpOver;
-    private final Outage outage = new Outage();
     private WidgetFeeder widget;
     private FloatingWindow window;
     private Notices.Face face;
@@ -349,7 +348,6 @@ public final class RadarService extends Service {
             stopSelf();
             return;
         }
-        if (outage.rings(s, SystemClock.elapsedRealtime())) Radar.get(this).ring();
         showFace(Notices.Face.of(s));
         // Made once for both, and only when one of them is there.
         Shown[] made = new Shown[1];

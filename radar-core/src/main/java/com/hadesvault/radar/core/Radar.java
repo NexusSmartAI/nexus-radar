@@ -123,8 +123,9 @@ public final class Radar {
     private volatile long publishedMs;
     private final Outage outage = new Outage();
     private final PowerManager power;
-    /** Time of the newest picture of any source. */
+    /** Time of the newest picture of any source, and of the last one that was not frozen. */
     private volatile long pictureMs = Long.MIN_VALUE / 2;
+    private long goodMs = Long.MIN_VALUE / 2;
 
     private Radar(Context app) {
         context = app;
@@ -295,11 +296,6 @@ public final class Radar {
     /** What the driver says about the car's movement; it is not saved. */
     public void choose(Motion.Choice choice) {
         setMotion(motion.withChoice(choice));
-    }
-
-    /** For what is no alert of one camera: no picture at all. The caller decides how often. Main thread. */
-    public void ring() {
-        if (running && !settings.muted) sounder.play(AlertLevel.WARNING);
     }
 
     // --- Watching
@@ -614,19 +610,23 @@ public final class Radar {
         if (!now.equals(attention)) attention = now;
     }
 
-    /** Only for the video of the recorder: cameras close for good reasons too, for example for a reversing view. */
+    /** For the one sign and the one sound when no side is watched, whatever the pictures come from. */
     private void lookForOutage() {
-        long now = SystemClock.elapsedRealtime();
-        boolean recorder = trial == null && !open.isEmpty();
-        for (SourceConfig c : open) recorder &= c.isRecorder();
-        if (!recorder) {
+        if (trial != null || open.isEmpty()) {
             outage.end();
             return;
         }
+        long now = SystemClock.elapsedRealtime();
+        if (engine.pictures()) goodMs = pictureMs;
         // The sources have changed while Radar runs. That is a tap in the settings.
         if (!outage.watches()) outage.begin(now, true);
         long lasted = outage.lasts(now);
-        boolean sound = outage.look(now, pictureMs, motion.moving(), power == null || power.isInteractive());
+        Alert alert = engine.alert();
+        boolean rung = alert.feature == FeatureId.PICTURE_LOST && alert.level.compareTo(AlertLevel.WARNING) >= 0;
+        List<SourceState> states = new ArrayList<>(open.size());
+        for (SourceConfig c : open) states.add(engine.sourceState(c.id));
+        boolean sound = outage.look(now, goodMs, motion.moving(), power == null || power.isInteractive(),
+                rung || Outage.away(states));
         long lasts = outage.lasts(now);
         if (lasted == 0 && lasts > 0) Stats.get().event("no_pictures");
         else if (lasted > 0 && outage.state() == Outage.State.NONE) Stats.get().event("pictures_again_after_" + lasted / 1000 + "_s");

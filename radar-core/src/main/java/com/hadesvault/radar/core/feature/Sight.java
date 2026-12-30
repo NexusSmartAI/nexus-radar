@@ -28,6 +28,8 @@ public final class Sight {
     public long keepMs = Tracker.KEEP_MS;
     /** GREY_W * GREY_H brightness values 0 to 255, upright and row by row; null on a tick. The whole picture is stretched to it. */
     public byte[] grey;
+    /** All views come from the video of the recorder, and it gives no pictures now. */
+    public boolean blind;
     /** The lines of the own lane; null when nobody looks for them in this view. */
     public RoadMarks road;
 }

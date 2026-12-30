@@ -22,7 +22,10 @@ public class LanesTest {
     private final DrawnRoad road = new DrawnRoad(GroundView.DOWN);
     private final GroundView view = new GroundView();
     private final LineFinder finder = new LineFinder();
-    private final RoadWatch watch = RoadWatch.of(SourceConfig.recorder(Place.FRONT));
+    /** What one look costs. */
+    private long work;
+    private long worked;
+    private final RoadWatch watch = RoadWatch.of(SourceConfig.recorder(Place.FRONT), () -> worked += work);
     private long now = 100_000;
 
     private int paint(DrawnRoad r) {
@@ -49,12 +52,11 @@ public class LanesTest {
         return watch.take(r, motion, reversing, true, true, at);
     }
 
-    /** One look, 200 ms after the last one. */
+    /** One look, 300 ms after the last one. */
     private RoadMarks look(DrawnRoad r, Attention signal) {
         now += RoadWatch.EACH_MS;
         assertTrue(take(r.taken(now), DRIVING, false, now));
         watch.look(signal);
-        // The clock of the test is not the one that measures the work.
         now += 100;
         return marks();
     }
@@ -150,8 +152,20 @@ public class LanesTest {
         assertFalse("nothing old stays", marks().any());
         assertFalse(take(road, Motion.UNKNOWN, false, now + 1000));
         assertFalse(take(road, DRIVING, true, now + 1000));
-        assertNull(RoadWatch.of(SourceConfig.recorder(Place.REAR)));
-        assertNull(RoadWatch.of(new SourceConfig("cam:0")));
+        assertNull(RoadWatch.of(SourceConfig.recorder(Place.REAR), () -> 0));
+        assertNull(RoadWatch.of(new SourceConfig("cam:0"), () -> 0));
+    }
+
+    @Test
+    public void restsLongerWhenALookCostsMore() {
+        look(road.line(-4).line(3), Attention.NONE);
+        work = 10;
+        now += RoadWatch.EACH_MS;
+        long start = now;
+        assertTrue(take(road, DRIVING, false, now));
+        assertEquals("reading and looking", 20, watch.look(Attention.NONE));
+        assertFalse(take(road, DRIVING, false, start + 399));
+        assertTrue("a twentieth of one core", take(road, DRIVING, false, start + 400));
     }
 
     @Test
