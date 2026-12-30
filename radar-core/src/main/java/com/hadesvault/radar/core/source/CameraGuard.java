@@ -22,8 +22,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The only place in Radar where a camera is opened, so nothing can go around its rules: never on a player with a 360 app of
- * its maker, never again on a player whose camera service has crashed after our opening, and not while another app uses any
- * camera, because nobody knows whether this player can share them. Any thread.
+ * its maker, never on an unknown player before its owner has chosen it after a warning, never again on a player whose camera
+ * service has crashed after our opening, and not while another app uses any camera, because nobody knows whether this player
+ * can share them. Any thread.
  */
 public final class CameraGuard {
     private static final String CRASHED = "crashed_on";
@@ -49,9 +50,14 @@ public final class CameraGuard {
         return one;
     }
 
-    /** Cameras can never be used directly on this player. Read by the pages too, so that they do not offer them. */
+    /** Cameras may not be used directly on this player now. Read by the pages too, so that they do not offer them. */
     public static boolean forbidden(Context c) {
-        return MakerApp.find(c) != null || of(c).hasCrashed();
+        return !rule(c).open();
+    }
+
+    /** The same with the reason. Also for a launcher that Radar is built into, in its own process. */
+    public static CameraRule rule(Context c) {
+        return CameraRule.of(MakerApp.find(c) != null, of(c).hasCrashed(), CameraConsent.given(c), () -> LooksLike360.any(c));
     }
 
     private boolean hasCrashed() {
