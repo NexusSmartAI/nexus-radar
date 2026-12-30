@@ -19,6 +19,11 @@ public final class BoxMover {
     private static final float BETTER = 0.8f;
     /** Average miss of a point above which the thing has changed too much, or is hidden. */
     private static final int MOST_MISS = 30;
+    /**
+     * The same as a share of the detail of the thing. With all of it a box soon settles on the road or a wall and counts as
+     * followed. Measured with replayed drives: 0.7 leaves fewer wrong marks, but hides more real things; for faster looks.
+     */
+    private static final float MOST_OF_DETAIL = 0.8f;
     /** Below this difference between its points a thing has no pattern that could be followed. */
     private static final int LEAST_DETAIL = 6;
 
@@ -72,7 +77,7 @@ public final class BoxMover {
                 by = y;
             }
         }
-        lost = best > count * Math.min(MOST_MISS, detail);
+        lost = best > count * Math.min(MOST_MISS, MOST_OF_DETAIL * detail);
         if (lost || best > BETTER * still) return false;
         dx = (float) bx / width;
         dy = (float) by / height;
@@ -124,8 +129,18 @@ public final class BoxMover {
         return sum;
     }
 
-    /** A new answer of the detector belongs to an older picture; afterwards it fits to the newest one. */
-    public void move(byte[] before, byte[] now, Detection d) {
+    /**
+     * New answers of the detector belong to an older picture; afterwards they fit to the newest one. What was lost on the way
+     * is left out: nobody knows where it is now, and its old place is mostly empty road.
+     */
+    public void move(byte[] before, byte[] now, PostProcess answers) {
+        for (int i = answers.count - 1; i >= 0; i--) {
+            move(before, now, answers.found[i]);
+            if (lost) answers.remove(i);
+        }
+    }
+
+    void move(byte[] before, byte[] now, Detection d) {
         if (!find(before, now, d.left, d.top, d.right, d.bottom)) return;
         d.left = PostProcess.clamp(d.left + dx);
         d.right = PostProcess.clamp(d.right + dx);

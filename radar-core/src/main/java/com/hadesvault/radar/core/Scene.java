@@ -13,8 +13,6 @@ import com.hadesvault.radar.core.feature.AlertLevel;
 public final class Scene {
     /** What the detector has not seen for so long is shown nowhere, although its box still moves with the picture. */
     static final long UNSEEN_MS = Engine.MAX_RESULT_MS;
-    /** The same for something that has left its place and that nobody can follow: its box would soon stand on an empty road. */
-    static final long LOST_MS = 500;
     /** From this age of the last look that saw a thing on its box gets paler, up to {@link #UNSEEN_MS}. */
     static final long PALE_MS = 1000;
     private static final float PALEST = 0.35f;
@@ -39,7 +37,8 @@ public final class Scene {
         int n = 0;
         for (int i = 0; i < tracker.count; i++) {
             Track t = tracker.tracks[i];
-            if (!t.shown || takenMs - t.lastMs > (t.lost ? LOST_MS : UNSEEN_MS)) continue;
+            // What has left its place and cannot be followed goes at once: its box would stand on an empty road.
+            if (!t.shown || t.lost || takenMs - t.lastMs > UNSEEN_MS) continue;
             int at = n++;
             for (; at > 0 && moreUrgent(t, order[at - 1]); at--) order[at] = order[at - 1];
             order[at] = t;

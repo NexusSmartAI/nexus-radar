@@ -45,7 +45,8 @@ Not in this version, because tests with real recordings failed: a search of our 
 Alerts: one at a time, the most urgent first; border and place sign plus short tone; cool-down; tones by urgency; mute. Thresholds in one documented file.
 
 **Names.** An exact name is shown only when it is likely right. Else the word of the group: Vehicle, Animal, Road sign, Object. A wrong exact name is worse than a plain one. Vehicle and Animal count for alerts like
-their group; when it can be a two-wheeler, the careful limits count. A plain Object is shown only near and in the way (2.5 m before and behind, 1.8 m beside), and like a sign it never gives an alert. A measured size that does not fit takes an exact name away. Low obstacle needs a model with such classes.
+their group; when it can be a two-wheeler, the careful limits count. A plain Object is shown only near and in the way (2.5 m before and behind, 1.8 m beside), and like a sign it never gives an alert. A measured size that does not fit takes an exact name away.
+Names that make no sense on a road (elephant, bear, zebra, giraffe) are not said: such a thing is an Animal, and after 10 s without moving an Object that keeps its mark. A surely seen thing is never left out because its kind is not sure. Low obstacle needs a model with such classes.
 
 ## Ways to use it
 1. Full app: one large live picture with a box and a name for each found thing, and all views as small pictures to choose from; or all pictures side by side; or the car from above; status and alerts.

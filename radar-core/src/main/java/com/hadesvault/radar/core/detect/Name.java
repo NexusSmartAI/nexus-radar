@@ -20,6 +20,8 @@ final class Name {
     private static final float AGAINST = 1.5f;
     /** So many more looks must see another group. */
     private static final int OTHER = 2;
+    /** So many looks in a row must see only a person before a two-wheeler that was never surely seen is forgotten: he only walked past it. */
+    private static final int WALKS = 3;
     /** After looks that saw a two-wheeler, so many times more looks without one are needed before the careful limits end. */
     private static final float CYCLE_FADES = 1 / 3f;
     private static final float CYCLE_MOST = 2, CYCLE_LEAST = 0.3f;
@@ -31,9 +33,12 @@ final class Name {
     /** How much says that it can be a two-wheeler. */
     private float cycle;
     private int others;
+    /** The two-wheeler was only seen weakly below a person. */
+    private boolean weak;
 
-    /** The first look. */
-    Kind begin(Kind k) {
+    /** The first look. @param rider named after a two-wheeler that was only seen weakly */
+    Kind begin(Kind k, boolean rider) {
+        weak = rider;
         others = 0;
         // A two-wheeler has its name at once, and keeps it when the next look sees less.
         votes = k.plain() ? 0 : k.group == Kind.Group.CYCLE ? LOST + PLAIN : 1;
@@ -43,8 +48,12 @@ final class Name {
         return shown = k.group == Kind.Group.VEHICLE ? rolling() : k;
     }
 
+    Kind begin(Kind k) {
+        return begin(k, false);
+    }
+
     Kind look(Kind k) {
-        return look(k, false, false);
+        return look(k, false, false, false);
     }
 
     /**
@@ -52,13 +61,15 @@ final class Name {
      *
      * @param notCar its size rules out a car
      * @param notBig its size rules out a bus and a lorry
+     * @param rider  as at {@link #begin(Kind, boolean)}
      * @return the word for it from now on
      */
-    Kind look(Kind k, boolean notCar, boolean notBig) {
+    Kind look(Kind k, boolean notCar, boolean notBig, boolean rider) {
         // It has gone on; that nobody could say what it is at this look says nothing.
         if (k.group == Kind.Group.THING && k.plain() && shown != k) return shown;
         if (k.rolls() && shown.rolls()) {
             others = 0;
+            weak &= rider;
             // A single sure two-wheeler is enough: called a bus it would lose the careful limits.
             boolean against = k.group == Kind.Group.CYCLE && guess != null && guess.group == Kind.Group.VEHICLE;
             roll(k, against || (guess == Kind.CAR ? notCar : (guess == Kind.BUS || guess == Kind.TRUCK) && notBig));
@@ -68,12 +79,12 @@ final class Name {
             show(LOST, Kind.plain(k.group));
         } else if (shown == Kind.OBJECT || shown == Kind.PERSON && k.group == Kind.Group.CYCLE) {
             // Now it is known; and a person with a two-wheeler is a rider.
-            begin(k);
+            begin(k, rider);
         } else if (shown.group == Kind.Group.CYCLE && k == Kind.PERSON) {
             // Only the rider was seen this time.
-            return shown;
+            if (weak && ++others >= WALKS) begin(k);
         } else if (++others >= OTHER) {
-            begin(k);
+            begin(k, rider);
         }
         return shown;
     }

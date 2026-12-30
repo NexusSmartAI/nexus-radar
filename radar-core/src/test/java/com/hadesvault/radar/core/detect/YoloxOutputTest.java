@@ -5,6 +5,8 @@
 package com.hadesvault.radar.core.detect;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 
 import org.junit.Test;
@@ -66,6 +68,39 @@ public class YoloxOutputTest {
         float least = 1;
         for (Detection d : out) least = Math.min(least, d.score);
         assertEquals(0.6f, least, 1e-4);
+    }
+
+    @Test
+    public void aPersonLearnsOfTheWeakTwoWheelerBelow() throws DetectorException {
+        put(200, 100, 40, 80, 0, 0.9f, 0.8f);
+        put(200, 118, 36, 50, 1, 0.1f, 0.6f);
+        assertEquals("the weak one is not handed on", 1, read(416, 416));
+        assertSame(Kind.PERSON, out[0].kind);
+        assertSame(Kind.BICYCLE, out[0].cycle);
+        put(200, 118, 36, 50, 1, 0.1f, 0.4f);
+        assertEquals(1, read(416, 416));
+        assertNull("too weak", out[0].cycle);
+        put(200, 118, 36, 50, 1, 0, 0);
+        put(300, 118, 36, 50, 1, 0.1f, 0.6f);
+        assertEquals(1, read(416, 416));
+        assertNull("beside him", out[0].cycle);
+    }
+
+    @Test
+    public void ofManyWeakOnesTheSurestCount() throws DetectorException {
+        put(20, 300, 30, 60, 0, 0.9f, 0.8f);
+        for (int i = 0; i < 60; i++) put(100 + i % 15 * 20, 20 + i / 15 * 32, 10, 10, 1, 0.1f, 0.6f);
+        put(20, 314, 30, 40, 1, 0.15f, 0.9f);
+        assertEquals(1, read(416, 416));
+        assertSame(Kind.BICYCLE, out[0].cycle);
+        assertEquals("a car never gets one", 2, readCar());
+    }
+
+    private int readCar() throws DetectorException {
+        put(20, 250, 30, 60, 2, 0.9f, 0.7f);
+        int n = read(416, 416);
+        for (int i = 0; i < n; i++) if (out[i].kind != Kind.PERSON) assertNull(out[i].cycle);
+        return n;
     }
 
     @Test

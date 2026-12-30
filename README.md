@@ -95,7 +95,7 @@ Written, but so far tried only in tests on a PC. These work with ordinary image 
 **Experimental**, because they need the detection model:
 
 - a symbol on each person, vehicle or animal that is found: walking person, bicycle, motorcycle, car, bus, lorry, train, dog,
-  cat, cow, elephant, horse or sheep. When it is not sure which one, the plain word Vehicle, Animal, Road sign or Object;
+  cat, cow, horse or sheep. When it is not sure which one, the plain word Vehicle, Animal, Road sign or Object;
   a three-wheeler is a Vehicle until a model is trained for it
 - people, animals and vehicles close to the car, and crossing traffic while reversing
 - a vehicle beside you, and traffic from behind before you open a door

@@ -97,6 +97,14 @@ public class NamingTest {
     }
 
     @Test
+    public void animalsThatStandOnNoRoad() {
+        LabelMap all = LabelMap.parse("person\nElephant\ncow\nzebra\ndog\nbear\ngiraffe\nteddy bear");
+        boolean[] odd = {false, true, false, true, false, true, true, false};
+        for (int i = 0; i < odd.length; i++) assertEquals(all.name(i), odd[i], all.odd(i));
+        assertEquals("a thing without a name", false, all.odd(-1));
+    }
+
+    @Test
     public void whatAModelKnows() {
         assertEquals(false, LABELS.knowsTheRoads);
         assertEquals(false, LABELS.knowsLowThings);

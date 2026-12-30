@@ -932,7 +932,7 @@ public final class Engine {
             if (wide != null) straighten(wide);
             // The answer belongs to the picture of the look; meanwhile newer ones have come.
             boolean newer = shot.hasGrey && s.grey != null && s.greyMs >= now - FOLLOW_MS;
-            for (int i = 0; newer && i < post.count; i++) mover.move(shot.grey, s.grey, post.found[i]);
+            if (newer) mover.move(shot.grey, s.grey, post);
             if (shot.hasGrey) s.stir.looked(shot.grey);
             long gap = s.answeredMs == 0 ? 0 : now - s.answeredMs;
             pace(s, shot, now);

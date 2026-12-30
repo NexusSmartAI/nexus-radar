@@ -17,6 +17,13 @@ final class YoloxOutput {
     private static final int BEFORE_CLASSES = 5;
     /** Less sure answers are not handed on. Below the lowest value of the settings, see RadarSettings.minScore. */
     static final float FLOOR = 0.2f;
+    /**
+     * Below a rider the model often sees the two-wheeler only so surely. With less, too many people on foot would get one.
+     * Measured, see MODEL_CARD.md.
+     */
+    static final float WEAK = 0.05f;
+    /** So many of these are remembered. They only say something about a person and are never handed on. */
+    private static final int MOST_WEAK = 32;
     /** Bigger sizes are far outside of every picture, and the exponential must stay a usable number. */
     private static final float MAX_LOG = 10;
 
@@ -24,6 +31,7 @@ final class YoloxOutput {
     private final int inputHeight;
     private final int lineLength;
     private final Naming naming;
+    private final Detection[] weak = Detection.array(MOST_WEAK);
     final int lines;
 
     YoloxOutput(int inputWidth, int inputHeight, LabelMap labels) {
@@ -49,6 +57,7 @@ final class YoloxOutput {
     int read(FloatBuffer answer, int width, int height, Detection[] out) throws DetectorException {
         if (answer.limit() != lines * lineLength) throw new DetectorException("output size");
         int found = 0;
+        int cycles = 0;
         int line = 0;
         for (int step : STEPS) {
             int columns = inputWidth / step;
@@ -58,7 +67,17 @@ final class YoloxOutput {
                     int at = line * lineLength;
                     float object = answer.get(at + 4);
                     if (Float.isNaN(object)) throw new DetectorException("output values");
-                    if (object < FLOOR) continue; // Nothing is surer than that there is a thing at all.
+                    if (object < WEAK) continue; // Nothing is surer than that there is a thing at all.
+                    float cycle = object * naming.cycle(answer, at + BEFORE_CLASSES);
+                    if (cycle >= WEAK) {
+                        boolean room = cycles < weak.length;
+                        int to = room ? cycles++ : weakest(weak);
+                        if (room || weak[to].score < cycle) {
+                            put(weak[to], answer, at, column, row, step, width, height, naming.label, cycle);
+                            weak[to].kind = naming.kind;
+                        }
+                    }
+                    if (object < FLOOR) continue;
                     naming.read(answer, at + BEFORE_CLASSES, object);
                     float score = object * naming.sure;
                     if (naming.kind == null || !(score >= FLOOR)) continue;
@@ -75,7 +94,19 @@ final class YoloxOutput {
                 }
             }
         }
+        for (int i = 0; i < found; i++) {
+            if (out[i].kind == Kind.PERSON) out[i].cycle = below(out[i], cycles);
+        }
         return found;
+    }
+
+    /** @return the surest of the weakly seen two-wheelers that this person can sit on, or null */
+    private Kind below(Detection person, int cycles) {
+        Detection best = null;
+        for (int i = 0; i < cycles; i++) {
+            if ((best == null || weak[i].score > best.score) && PostProcess.sits(person, weak[i])) best = weak[i];
+        }
+        return best == null ? null : best.kind;
     }
 
     private static int weakest(Detection[] out) {
