@@ -10,6 +10,7 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 
+import com.hadesvault.radar.RadarNeeds;
 import com.hadesvault.radar.host.R;
 
 /** Who made the app, and the notices. Inside a launcher only the notices: name and version are on its own page. */
@@ -24,8 +25,10 @@ final class AboutPage extends Page {
         if (MainActivity.host().ownApp()) app(l);
         else Look.add(l, Look.title(a, R.string.about_title));
         part(l, R.string.about_aid_title, R.string.notice_text);
-        part(l, R.string.setup_reverse_title, R.string.reverse_warning);
-        part(l, R.string.about_privacy_title, R.string.notice_privacy);
+        // As in the first notice: nothing about opening cameras where Radar opens none.
+        boolean recorder = RadarNeeds.readsRecorder(a);
+        if (!recorder) part(l, R.string.setup_reverse_title, R.string.reverse_warning);
+        part(l, R.string.about_privacy_title, recorder ? R.string.notice_recorder : R.string.notice_privacy);
         part(l, R.string.about_model_title, R.string.about_model);
         part(l, R.string.about_permissions_title, R.string.about_permissions);
         LinearLayout licence = part(l, R.string.about_licence_title, R.string.about_licence);

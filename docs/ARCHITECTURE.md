@@ -302,7 +302,7 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
 - `Watch.of(live, banner)` is the one answer for one camera, on every surface: YES, PARTLY (only for a side with several cameras), STARTING or NOT. A live picture that is looked at too seldom, or not at all, is NOT.
 - `Watched.of(state)` has it for each side and gives the title: `Names.title`. The title says that Radar is running only when nothing is missing. `NO_PICTURES` means that no source has a picture and none is on its way.
 - The driver sees only these words. The reasons (`Names.of(SourceView)`) stand in the list of the cameras; `Names.help` gives the one thing to do when all sources of the recorder have the same fault, for example "Put the recorder's USB stick in".
-- `outside.Outage` decides about the one tone for `NO_PICTURES`: after 3 s, once until there were pictures for 10 s, and not when an alert has rung for it or the car shows its own reversing view. `RadarService` asks it at each state and calls `Radar.ring()`.
+- `outside.Outage` decides about the one tone for `NO_PICTURES`: after 3 s (30 s before the first picture, because the recorder comes late after the start of the player), once until there were pictures for 10 s, and not when an alert has rung for it or the car shows its own reversing view. `RadarService` asks it at each state and calls `Radar.ring()`.
 
 ### The car from above: `car`
 ```

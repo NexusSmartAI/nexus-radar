@@ -22,7 +22,7 @@ public class OutageTest {
     /** Four times a second, as Radar does. @return how often it rang */
     private int go(boolean none, boolean told, long ms) {
         int rang = 0;
-        for (long end = now + ms; now < end; now += 250) if (outage.rings(none, told, now)) rang++;
+        for (long end = now + ms; now < end; now += 250) if (outage.rings(!none, false, told, now)) rang++;
         return rang;
     }
 
@@ -38,19 +38,30 @@ public class OutageTest {
 
     @Test
     public void aPictureThatComesAndGoesIsOneFault() {
-        int rang = 0;
+        int rang = go(false, false, 1000);
         for (int i = 0; i < 20; i++) rang += go(true, false, 5000) + go(false, false, 2000);
         assertEquals(1, rang);
     }
 
     @Test
     public void aRadarThatNeverHadAPictureRingsToo() {
+        assertEquals("the recorder needs time after the start of the player", 0, go(true, false, Outage.START_MS));
         assertEquals(1, go(true, false, 5000));
     }
 
     @Test
+    public void aPictureOnItsWayIsNoPictureYet() {
+        for (int i = 0; i < 20; i++) assertFalse("opening", outage.rings(false, true, false, now += 250));
+        assertEquals("the stick is not there yet", 0, go(true, false, 20_000));
+        go(false, false, 1000);
+        go(true, false, 2000);
+        assertFalse("it opens again", outage.rings(false, true, false, now += 2000));
+        assertTrue(outage.rings(false, false, false, now += 250));
+    }
+
+    @Test
     public void silentWhenTheDriverKnowsItAlready() {
-        assertFalse(outage.rings(true, true, now));
+        assertFalse(outage.rings(false, false, true, now));
         assertEquals("the alert has rung for it", 0, go(true, false, 60_000));
         go(false, false, Outage.OVER_MS + 1000);
         assertTrue(go(true, false, 10_000) == 1);

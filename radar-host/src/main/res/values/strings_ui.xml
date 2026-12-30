@@ -186,6 +186,7 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="set_floating_refused">Android does not allow it yet. Switch it off and on again to open the Android settings.</string>
     <string name="set_start">Start with the car</string>
     <string name="set_start_text">Starts Radar when the player starts, if the player tells its apps. An allowed launcher can then start Radar too. Not for a part of the screen, because Android asks each time.</string>
+    <string name="set_start_recorder">Starts Radar when the player starts. It reads the video of the player\'s recorder and opens no camera.</string>
     <string name="set_start_tap">This Android version needs a tap: a notification appears when the player starts.</string>
 
     <string name="set_start_check">First test the reversing camera of the car. While parked, with your foot on the brake: start Radar here, then shift to reverse several times. Did the whole reversing picture come at once, every time?</string>
