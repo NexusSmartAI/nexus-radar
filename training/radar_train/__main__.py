@@ -7,8 +7,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import (crop, detect, export, free_shape, importer, labels, lanes, moments, prepare, privacy, progress, report, split,
-               suggest, train, weights)
+from . import (apply, crop, detect, export, free_shape, importer, join, labels, lanes, moments, prepare, privacy, progress, report,
+               sheets, split, suggest, teacher, train, weights)
 from .common import REPO, TRAINING, Problem, data_dir
 
 
@@ -30,9 +30,20 @@ def parser():
     c.add_argument("--trial", required=True, help="short name of this trial, for example car1")
     c.add_argument("--each", type=float, default=0, help="also one picture of all views each so many seconds")
     c.add_argument("--most", type=int, default=500, help="so many notes of Radar at most")
+    c.add_argument("--keep-still", action="store_true", help="also regular pictures in which nothing has moved")
     c = s.add_parser("suggest", help="let the model of the app look carefully and suggest boxes")
     c.add_argument("--model", type=Path, default=suggest.MODEL)
     c.add_argument("--jobs", type=int, help="programs side by side")
+    c = s.add_parser("look", help="let a large model, D-FINE-X, look at the strips")
+    c.add_argument("--source", type=Path, required=True, help="folder with the source of D-FINE")
+    c.add_argument("--weights", type=Path, required=True, help="dfine_x_coco.pth")
+    s.add_parser("names", help="learn three-wheeler and van from data/named.jsonl, for the suggestions")
+    s.add_parser("join", help="join the large model with suggest, for the sheets")
+    s.add_parser("sheets", help="draw six strips on each sheet, for checking by eye")
+    c = s.add_parser("apply", help="check the corrections of the sheets and write the labels")
+    c.add_argument("--only", nargs="+", type=int, help="numbers of sheets")
+    c.add_argument("--show", action="store_true", help="also draw these sheets as they are now, into data/corrected")
+    c.add_argument("--check", action="store_true", help="write no labels")
     s.add_parser("count", help="how many of each class are there, and what is too rare")
     c = s.add_parser("next", help="put the pictures to draw next into data/next")
     c.add_argument("--count", type=int, default=100)
@@ -83,9 +94,19 @@ def do(a):
     if a.step == "crop":
         return crop.run(data, a.views, a.drop_labels)
     if a.step == "moments":
-        return moments.run(data, a.videos, a.log, a.trial, a.each, a.most)
+        return moments.run(data, a.videos, a.log, a.trial, a.each, a.most, a.keep_still)
     if a.step == "suggest":
         return suggest.run(data, a.model, a.jobs)
+    if a.step == "look":
+        return teacher.run(data, a.source, a.weights)
+    if a.step == "names":
+        return join.learn_names(data)
+    if a.step == "join":
+        return join.run(data)
+    if a.step == "sheets":
+        return sheets.run(data)
+    if a.step == "apply":
+        return apply.run(data, a.only, a.show, a.check)
     if a.step == "count":
         return progress.count(data)
     if a.step == "next":

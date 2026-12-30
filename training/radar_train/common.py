@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import time
 import warnings
 from pathlib import Path
 
@@ -101,7 +102,13 @@ def write_bytes(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(data)
-    os.replace(tmp, path)
+    for wait in (0.1, 0.5, 2, 5, None):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:  # Windows, while another program reads the old file, such as a virus scanner.
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def write_text(path, text):

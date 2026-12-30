@@ -19,6 +19,13 @@ UNCLEAR = "unclear"              # painted over: nobody can even tell what kind 
 LABEL_CLASSES = MODEL_CLASSES + SIGN_KINDS + (FACE, PLATE, UNCLEAR)
 PRIVATE = (FACE, PLATE)
 
+# The first round of training with strips learns only these. Everything else is neither labelled nor trained in it: kerbs,
+# poles, walls, signs. "object" is here only what stands in the way or can be moved: cone, bin, barrier post, big stone.
+ROUND_CLASSES = ("person", "bicycle", "motorcycle", "three_wheeler", "car", "van", "truck", "bus", "vehicle", "animal",
+                 "object", UNCLEAR)
+# On the sheets for checking.
+LETTERS = dict(zip(ROUND_CLASSES, ("P", "BI", "M", "3W", "C", "V", "T", "B", "VH", "A", "O", "U")))
+
 VIEWS = ("front", "rear", "left", "right", "top", "inside")
 LIGHTS = ("day", "dusk", "night", "unknown")
 BANDS = ("0-5", "5-15", "15-40", "over_40", "unknown")

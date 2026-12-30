@@ -4,6 +4,10 @@ From pictures recorded in the car to a model in the app. Everything runs on your
 **No model of our own has been trained yet.** The app has a published general one, see [its card](../models/MODEL_CARD.md). What has
 been tried so far is in the last section.
 
+**The labels of the first round were not made by a person.** They were suggested by a larger model and checked by machine-assisted review:
+an AI model looked at each picture and corrected the boxes. This also holds for the test part. So a result with them says how
+well the detector agrees with such labels, not with a person. A person should check at least the test part before anybody relies on the numbers.
+
 ## Rules
 - Pictures show people and number plates. They stay in `training/data/`, which git ignores. Only weights, the model card and numbers are published.
 - Faces and plates are blurred before training. Delete `training/data/` and the ZIP files when the model is finished.
@@ -151,6 +155,44 @@ python -m radar_train check-labels
 If labelImg stops with a `TypeError`, it does not fit this Python; run it with Python 3.9, or take another tool that writes YOLO text files with this class list.
 `FAULT` must be repaired. `LOOK` means that a tag from the car and the boxes do not fit; look again, either may be wrong.
 
+## 5b. The first round: a large model, and sheets instead of labelImg **[PC for training]**
+For many strips at once. D-FINE-X (Apache 2.0, the file trained with COCO only: `dfine_x_coco.pth`) suggests, and the checker sees six strips on
+one sheet and writes only what is wrong.
+```
+python -m radar_train moments --videos E:/nexus-trial-videos --trial car1 --each 6
+python -m radar_train suggest
+python -m radar_train look --source D-FINE --weights dfine_x_coco.pth
+python -m radar_train join
+python -m radar_train sheets
+python -m radar_train apply --show
+```
+- **Write `data/split.json` before `sheets`**, `{"sessions": {"car1-20260101-120000": "test", ...}}` with `train`, `val`, `test`. The test part comes on the first sheets.
+  `day_test` is a second test part whose drive is also in the training, the end of a long drive after a gap. It is weaker proof and is reported apart.
+- `moments --keep-still` also takes pictures in which nothing has moved. For the test part take regular moments with it, all four views:
+  hard cases alone say nothing about a normal drive. `why` in `crops.jsonl` says `regular` or something else.
+- `look` keeps all answers in `data/looked`, `join` puts them together with those of `suggest`. **Where the two disagree about the name, it takes the plain word.**
+  Rare names of COCO that make no sense here, such as train or elephant, become the plain word too.
+- Only these classes: person, bicycle, motorcycle, three_wheeler, car, van, truck, bus, vehicle, animal, object, unclear. `object` is here only something that can be moved or stands in the
+  way: cone, bin, barrier post, big stone. Poles, kerbs, walls and signs are not labelled in this round, so **a model must not be trained with these classes from these labels**.
+  People inside vehicles and the own car are not labelled. Rider and two-wheeler stay two boxes.
+- Neither model knows three-wheelers and vans. A box that could be one has a mark, such as `7 VH?3W/V`. With `data/named.jsonl`, lines like `{"id": "...", "box": [...], "name": "van"}`
+  for some hundred vehicles **of the training part**, `names` learns to suggest these names, too. `nothing` is a name as well, for walls and shadows. It prints how often it is right.
+- `sheets` writes `sheet-0012.jpg` with boxes, `sheet-0012-plain.jpg` without, because boxes hide things, and `sheet-0012.json`. Sheets that are there never change.
+
+The corrections, `data/corrections/sheet-0012.json`:
+```
+{"sheet": 12, "checker": "name", "strips": {
+  "1": "ok",
+  "2": "drop",
+  "3": [["delete", 4], ["rename", 5, "van"], ["move", 2, [0.10, 0.35, 0.18, 0.60]], ["add", "car", [0.40, 0.30, 0.50, 0.50]]],
+  "4": "ok", "5": "ok", "6": "ok"}}
+```
+- Each strip must be there. `drop` is for a useless strip. A box is left, top, right, bottom in shares of the strip; the rulers of the sheet without boxes show them.
+- `apply` refuses a wrong number, a class that does not exist, a box that is doubled or far from the one it moves, and says where. With `--check` it writes nothing. `--only 12` takes one sheet.
+- An added or moved box that nearly fits one that the large model had seen, but was not sure of, takes its edges. A last word `"exact"` stops that.
+- `--show` draws the sheets as they are now into `data/corrected`. **Look at them.**
+- `labels/checked_by.jsonl` says who checked each picture, and how.
+
 ## 6. Blur, split, prepare
 ```
 python -m radar_train blur
@@ -252,6 +294,7 @@ Code of this folder: the licence of this repository. Nothing below is copied int
 | Python, numpy, Pillow | all steps | PSF, BSD-3-Clause, MIT-CMU |
 | OpenCV | reading videos, `suggest`, `lanes`; also needed by YOLOX | Apache 2.0 |
 | PyTorch, torchvision | training | BSD-3-Clause |
+| D-FINE, code and `dfine_x_coco.pth` | suggestions, `look` | Apache 2.0 for the repository; nothing separate is stated for the weights. Not the `obj365` and `obj2coco` files |
 | YOLOX, code and published weights | training, suggestions | Apache 2.0 for the repository; nothing separate is stated for the weights |
 | pycocotools | needed by YOLOX | BSD-2-Clause |
 | onnx, ONNX Runtime | export; ONNX Runtime also in the app | Apache 2.0, MIT |

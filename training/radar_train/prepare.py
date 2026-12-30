@@ -13,7 +13,7 @@ from .common import Problem, load_picture, read_json, save_picture, write_json, 
 from .detect import pair
 from .labels import read_checked
 from .privacy import require_blurred
-from .split import PARTS, check_plan
+from .split import LATE, PARTS, check_plan
 
 # "strip": the straight strips of the player's recorder, as the app gives them to the network. "stretch": views of other
 # sources, stretched to a square. One model learns one of them.
@@ -103,7 +103,7 @@ def run(data, views=("front", "rear", "left", "right", "top"), form="strip", few
     new = data / "coco.new"
     shutil.rmtree(new, ignore_errors=True)
     out = {}
-    for part in PARTS:
+    for part in (*PARTS, LATE):
         entries, truth = [], []
         for key in sorted(labels):
             crop, boxes = crops[key], labels[key]
@@ -116,8 +116,10 @@ def run(data, views=("front", "rear", "left", "right", "top"), form="strip", few
             save_picture(Image.fromarray(pixels), new / part / f"{key}.jpg")
             entries.append((f"{key}.jpg", boxes))
             truth.append({"id": key, "session": crop["session"], "view": crop["view"], "light": crop["light"],
-                          "speed_band": crop["speed_band"],
+                          "speed_band": crop["speed_band"], "why": crop.get("why"),
                           "boxes": [list(b) for b in boxes if model_class(b[0])]})
+        if not entries and part == LATE:
+            continue
         if not entries:
             raise Problem(f"There is no picture for {part}. Label more sessions.")
         write_json(new / "annotations" / f"{part}.json", coco(entries, size, instead))
