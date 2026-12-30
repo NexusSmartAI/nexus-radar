@@ -34,17 +34,21 @@ final class FeatureSum {
         }
     }
 
-    /** One number for each group, in its order. */
-    static int[] count(Collection<FeatureStatus> all) {
-        int[] out = new int[Group.values().length];
-        for (FeatureStatus s : all) out[group(s).ordinal()]++;
-        return out;
+    /** Also when a chosen view is missing; the list then names the views that count. */
+    static boolean works(FeatureStatus s) {
+        Group g = group(s);
+        return g == Group.WORKING || g == Group.PARTLY;
     }
 
     static boolean any(Collection<FeatureStatus> all, Reason reason) {
         for (FeatureStatus s : all) {
             if (s.reason == reason) return true;
         }
+        return false;
+    }
+
+    static boolean any(Collection<FeatureStatus> all, Group group) {
+        for (FeatureStatus s : all) if (group(s) == group) return true;
         return false;
     }
 

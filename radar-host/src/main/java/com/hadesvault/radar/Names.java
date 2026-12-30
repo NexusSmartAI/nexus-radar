@@ -48,7 +48,8 @@ public final class Names {
                 : c.getString(R.string.status_not_watched, text, missing);
     }
 
-    private static String places(Context c, Iterable<Place> places) {
+    /** "front, left". */
+    public static String places(Context c, Iterable<Place> places) {
         StringBuilder out = new StringBuilder();
         for (Place p : places) out.append(out.length() == 0 ? "" : ", ").append(c.getString(of(p)));
         return out.toString();
@@ -118,11 +119,6 @@ public final class Names {
     public static String help(Context c, RadarState s) {
         SourceView v = Watched.same(s.sources);
         return v == null || Watch.of(false, v.banner) != Watch.NOT ? "" : c.getString(of(v));
-    }
-
-    /** "Rear: Detection is starting". */
-    public static String at(Context c, SourceView v, String text) {
-        return begin(c.getString(R.string.main_source_state, c.getString(of(v.config.place)), text));
     }
 
     /** For the begin of a line. */
@@ -207,34 +203,6 @@ public final class Names {
     }
 
     /** The same as {@link #of(SourceView)} in one or two words, for small pictures. */
-    public static int brief(Banner b) {
-        switch (b) {
-            case OPENING: return R.string.brief_opening;
-            case RESTING: return R.string.brief_resting;
-            case NO_CAMERA: return R.string.brief_no_camera;
-            case CAMERA_IN_USE: return R.string.brief_in_use;
-            case CAMERA_LOST: return R.string.brief_lost;
-            case CAMERA_LIMIT: return R.string.brief_limit;
-            case CAMERA_PAUSED: return R.string.brief_paused;
-            case CAMERA_BLOCKED: return R.string.brief_blocked;
-            case CAMERA_FAILED: return R.string.brief_failed;
-            case CAMERA_STOPPED: return R.string.brief_frozen;
-            case CAMERA_GUARDED: return R.string.brief_guarded;
-            case NO_STICK: return R.string.brief_no_stick;
-            case NOT_RECORDING: return R.string.brief_not_recording;
-            case SCREEN_AWAY: return R.string.brief_screen_away;
-            case ASK_SCREEN: return R.string.brief_ask_screen;
-            case SCREEN_TAKEN: return R.string.brief_screen_taken;
-            case SOURCE_UNAVAILABLE: return R.string.brief_unavailable;
-            case NOT_AVAILABLE: return R.string.brief_not_available;
-            case DETECTION_OFF: return R.string.brief_detection_off;
-            case STARTING: return R.string.brief_starting;
-            case STOPPED: return R.string.brief_stopped;
-            case TOO_SLOW: return R.string.brief_too_slow;
-            default: return R.string.brief_watching;
-        }
-    }
-
     public static int of(Kind kind) {
         switch (kind) {
             case PERSON: return R.string.kind_person;

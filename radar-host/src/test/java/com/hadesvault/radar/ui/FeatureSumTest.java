@@ -4,7 +4,6 @@
  */
 package com.hadesvault.radar.ui;
 
-import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -42,13 +41,26 @@ public class FeatureSumTest {
     }
 
     @Test
-    public void countsEachFeatureOnce() {
+    public void onlyWhatLooksNowIsInTheListOfWhatWorks() {
+        assertTrue(FeatureSum.works(new FeatureStatus(State.WORKING, Reason.NONE)));
+        assertTrue("with the names of its views", FeatureSum.works(
+                new FeatureStatus(State.WORKING, Reason.NONE, EnumSet.of(Place.REAR), EnumSet.of(Place.LEFT))));
+        for (Reason r : new Reason[]{Reason.WAITS_FOR_SPEED, Reason.WAITS_FOR_REVERSING, Reason.WAITS_FOR_LINES, Reason.TOO_SLOW}) {
+            assertFalse(r.name(), FeatureSum.works(new FeatureStatus(State.WORKING, r)));
+        }
+        for (State s : new State[]{State.NEEDS_SETUP, State.NOT_POSSIBLE, State.STOPPED}) {
+            assertFalse(s.name(), FeatureSum.works(new FeatureStatus(s, Reason.NONE)));
+        }
+    }
+
+    @Test
+    public void looksForAReasonAndForAGroup() {
         List<FeatureStatus> all = Arrays.asList(new FeatureStatus(State.WORKING, Reason.NONE),
-                new FeatureStatus(State.NOT_POSSIBLE, Reason.NO_MODEL), new FeatureStatus(State.NOT_POSSIBLE, Reason.NOT_BUILT),
                 new FeatureStatus(State.NEEDS_SETUP, Reason.NO_VIEW), new FeatureStatus(State.STOPPED, Reason.NO_SPEED));
-        assertArrayEquals(new int[]{1, 0, 1, 1, 2, 0}, FeatureSum.count(all));
         assertTrue(FeatureSum.any(all, Reason.NO_SPEED));
         assertFalse(FeatureSum.any(all, Reason.FAILED));
+        assertTrue(FeatureSum.any(all, Group.NEEDS_SETUP));
+        assertFalse(FeatureSum.any(all, Group.NOT_POSSIBLE));
     }
 
     @Test

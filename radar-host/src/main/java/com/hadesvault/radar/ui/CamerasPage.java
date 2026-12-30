@@ -12,16 +12,20 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.hadesvault.radar.Names;
+import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.host.R;
 import com.hadesvault.radar.core.AutoSetUp;
 import com.hadesvault.radar.core.RadarState;
+import com.hadesvault.radar.core.SourceView;
 import com.hadesvault.radar.core.source.CameraGuard;
 import com.hadesvault.radar.core.source.CameraInfo;
 import com.hadesvault.radar.core.source.MakerApp;
 import com.hadesvault.radar.core.source.SourceConfig;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Lists the cameras and screen parts. A tap opens the set-up of one of them. */
 final class CamerasPage extends Page {
@@ -32,6 +36,9 @@ final class CamerasPage extends Page {
     private CameraEditor editor;
     /** The same for the check of four cameras. */
     private FourCheck four;
+    /** The chosen cameras in the list, and what is written there while Radar does not run. */
+    private final Map<String, Rows.Row> rows = new HashMap<>();
+    private final Map<String, String> texts = new HashMap<>();
     /** The rarely needed things are shown too. */
     private boolean more;
 
@@ -100,7 +107,10 @@ final class CamerasPage extends Page {
 
     @Override
     void show(RadarState state) {
-        if (editor == null && four == null) return;
+        if (editor == null && four == null) {
+            states(state);
+            return;
+        }
         if (state.motion.moving()) {
             leaveEditor();
             a.say(a.getText(R.string.setup_parked));
@@ -111,7 +121,23 @@ final class CamerasPage extends Page {
         }
     }
 
+    /** Here, and only here, the driver reads why a side is not watched. */
+    private void states(RadarState state) {
+        for (Map.Entry<String, Rows.Row> e : rows.entrySet()) {
+            String what = texts.get(e.getKey());
+            SourceView v = state.running ? state.source(e.getKey()) : null;
+            if (v != null) {
+                Watch w = Watch.of(v.live(), v.banner);
+                what += '\n' + (w == Watch.YES ? a.getString(R.string.watch_yes) : w == Watch.STARTING ? a.getString(Names.of(v))
+                        : a.getString(R.string.watch_not_why, a.getString(Names.of(v))));
+            }
+            e.getValue().detail(what);
+        }
+    }
+
     private void showList() {
+        rows.clear();
+        texts.clear();
         list = Look.column(a);
         holder.removeAllViews();
         holder.addView(Look.scroll(list));
@@ -161,8 +187,10 @@ final class CamerasPage extends Page {
             String what = s.isCamera() ? info != null ? name(info) : a.getString(R.string.camera_id, s.cameraId())
                     : a.getString(s.isScreen() ? R.string.setup_screen : R.string.setup_recorder);
             if (s.isCamera() && found != null && info == null) what = a.getString(R.string.setup_gone, what);
-            row.detail(s.checked ? what : a.getString(R.string.setup_unchecked, what));
+            rows.put(s.id, row);
+            texts.put(s.id, s.checked ? what : a.getString(R.string.setup_unchecked, what));
         }
+        states(a.radar().state());
         CameraProposal proposal = known.isEmpty() ? CameraProposal.of(found) : null;
         if (proposal != null) {
             Look.add(list, new Rows.Row(a, R.drawable.ui_ic_view_four, a.getText(R.string.setup_four), null, () -> check(proposal)))

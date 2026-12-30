@@ -35,27 +35,28 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <!-- Live: the words below the icons must stay short. -->
     <string name="start">Start</string>
     <string name="stop">Stop</string>
-    <string name="sound_on">Sound on</string>
-    <string name="sound_off">Sound off</string>
+    <!-- A word at a small drawn switch says what it switches; any other word says what a tap does. -->
+    <string name="switch_on">%1$s, on</string>
+    <string name="switch_off">%1$s, off</string>
+    <string name="sound">Sound</string>
     <string name="sound_failed">No sound</string>
-    <string name="move_none">By speed</string>
     <string name="move_parking">Parking</string>
     <string name="move_reversing">Reversing</string>
-    <string name="view_one">1 picture</string>
-    <string name="view_four">All</string>
+    <string name="view_show_one">Show one</string>
+    <string name="view_show_all">Show all</string>
     <!-- Rear while reversing, the side of the turn signal, else front; or the view that was tapped. -->
-    <string name="view_by_itself">By itself</string>
-    <string name="view_stays">Stays</string>
+    <string name="view_auto">Auto view</string>
     <string name="live_late">%1$s, late</string>
-    <string name="view_car">Car view</string>
-    <string name="view_cameras">Cameras</string>
+    <string name="live_wait">%1$s: waiting for the picture</string>
+    <string name="view_show_car">Show car</string>
+    <string name="view_show_pictures">Show pictures</string>
     <string name="view_next">Next</string>
     <string name="main_no_sources">No camera is set up yet</string>
     <string name="main_no_sources_text">Choose the cameras of this car and tell Radar where they look.</string>
     <string name="main_set_up">Set up cameras</string>
     <string name="main_not_running">Radar is stopped</string>
     <string name="main_start_hint">Nothing is watched. Tap \"Start\".</string>
-    <string name="main_running">Radar is running</string>
+    <string name="show_why">Show why</string>
     <string name="main_running_text">No alert does not mean that nothing is there.</string>
     <string name="main_not_started">Radar could not be started.</string>
     <string name="main_two_texts" translatable="false">%1$s\n\n%2$s</string>
@@ -65,6 +66,9 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="other_radar_open">Show that app</string>
     <string name="no_live_picture">No live picture</string>
 
+    <!-- In the list of the cameras, the only place that says why a side is not watched. -->
+    <string name="watch_yes">Watched now</string>
+    <string name="watch_not_why">Not watched now: %1$s</string>
     <string name="setup_reading">Looking for cameras</string>
     <string name="setup_none">This player gives no camera to other apps.</string>
     <string name="setup_error">The camera list could not be read.</string>
@@ -132,8 +136,12 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="setup_full">Eight cameras are the most. Remove one first.</string>
 
     <string name="features_title">Features</string>
-    <string name="features_sum">Now: %1$d working, %2$d only partly, %3$d waiting, %4$d need set-up, %5$d stopped, %6$d not possible</string>
-    <string name="features_text">Tap a feature to switch it on or off. \"Working\" means that it looks, not that it sees everything. Features that need detection are experimental: they miss things, and they can warn about nothing.</string>
+    <string name="features_work">Works now</string>
+    <string name="features_work_not">Does not work now</string>
+    <!-- For example: Something moved near the car (only rear, left) -->
+    <string name="features_only">%1$s (only %2$s)</string>
+    <string name="features_none">Nothing</string>
+    <string name="features_text">Tap a feature below to switch it on or off. \"Works now\" means that it looks, not that it sees everything. Features that need detection are experimental: they miss things, and they can warn about nothing.</string>
     <string name="speed_allow">Allow speed from GPS</string>
     <string name="feature_needs">Views: %1$s. %2$s. %3$s.</string>
     <string name="range_any">At any speed</string>
