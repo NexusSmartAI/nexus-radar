@@ -7,6 +7,7 @@ with its own limits, its rules for riders, the own car and doubles. So a model w
 compared. Only single strips: following things over several pictures is not a part of it.
 """
 import math
+import re
 import shutil
 import struct
 import subprocess
@@ -35,6 +36,11 @@ ROLLS = ("cycle", "vehicle")
 # What a warning is about. An "object" and an animal are too rare in this material to choose a model by.
 MAIN = ("person", "rider", "cycle", "vehicle")
 MOST_WORSE = 0.03
+LIGHTS = ("day", "dusk", "night")
+# In one light alone there are few strips, so a little more is still chance.
+MOST_WRONG_MORE = 5
+FEWEST = 10
+NAMED = "vehicle with a name"
 
 
 def rides(person, cycle):
@@ -178,7 +184,8 @@ def count(truth, answers, limit, more=0.0):
             for thing, word in zip(true, words):
                 if not thing["asked"]:
                     continue
-                for group in (thing["group"], "class " + thing["class"]):
+                named = (NAMED,) if thing["group"] == "vehicle" and thing["class"] != "vehicle" else ()
+                for group in (thing["group"], "class " + thing["class"], *named):
                     for far in ("near" if thing["near"] else "far", "any"):
                         c["true", place, group, far] += 1
                         c["seen", place, group, far] += word is not None
@@ -192,9 +199,9 @@ def recall(c, group, far="near", place=("all", "all")):
     return c["seen", place, group, far] / n if n else math.nan
 
 
-def middle(c, far="near"):
+def middle(c, far="near", lights=LIGHTS):
     """The mean over kinds of things and lights, so that many cars by day do not hide a person at night."""
-    values = [recall(c, g, far, ("light", light)) for g in MAIN for light in ("day", "dusk", "night") if c["true", ("light", light), g, far] >= 10]
+    values = [recall(c, g, far, ("light", light)) for g in MAIN for light in lights if c["true", ("light", light), g, far] >= FEWEST]
     return sum(values) / len(values) if values else 0.0
 
 
@@ -209,6 +216,39 @@ def same_wrong(truth, answers, most):
         if wrong_rate(c) <= most:
             return step / 100, c
     return 0.4, c
+
+
+def _block(key):
+    """Strips of one minute show the same street, so they are no separate proofs. @return the minute, or the strip when it has no time"""
+    m = re.fullmatch(r"(.+-\d{6})-(\d{6})-\w+", key)
+    return (m[1], int(m[2]) // 60000) if m else key
+
+
+def chance(truth, old, new, rounds=2000):
+    """
+    Takes whole minutes by lot, again and again. @return for what the new model has more than the old one: the values, in points,
+    between which 90 of 100 lots lie. When both are above 0 the gain is hardly chance.
+    """
+    blocks = defaultdict(dict)
+    for key, t in truth.items():
+        blocks[_block(key)][key] = t
+    whole = count(truth, old, "new")
+    cells = [(g, ("light", light)) for light in LIGHTS for g in MAIN if whole["true", ("light", light), g, "near"] >= FEWEST]
+    groups = [(g, ("all", "all")) for g in MAIN if whole["true", ("all", "all"), g, "near"]]
+    lots = np.random.default_rng(1).multinomial(len(blocks), np.full(len(blocks), 1 / len(blocks)), rounds)
+    values = []
+    for answers in (old, new):
+        counts = [count(part, answers, "new") for part in blocks.values()]
+
+        def sums(what, place, *rest):
+            return lots @ np.array([c[(what, place, *rest)] for c in counts], float)
+        seen = {k: sums("seen", k[1], k[0], "near") / np.maximum(1, sums("true", k[1], k[0], "near")) for k in cells + groups}
+        v = {"mean": np.mean([seen[k] for k in cells], axis=0)} if cells else {}
+        v.update({light: np.mean([seen[k] for k in cells if k[1][1] == light], axis=0) for light in LIGHTS if any(k[1][1] == light for k in cells)})
+        v.update({k[0]: seen[k] for k in groups})
+        v["wrong boxes"] = sums("wrong", ("all", "all")) / np.maximum(1, sums("strips", ("all", "all")))
+        values.append(v)
+    return {k: [round(100 * float(q), 1) for q in np.quantile(values[1][k] - values[0][k], (0.05, 0.95))] for k in values[0]}
 
 
 def table(names, rows):
@@ -227,10 +267,13 @@ def _naming(c, group):
     return " / ".join(f"{100 * w / sum(words):.0f}" for w in words) if any(words) else "-"
 
 
-def report(names, counts, sames):
-    """@param counts limit -> model -> counts  @param sames model -> (change, counts) at as many wrong boxes as the first model"""
+def report(names, counts, sames, chances=None):
+    """
+    @param counts limit -> model -> counts  @param sames model -> (change, counts) at as many wrong boxes as the first model
+    @param chances model -> result of chance
+    """
     new, everywhere = [counts["new"][n] for n in names], ("all", "all")
-    groups = [g for g in (*MAIN, "animal", "thing") if new[0]["true", everywhere, g, "any"]]
+    groups = [g for g in (*MAIN, NAMED, "animal", "thing") if new[0]["true", everywhere, g, "any"]]
     classes = sorted({k[2] for k in new[0] if k[0] == "true" and k[2].startswith("class ")})
     places = sorted({k[1] for k in new[0] if k[0] == "strips"})
     strips = new[0]["strips", everywhere]
@@ -249,6 +292,10 @@ def report(names, counts, sames):
         if dim in ("light", "why", "session"):
             parts.append(f"### {dim} {value}: near things seen, limit \"new\"\n\n"
                          + table(names, [(g, [_seen(c, g, "near", (dim, value)) for c in new]) for g in groups]))
+    for light in LIGHTS:
+        if new[0]["strips", ("light", light)]:
+            parts.append(f"### light {light}: each class, near and far, limit \"new\"\n\n" + table(
+                names, [(k[6:], [_seen(c, k, "any", ("light", light)) for c in new]) for k in classes]))
     parts.append("### Each class, near and far, limit \"new\"\n\n" + table(names, [(k[6:], [_seen(c, k, "any") for c in new]) for k in classes]))
     parts.append("### The word for what was seen: exact / plain / wrong name, in %\n\n"
                  + table(names, [(k[6:], [_naming(c, k) for c in new]) for k in classes]))
@@ -258,14 +305,19 @@ def report(names, counts, sames):
     parts.append("### Mean of near persons, riders, two-wheelers and vehicles over day, dusk and night, in %\n\n" + table(
         names, [("as the app is", [f"{100 * middle(c):.1f}" for c in new]),
                 ("as few wrong boxes as the first", [f"{100 * middle(sames[n][1]):.1f}" for n in names])]))
+    if chances:
+        keys = list(next(iter(chances.values())))
+        parts.append(f"### More than {names[0]}, in points: 90 of 100 lots of whole minutes lie between\n\n" + table(
+            list(chances), [(k, [f"{v[k][0]:+.1f} to {v[k][1]:+.1f}" for v in chances.values()]) for k in keys]))
     return "\n\n".join(parts) + "\n"
 
 
-def choose(names, new, sames):
+def choose(names, new, sames, chances=None):
     """
-    The rule, written before any model was trained. The first model is the present one. A new one is only taken when it sees none
-    of persons, riders, two-wheelers and vehicles clearly less often, and has no more wrong boxes, both as the app is. The best of them
-    is the one with the best mean at as many wrong boxes as the present one.
+    The rule, written before the first real training. The first model is the present one. A new one is only taken when, with the limits
+    of the app: it sees none of persons, riders, two-wheelers and vehicles clearly less often; it sees more in each light; it has no
+    more wrong boxes, and in no light clearly more; and the gain is hardly chance. The best of them has the best mean at as many wrong
+    boxes as the present one.
     """
     old = new[names[0]]
     good, why = [], {}
@@ -273,8 +325,17 @@ def choose(names, new, sames):
         worse = [g for g in MAIN if old["true", ("all", "all"), g, "near"] and recall(new[n], g) < recall(old, g) - MOST_WORSE]
         if worse:
             why[n] = "sees less near: " + ", ".join(worse)
+            continue
+        dark = [w for w in LIGHTS if middle(old, lights=(w,)) and middle(new[n], lights=(w,)) <= middle(old, lights=(w,))]
+        more = [w for w in LIGHTS if wrong_rate(new[n], ("light", w)) > wrong_rate(old, ("light", w)) + MOST_WRONG_MORE]
+        if dark:
+            why[n] = "does not see more: " + ", ".join(dark)
         elif wrong_rate(new[n]) > wrong_rate(old):
             why[n] = f"more wrong boxes: {wrong_rate(new[n]):.0f} instead of {wrong_rate(old):.0f}"
+        elif more:
+            why[n] = "more wrong boxes: " + ", ".join(more)
+        elif chances and chances[n].get("mean", [1])[0] <= 0:
+            why[n] = "the gain may be chance"
         else:
             good.append(n)
     best = max(good, key=lambda n: middle(sames[n][1]), default=None)
@@ -349,7 +410,7 @@ def run(data, runs, radar, models, parts=("val",), final=False):
         for part in parts:
             truth = by_id(read_lines(data / "coco" / f"{part}.jsonl"), f"{part}.jsonl")
             truth = {k: t for k, t in truth.items() if t["view"] in PLACES}
-            counts, sames = defaultdict(dict), {}
+            counts, sames, chances, first = defaultdict(dict), {}, {}, None
             for name, path in zip(names, models):
                 labels = Path(path).parent / "labels.txt"
                 if not labels.exists():
@@ -357,16 +418,20 @@ def run(data, runs, radar, models, parts=("val",), final=False):
                 answers = ask_app(classes, OnnxModel(path, size), labels, truth, data / "coco" / part, size)
                 for limit in LIMITS:
                     counts[limit][name] = count(truth, answers, limit)
+                if first is None:
+                    first = answers
+                else:
+                    chances[name] = chance(truth, first, answers)
                 sames[name] = same_wrong(truth, answers, wrong_rate(counts["new"][names[0]]))
-            text = report(names, counts, sames)
+            text = report(names, counts, sames, chances)
             folder = mark.parent if part in tested else runs / "measured"
             write_text(folder / f"{part}.md", f"# {part}\n\n" + text)
             result = {"wrong_for_100": {n: round(wrong_rate(counts["new"][n]), 1) for n in names},
                       "mean": {n: round(middle(counts["new"][n]), 4) for n in names},
                       "mean_at_same_wrong": {n: round(middle(sames[n][1]), 4) for n in names},
                       "limit_moved": {n: sames[n][0] for n in names}, "report": str(folder / f"{part}.md")}
-            if part == "val":
-                result.update(choose(names, counts["new"], sames))
+            result.update(choose(names, counts["new"], sames, chances))
+            result["more_than_the_first"] = chances
             write_json(folder / f"{part}.json", result)
             out[part] = result
     if tested:

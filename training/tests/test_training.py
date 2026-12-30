@@ -118,6 +118,16 @@ class MeasureTest(FolderTest):
         self.assertEqual(1, measure.recall(same["wilder"][1], "person"))
         chosen = measure.choose(list(models), new, same)
         self.assertEqual(("better", {"wilder", "blinder"}), (chosen["best"], set(chosen["not_taken"])))
+        lots = {n: measure.chance(truth, models["today"], models[n]) for n in ("better", "good")}
+        self.assertTrue(0 < lots["better"]["mean"][0] < 40 < lots["better"]["mean"][1] <= 100)
+        self.assertEqual([0, 0], lots["good"]["wrong boxes"])
+        few = {"better": {"mean": [-1, 30]}, "good": {"mean": [1, 30]}}
+        self.assertEqual("the gain may be chance", measure.choose(["today", "better", "good"], new, same, few)["not_taken"]["better"])
+        for t in list(truth.values())[:12]:
+            t["light"] = "day"  # What "good" sees more is all by day; by night there is nothing more.
+        lit = {n: measure.count(truth, model(*a), "new") for n, a in (("today", (8, 4)), ("good", (8, 4)))}
+        self.assertIn("does not see more", measure.choose(["today", "good"], lit, same)["not_taken"]["good"])
+        self.assertEqual([("car1-20260101-120000", 2), "p1"], [measure._block(k) for k in ("car1-20260101-120000-179000-rear", "p1")])
         self.assertIn("| person | 40 % of 20 |", measure.report(list(models), {k: new for k in measure.LIMITS}, same))
 
     def test_the_test_part_is_measured_once(self):

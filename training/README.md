@@ -289,6 +289,7 @@ python -m radar_train report
 - `measure` compares models by what **the app** makes of their answers. It compiles the Java classes of the folder `--radar` and asks them: names, riders, own car, doubles, objects that are
   in the way, and the real limits. So a model with 80 classes and one with 11 can be compared. The first model is the present one; copy it with its `labels.txt` into a folder of its own.
   It prints which one is the best by a fixed rule, see `choose` in `measure.py`, and writes `runs/measured/val.md`.
+  The rule asks for more in each light, no more wrong boxes, no main group clearly worse, and a gain that is still there when whole minutes are taken by lot.
 - The test parts can be measured once: `--final`. Everything must be decided before.
 - `free-shape --model a.onnx --out b.onnx` lets a finished file take pictures of each size, without any library. The published model in the app was changed with it.
 - `predict` tests the exported file with the library of the app, so exactly what the app will run.
