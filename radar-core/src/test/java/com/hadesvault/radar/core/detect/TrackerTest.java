@@ -219,6 +219,37 @@ public class TrackerTest {
         assertEquals(0, tracker.tracks[0].growth, 0.02f);
     }
 
+    private static final LabelMap ANIMALS = LabelMap.parse("person\nelephant\ncow");
+
+    /** @param label 1: elephant, 2: cow */
+    private Kind animal(int label, long now, float x) {
+        Detection d = PostProcessTest.d(label, 0.88f, x, 0.2f, x + 0.3f, 0.9f);
+        d.kind = ANIMALS.kind(label);
+        post.run(new Detection[]{d}, 1, ANIMALS, 0.5f);
+        tracker.update(post, now, 1500, 0.5f);
+        assertEquals("never without a mark", 1, tracker.count);
+        assertTrue(tracker.tracks[0].shown);
+        return tracker.tracks[0].kind;
+    }
+
+    @Test
+    public void aWallCalledElephantDoesNotStayAnAnimal() {
+        long t = 0;
+        for (; t < Track.ODD_MS; t += 500) assertEquals(Kind.ANIMAL, animal(1, t, 0.3f + t / 500 % 2 * 0.03f));
+        for (; t < 60_000; t += 500) assertEquals("and stays an object", Kind.OBJECT, animal(1, t, 0.3f + t / 500 % 2 * 0.03f));
+        assertFalse("and it warns of nothing", tracker.tracks[0].kind.moves());
+        // Then it was one after all.
+        for (float x = 0.3f; x < 0.6f; x += 0.05f, t += 500) animal(1, t, x);
+        assertEquals(Kind.ANIMAL, tracker.tracks[0].kind);
+    }
+
+    @Test
+    public void aRealAnimalKeepsItsMark() {
+        for (long t = 0; t < 60_000; t += 500) assertEquals("one that walks", Kind.ANIMAL, animal(1, t, Math.abs(t / 500 % 60 - 30) * 0.02f));
+        tracker.clear();
+        for (long t = 60_000; t < 120_000; t += 500) assertEquals("a cow that lies there", Kind.ANIMAL, animal(2, t, 0.3f));
+    }
+
     /** A rider who is only now and then seen with his motorcycle grows without a break, so that a warning comes as early as for a person. */
     @Test
     public void aWeakTwoWheelerDoesNotHoldUpAWarning() {

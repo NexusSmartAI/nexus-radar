@@ -15,6 +15,8 @@ public final class Detection {
     Kind cycle;
     /** Named after that two-wheeler; the box is still the one of the person. */
     boolean rider;
+    /** Called something that hardly stands beside a road, see {@link LabelMap#odd}. */
+    boolean odd;
     /** So many classes with the highest values are remembered, for {@link UnsureLog}. */
     static final int BEST = 3;
     /** Their numbers, the best first; -1 when not known. */
@@ -31,7 +33,7 @@ public final class Detection {
         this.label = label;
         kind = cycle = null;
         doubt = 0;
-        notCar = notBig = rider = false;
+        notCar = notBig = rider = odd = false;
         best[0] = -1;
         this.score = score;
         this.left = left;

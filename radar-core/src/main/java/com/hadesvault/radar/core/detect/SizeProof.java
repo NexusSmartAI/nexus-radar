@@ -61,9 +61,10 @@ final class SizeProof {
             case TRUCK:
                 return view.tall >= TRUCK_TALL && d.score >= BIG_SCORE ? kind : Kind.VEHICLE;
             // The only "horse" of the recordings was a dog.
-            case COW: case HORSE: case ELEPHANT:
+            case COW: case HORSE:
                 return view.exact && view.tall >= CATTLE_TALL ? kind : Kind.ANIMAL;
-            case SHEEP:
+            // The "elephants" were walls and pillars. It may be a real one, so it is still an animal; how long, see Track.
+            case SHEEP: case ELEPHANT:
                 return Kind.ANIMAL;
             // They hang or stand higher than the camera. What reaches below the horizon is a person, a lamp of a car or a board.
             case TRAFFIC_LIGHT: case STOP_SIGN: case ROAD_SIGN:

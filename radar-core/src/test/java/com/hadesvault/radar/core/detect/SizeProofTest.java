@@ -104,6 +104,7 @@ public class SizeProofTest {
     public void aSmallCowIsAnAnimal() {
         assertSame(Kind.ANIMAL, check(Kind.HORSE, box(2, 10, 15)));
         assertSame(Kind.HORSE, check(Kind.HORSE, box(12, 10, 30)));
+        assertSame("they were walls", Kind.ANIMAL, check(Kind.ELEPHANT, box(12, 10, 30)));
         assertSame(Kind.DOG, check(Kind.DOG, box(2, 10, 15)));
         assertSame(Kind.PERSON, check(Kind.PERSON, box(2, 10, 15)));
     }

@@ -59,6 +59,7 @@ public final class PostProcess {
         removeDoubles(true);
         if (labels.knowsTheRoads) return;
         for (int i = count - 1; i >= 0; i--) {
+            found[i].odd = kinds[i].group == Kind.Group.ANIMAL && labels.odd(found[i].label);
             kinds[i] = SizeProof.check(kinds[i], found[i], view, aspect);
             if (kinds[i] == null) remove(i);
         }

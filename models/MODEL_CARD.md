@@ -14,7 +14,7 @@ control a vehicle. In NexusRadar it is **experimental**: it was tried in one car
 | Accuracy | about 26 % mAP on COCO, as its makers state. That is low; bigger models reach twice as much. Not checked by us |
 
 ## Classes that Radar uses
-person, bicycle, car, motorcycle, bus, truck, train, dog, cat, cow, elephant, horse, sheep, traffic light, stop sign. Bird, bear, zebra and giraffe only count as "Animal".
+person, bicycle, car, motorcycle, bus, truck, train, dog, cat, cow, horse, sheep, traffic light, stop sign. Bird, elephant, bear, zebra and giraffe only count as "Animal".
 The others of the 80 have no name here. When the model is sure that there is a thing (object value 0.5 or more) but gives all classes above together less than 0.25, it is an "Object",
 and it is only shown when it stands low, near and in the way.
 
@@ -22,9 +22,11 @@ and it is only shown when it stands low, near and in the way.
 The model is often sure and wrong about which vehicle it sees, so an exact name needs a proof. Else the plain word is shown: **Vehicle**, **Animal**, **Road sign**, **Object**.
 - `Naming`: the values of a group are added up, and the sum decides that something is there. The exact name needs 70 % of that sum. Between car and two-wheeler: Vehicle, with the careful limits.
 - `SizeProof`: a car must be at least 8 degrees high in the view, at most 1.65 m high and 4.2 m long, lower than 0.85 of its width, and its own value 0.7 or more. A bus must be at least 2.2 m high and 3 m wide with a value of 0.85, a lorry 2.6 m high, both with a score of 0.5.
-  A cow, horse or elephant must be 1.2 m high, and a sheep is always "Animal". "Train" is never said: all long ones were walls. A "person" over more than 0.8 of the view is a wall: Object. A traffic light or sign must hang above the horizon and be seen twice.
+  A cow or horse must be 1.2 m high, and a sheep or elephant is always "Animal". "Train" is never said: all long ones were walls. A "person" over more than 0.8 of the view is a wall: Object. A traffic light or sign must hang above the horizon and be seen twice.
   Vehicles over more than 0.6 of the view need 0.15 more, because they are mostly walls, shops or the road. The sizes come from the angles in the straightened view and are rough. All this is left out as soon as a model has the classes `van` and `three_wheeler`.
 - `Name`: an exact name of a vehicle needs two looks that agree. It goes away after clearly more doubt, or as soon as the measured size speaks against it. A thing that looked like a two-wheeler once keeps the careful limits for some looks.
+- `Track`: walls and pillars are called elephant, bear, zebra or giraffe, with values up to 0.89, and stay so as long as the car stands there. After 10 s at the same place such an "Animal" is only an "Object": it keeps its mark, wherever it stands, and warns of nothing.
+  When it moves it is an animal again. Dogs, cows and all other animals are not touched by this. Tested with made-up looks only: neither a real elephant nor such a wall was found in our recordings; the player had reported it.
 - `InTheWay`: an Object is only shown up to 2.5 m before or behind the car and in its way, or up to 1.8 m beside it, and never over more than 0.6 of the view.
 
 ## Limits

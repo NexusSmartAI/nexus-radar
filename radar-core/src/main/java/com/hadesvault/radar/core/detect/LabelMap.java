@@ -5,6 +5,8 @@
 package com.hadesvault.radar.core.detect;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * Translates the class numbers of a model. COCO models count in different ways (80 or 90 classes, from 0 or 1), so
@@ -13,7 +15,10 @@ import java.util.Arrays;
 public final class LabelMap {
     public static final int MAX_LABELS = 1000;
     private final Kind[] kinds;
+    /** Walls, pillars and parked things are often called one of these, and with a high value. */
+    private static final List<String> ODD = Arrays.asList("elephant", "bear", "zebra", "giraffe");
     private final String[] names;
+    private final boolean[] odd;
     /**
      * Trained for the roads of this app, so its exact names can be believed. Others know no three-wheeler, call it a bus, and
      * are sure of it.
@@ -25,6 +30,8 @@ public final class LabelMap {
     private LabelMap(Kind[] kinds, String[] names) {
         this.kinds = kinds;
         this.names = names;
+        odd = new boolean[names.length];
+        for (int i = 0; i < odd.length; i++) odd[i] = ODD.contains(names[i].trim().toLowerCase(Locale.ROOT));
         knowsTheRoads = has(Kind.THREE_WHEELER) && has(Kind.VAN);
         knowsLowThings = has(Kind.CONE) || has(Kind.POLE) || has(Kind.KERB) || has(Kind.BARRIER);
     }
@@ -56,6 +63,11 @@ public final class LabelMap {
     /** As it stands in the label file. */
     String name(int label) {
         return names[label];
+    }
+
+    /** Whether this animal is so rare on a road that a model for everything is mostly wrong about it. */
+    boolean odd(int label) {
+        return label >= 0 && label < odd.length && odd[label];
     }
 
     public Kind kind(int label) {

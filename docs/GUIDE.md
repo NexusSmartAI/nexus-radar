@@ -69,13 +69,13 @@ Of the plain features only the two about the camera itself (lens, frozen or lost
 | Word | It means | Examples |
 |---|---|---|
 | **Vehicle** | something that drives, but Radar is not sure what | three-wheeler, van, small lorry, bus from behind, every vehicle that is far away |
-| **Animal** | an animal, but not sure which | goat, calf, monkey |
+| **Animal** | an animal, but not sure which | goat, calf, monkey, elephant |
 | **Road sign** | a sign or a light beside the road. Radar cannot read it. The word is prepared for a later model; with this one it does not appear | |
-| **Object** | something stands low and near, and Radar does not know what: up to about 2.5 m before or behind the car in its way, or beside a door | box, chair, flower pot |
+| **Object** | something stands low and near, and Radar does not know what: up to about 2.5 m before or behind the car in its way, or beside a door. Also something that looked like a big animal but has not moved for 10 seconds | box, chair, flower pot |
 
 Vehicle and Animal warn just like an exact name. A plain word is no fault: more exact names come with a model that is trained with pictures from the car.
 
-**Symbols.** Each person, vehicle or animal that Radar finds gets a frame and a symbol: walking person, bicycle, motorcycle, car, bus, lorry, train, dog, cat, cow, elephant, horse
+**Symbols.** Each person, vehicle or animal that Radar finds gets a frame and a symbol: walking person, bicycle, motorcycle, car, bus, lorry, train, dog, cat, cow, horse
 or sheep. The plain words have symbols of their own. The symbol stands on the object, or beside it when it is small. A thicker frame in another colour means more urgent. A question mark with lines behind it means that something moved
 and Radar does not know what it is. The model does not know three-wheelers and vans: they are shown as Vehicle, sometimes wrongly as a car, a bus or a lorry, or not at all. About one of nine exact names of vehicles is wrong, mostly a van called Car, and such a mistake can stay as long as the thing is seen.
 An exact name can come a moment after the plain one.
