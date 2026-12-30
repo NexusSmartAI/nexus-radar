@@ -245,6 +245,14 @@ Finds the painted lines of the own lane in the recorder's front view, without se
 - *Road signs by colour and shape:* 41 finds in 4017 pictures, none of them a sign; for yellow diamonds up to 84 finds, none right, and the only real one was missed. In 161 moments looked at there were two signs. The published model said "stop sign" never and "traffic light" 6 times, once right, in 1005 pictures: so do not expect them; as they need no extra work, a sure one is still shown. A model needs many pictures of each Sri Lankan sign, also small, tilted and blurred.
 - *Standing obstacles by movement:* how the ground moves between two pictures, from above, in 280 pairs of slow driving. Smooth walls behind the car, gates and bushes counted as ground, flat concrete as an obstacle. Needs a model trained for "free ground" with slow parking by day, at night and in rain, at walls, posts, gates, bars and kerbs; or distance sensors.
 
+### Places in metres: `core/around`
+Not joined with `Engine` yet. `Around` holds one record for each thing around the car, whichever camera sees it: x to the right and y ahead in metres from the middle of the car.
+- `Ground` makes a place out of a box in a strip: its lower edge gives the distance, its sides the direction, and a flat shape of the usual size (`Sizes`) is moved until it fits. It also says how sure that is. What does not fit gets a rough place; it is never left out for that.
+- `CarCameras` holds how the cameras of one car are built in. `first()` is only for the car that was measured; another car needs its own numbers. Without numbers a view is not used. The strips of the detector do not use them.
+- `Body` is a Kalman filter for place and speed; `OwnWay` takes off the own driving and turning. Without the own speed it works with the movement against the own car. After 1.5 s without a new picture a thing is gone, 1 s when its picture was lost.
+- `LaneRule` says the lane with a memory; `UNCLEAR` when it is not sure. The own way is straight, or the bend in which the car turns now; painted lines are not used. `Traffic` says on which side one drives.
+- `AroundThing.exact` is only true within 10 m and when the usual error is small. A place that was carried on (`State.CARRIED`) must never be the reason for an alert. An empty place in the list does not mean that nothing is there.
+
 ### Detector: `core/detect`
 From the values of the model to a name: `Naming` (one line: group and exact kind) - `PostProcess` (one box for one thing, a rider and his two-wheeler are one) - `SizeProof` (a bus must be big, a car low and not tiny, a person not a wall; also notes in `Detection` what a thing is surely not and how much surer the model must be) - `InTheWay` (an Object must be near; works in the strip, so before `toPicture`) -
 `Tracker` and `Name` (the word is voted over the looks). `Kind.plain` is the word of a group.
