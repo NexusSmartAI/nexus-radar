@@ -239,6 +239,35 @@ public class AroundTest {
         assertEquals(0, around.read(2401 + Around.LOST_MS, out));
     }
 
+    /** A calm view waits longer for its next look than a place is carried on. Its box is still on the picture, so it is still a thing. */
+    @Test
+    public void aThingStaysAsLongAsItsMark() {
+        Tracker tracker = new Tracker();
+        // In a driving car a box that does not move proves nothing.
+        around.speed(20, 0);
+        link(tracker, 4, 3, 0);
+        for (long ms = 200; ms <= 6000; ms += 200) {
+            around.speed(20, ms);
+            around.followed(Place.RIGHT, tracker, ms);
+            int n = around.read(ms, out);
+            if (ms <= 4800) {
+                assertEquals("at " + ms, 1, n);
+                assertTrue(out[0].marked(Place.RIGHT, tracker.tracks[0].id));
+            }
+            if (ms > Around.CARRY_MS + 200 && n == 1) assertFalse("an old place is rough", out[0].exact);
+        }
+        assertEquals("but not for ever", 0, around.read(6000, out));
+    }
+
+    @Test
+    public void withoutItsMarkAThingIsGoneAsBefore() {
+        Tracker tracker = new Tracker();
+        around.speed(0, 0);
+        link(tracker, 4, 3, 0);
+        assertEquals(1, around.read(Around.CARRY_MS, out));
+        assertEquals(0, around.read(Around.CARRY_MS + 1, out));
+    }
+
     private void link(Tracker tracker, double x, double y, long ms) {
         link(Place.RIGHT, tracker, x, y, ms);
     }

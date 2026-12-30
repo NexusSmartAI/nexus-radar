@@ -44,10 +44,22 @@ public final class AroundThing {
     /** Numbers of its boxes in the trackers of the single cameras, {@link Body#MARKS} for each place, 0 for none. */
     final int[] marks = new int[Place.values().length * Body.MARKS];
 
-    /** How strongly to draw it, 1 to 0.35: it fades while nobody sees it. */
+    /** For made-up things of an example; {@link Around} fills them itself. */
+    public void mark(Place view, int track) {
+        marks[view.ordinal() * Body.MARKS] = track;
+    }
+
+    /** With the usual size of this kind. */
+    public void kind(Kind k) {
+        kind = k;
+        wide = Sizes.wide(k);
+        along = Sizes.along(k);
+    }
+
+    /** How strongly to draw it, 1 to 0.35: it fades while nobody sees it, slowly while a picture still follows its box. */
     public float strength() {
-        int from = state == State.CARRIED ? 300 : 1000;
-        return Math.max(0.35f, Math.min(1, 1 - 0.65f * (ageMs - from) / (1500 - from)));
+        float part = state == State.CARRIED ? (ageMs - 300) / 1200f : (ageMs - 1000) / 4000f;
+        return Math.max(0.35f, Math.min(1, 1 - 0.65f * part));
     }
 
     /** Whether the box with this number in the tracker of that view belongs to it, so that it is drawn only once. */

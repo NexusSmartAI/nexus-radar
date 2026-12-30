@@ -49,6 +49,8 @@ final class Body {
     long firstMs;
     /** The last picture in which it was seen, or followed. */
     long seenMs;
+    /** The newest picture in which the tracker still had its box, also when that said nothing about its place. */
+    long keptMs;
     int hits;
     boolean confirmed, shown;
     /** Its picture was lost, and no other camera has it yet. */
@@ -87,7 +89,7 @@ final class Body {
         p[5] = s.yy;
         p[10] = ASIDE * ASIDE;
         p[15] = ALONG * ALONG;
-        atMs = firstMs = seenMs = ms;
+        atMs = firstMs = seenMs = keptMs = ms;
         hits = 1;
         score = s.score;
         confirmed = shown = lost = missed = false;
@@ -328,6 +330,7 @@ final class Body {
             footY[i] = o.footY[i];
         }
         for (int i = 0; i < tracks.length; i++) mark(i, tracks[i]);
+        keptMs = Math.max(keptMs, o.keptMs);
         if (o.seenMs > seenMs) {
             seenMs = o.seenMs;
             view = o.view;

@@ -22,10 +22,12 @@ import com.hadesvault.radar.core.source.Place;
  * camera, {@link #linked}; and {@link #followed} whenever the boxes of a tracker have moved with a new picture. Times are those of
  * the pictures. {@link #read} can be called at any time from any thread. Nothing here is a promise that a place is empty.
  */
-public final class Around {
+public final class Around implements Places {
     public static final int MAX = 48;
     /** Nothing is carried on for longer without a new picture of it; what was seen only once ends sooner, and what was lost too. */
     static final long CARRY_MS = 1500, ONCE_MS = 1500, LOST_MS = 1000;
+    /** Longer, up to the first, while its box is still followed in a picture: at least every so often. A side can wait long for its next look. */
+    static final long MARK_MS = 5000, FOLLOWS_MS = 700;
     /** Exact places end here, in metres. */
     static final double EXACT = 10;
     /** And when the usual error is bigger, aside and along. */
@@ -70,6 +72,11 @@ public final class Around {
         this.traffic = traffic;
         for (int i = 0; i < spots.length; i++) spots[i] = new Spot();
         for (int i = 0; i < MAX; i++) bodies[i] = new Body();
+    }
+
+    @Override
+    public synchronized Traffic traffic() {
+        return traffic;
     }
 
     public synchronized void traffic(Traffic t) {
@@ -292,6 +299,8 @@ public final class Around {
             if (!there) b.missed = true;
             if (t == null) continue;
             mark(b, v, t.id);
+            // What has a mark in the picture is also here.
+            b.shown |= t.shown;
             // The tracker smooths its boxes, so only their further way counts.
             b.footX[v] = b.spots[v].middleX + ((t.left + t.right) - (d.left + d.right)) / 2;
             b.footY[v] = b.spots[v].middleY + ((t.top + t.bottom) - (d.top + d.bottom)) / 2;
@@ -356,6 +365,7 @@ public final class Around {
                 b.lost |= b.view == v;
                 continue;
             }
+            b.keptMs = ms;
             double dx = (t.left + t.right) / 2 - b.footX[v];
             double dy = (t.top + t.bottom) / 2 - b.footY[v];
             boolean still = Math.abs(dx) < STILL && Math.abs(dy) < STILL;
@@ -380,8 +390,14 @@ public final class Around {
         return b.lost ? LOST_MS : b.hits < 2 ? ONCE_MS : CARRY_MS;
     }
 
+    /** Nobody has seen it for so long, and no picture follows its box any more. */
+    private static boolean gone(Body b, long now, long limit) {
+        long age = now - b.seenMs;
+        return age > limit && (age > MARK_MS || now - b.keptMs > FOLLOWS_MS);
+    }
+
     private void forget(long ms) {
-        for (int i = count - 1; i >= 0; i--) if (ms - bodies[i].seenMs > CARRY_MS) remove(i);
+        for (int i = count - 1; i >= 0; i--) if (gone(bodies[i], ms, CARRY_MS)) remove(i);
     }
 
     private int oldest() {
@@ -404,24 +420,23 @@ public final class Around {
      * @param out gets the things, in no order
      * @return how many
      */
+    @Override
     public synchronized int read(long now, AroundThing[] out) {
         int n = 0;
         for (int i = 0; i < count && n < out.length; i++) {
             Body b = bodies[i];
-            if (b.shown && now - b.seenMs <= limit(b)) fill(b, now, out[n++]);
+            if (b.shown && !gone(b, now, limit(b))) fill(b, now, out[n++]);
         }
         return n;
     }
 
-    /**
-     * A number for all that can be seen of the things at one moment, 0 without any: while it stays the same, a drawing would be
-     * the same again. Places count in steps of 5 cm.
-     */
+    /** Places count in steps of 5 cm. */
+    @Override
     public synchronized long look(long now) {
         long sum = 0;
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
-            if (!b.shown || now - b.seenMs > limit(b)) continue;
+            if (!b.shown || gone(b, now, limit(b))) continue;
             fill(b, now, one);
             long v = one.id * 31L + one.kind.ordinal();
             v = v * 31 + one.lane.ordinal() * 8 + one.way.ordinal();
@@ -447,14 +462,12 @@ public final class Around {
         at[1] = s * x + c * back + cameras.axle;
         outside(b);
         t.id = b.id;
-        t.kind = b.kind;
+        t.kind(b.kind);
         t.x = (float) at[0];
         t.y = (float) at[1];
         t.aside = (float) (at[0] - LaneRule.bend(at[1] - cameras.axle, own.speed(now), own.turning(now)));
         t.across = b.across;
         System.arraycopy(b.marks, 0, t.marks, 0, t.marks.length);
-        t.wide = Sizes.wide(b.kind);
-        t.along = Sizes.along(b.kind);
         t.lane = b.lane.lane(b, own);
         t.way = b.lane.way;
         t.ownPossible = b.lane.ownPossible();
@@ -463,7 +476,7 @@ public final class Around {
         t.state = b.lost || b.missed ? AroundThing.State.CARRIED : AroundThing.State.SEEN;
         double aside = b.p[0] + b.p[10] * dt * dt;
         double along = b.p[5] + b.p[15] * dt * dt;
-        t.exact = b.fits && at[0] * at[0] + at[1] * at[1] <= EXACT * EXACT && aside < EXACT_ASIDE * EXACT_ASIDE
+        t.exact = b.fits && t.ageMs <= CARRY_MS && at[0] * at[0] + at[1] * at[1] <= EXACT * EXACT && aside < EXACT_ASIDE * EXACT_ASIDE
                 && along < EXACT_ALONG * EXACT_ALONG;
         double speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
         t.heading = b.ground && b.hits > 1 && speed > HEADS && speed > Math.sqrt(b.p[15])
