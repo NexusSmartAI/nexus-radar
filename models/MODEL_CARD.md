@@ -129,10 +129,11 @@ That is slower than all lines of the table above. How often the marks were right
 
 | | Near things that have a mark at a given moment | Marks at a wrong place, for each 100 views |
 |---|---|---|
-| Day | 48 % | 13 |
-| Dusk | 36 % | 16 |
-| Night | 30 % | 10 |
+| Day | 48 %, other drives 56 % | 13, other drives 17 |
+| Dusk | 36 %, other drives 53 % | 16, other drives 17 |
+| Night | 30 %, other drives 28 % | 10, other drives 9 |
 
+A limit of the app was chosen with the first recordings. "Other drives" are 18 minutes of the same car that were not used for that. What is near and what is wrong was judged by the same network on every picture, not by eye.
 Things that the network misses come on top here too.
 - **Unknown:** rain, dirt on the lens, other cars and other cameras. The lens numbers in `WideView` belong to this set of cameras.
 
