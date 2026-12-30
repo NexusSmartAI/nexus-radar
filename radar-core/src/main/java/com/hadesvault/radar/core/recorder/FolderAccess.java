@@ -71,6 +71,14 @@ public final class FolderAccess {
         return p.isReadPermission() && STORAGE.equals(p.getUri().getAuthority()) && DocumentsContract.isTreeUri(p.getUri());
     }
 
+    /**
+     * From Android 11 on a list by the path has only files that Android's own index of media knows already. A video that has just
+     * begun can be missing there, and that is the reason why somebody chooses a folder. Android's page for folders has all of them.
+     */
+    static boolean pathShowsAll(int sdk) {
+        return sdk < 30;
+    }
+
     /** The stick of a folder, from Android's name for it, like "1A2B-3C4D:DCIM/Camera". */
     static String volume(String id) {
         int colon = id.indexOf(':');

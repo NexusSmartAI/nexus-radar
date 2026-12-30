@@ -36,7 +36,7 @@ final class Volumes implements RecorderLoop.Sticks {
     /** Android's name of the chosen folder, or null. */
     private final String chosenId;
     private final TreeShelf tree;
-    /** The chosen folder can be read by its path too, which costs much less; null while that is not known. */
+    /** The chosen folder can be read by its path too, which costs much less; null while that is not known. Up to Android 10. */
     private Boolean byPath;
 
     Volumes(Context context) {
@@ -89,7 +89,8 @@ final class Volumes implements RecorderLoop.Sticks {
     @Override
     public List<File> chosen() {
         if (tree == null) return Collections.emptyList();
-        File path = paths() ? FolderAccess.path(chosenId, storage()) : null;
+        boolean usable = FolderAccess.pathShowsAll(Build.VERSION.SDK_INT) && paths();
+        File path = usable ? FolderAccess.path(chosenId, storage()) : null;
         if (path != null && path.isDirectory()) {
             if (byPath == null) byPath = path.list() != null;
             if (byPath) return TreeShelf.below(path, Shelf.PLAIN);

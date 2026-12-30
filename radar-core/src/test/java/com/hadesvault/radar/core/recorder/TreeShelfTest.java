@@ -128,4 +128,11 @@ public class TreeShelfTest {
         assertNull(FolderAccess.path("primary:DCIM", null));
         assertEquals("1A2B-3C4D", FolderAccess.volume("1A2B-3C4D:DCIM"));
     }
+
+    /** From Android 11 on a list by the path hides a video that Android's index does not know yet. */
+    @Test
+    public void newerAndroidIsAskedForTheChosenFolderItself() {
+        for (int sdk = 26; sdk <= 29; sdk++) assertTrue(FolderAccess.pathShowsAll(sdk));
+        for (int sdk = 30; sdk <= 36; sdk++) assertFalse(FolderAccess.pathShowsAll(sdk));
+    }
 }

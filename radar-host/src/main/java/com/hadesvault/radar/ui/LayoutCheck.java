@@ -17,6 +17,7 @@ import com.hadesvault.radar.core.AutoSetUp;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
 import com.hadesvault.radar.core.recorder.FolderAccess;
+import com.hadesvault.radar.core.recorder.VideoAccess;
 import com.hadesvault.radar.core.source.LayoutHint;
 import com.hadesvault.radar.core.source.LayoutHints;
 import com.hadesvault.radar.core.source.PictureLayout;
@@ -134,6 +135,10 @@ final class LayoutCheck implements Inner, PictureSink {
     static void folder(LinearLayout to, MainActivity a) {
         Rows.link(to, R.drawable.ui_ic_settings, R.string.access_folder, a::askFolder).detail(a.getText(
                 FolderAccess.chosen(a) ? R.string.access_folder_chosen : R.string.access_folder_text));
+        // With a chosen folder nothing else asks for this any more, but it counts for one stick only.
+        if (!FolderAccess.chosen(a) || VideoAccess.of(a) == VideoAccess.ALL) return;
+        Rows.link(to, R.drawable.ui_ic_settings, R.string.permission_files_allow, () -> a.ask(RadarNeeds.fileQuestion()))
+                .detail(a.getText(R.string.access_files_also));
     }
 
     private void division(LinearLayout pictures, LinearLayout side) {

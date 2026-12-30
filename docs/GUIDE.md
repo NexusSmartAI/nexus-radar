@@ -34,7 +34,7 @@ Only while parked.
 
 **When Android keeps the video closed.** Android asks for "files" up to version 12 and for "photos and videos" from 13 on. On Android 14 and newer choose **Allow all**: the newest video is never among videos that you pick yourself.
 If the video is still not found, choose the folder yourself: **Cameras**, **More**, **Choose the recorder's folder**. Its limits:
-- The choice counts for this one stick only. After you use another stick, or format this one, choose again.
+- The choice counts for this one stick only. After you use another stick, or format this one, choose again; or tap **Allow files** there, then Radar looks on every stick.
 - From Android 11 on, Android does not offer the top of a stick or the folder Download. Choose the folder with the videos, often `DCIM` and then `Camera`.
 - Some players have no such page of Android at all. Then Radar says so, and this way is closed.
 - Radar only reads there. In Android's page do not create a new folder: that would write on the stick while the recorder uses it.

@@ -27,21 +27,22 @@
     <string name="access_folder">Choose the recorder\'s folder</string>
     <string name="access_folder_text">Only if the video is not found by itself. In Android\'s page open the stick and choose the folder with the videos, often DCIM and then Camera. Android does not offer the top of every stick.</string>
     <string name="access_folder_chosen">A folder is chosen. It counts only for this one stick: choose it again after you use another stick or format this one.</string>
+    <string name="access_files_also">Radar then also finds the video on another stick</string>
     <string name="access_folder_none">This player has no page of Android to choose a folder.</string>
     <string name="access_folder_wrong">Radar cannot use this folder. Choose one on a USB stick, on a card or in the player.</string>
 
     <!-- How the picture of the recorder is divided. -->
     <string name="layout_title">How many pictures do you see?</string>
     <string name="layout_text">This is the whole picture of the recorder. Tap what fits.</string>
-    <string name="layout_wait">Wait for the picture. The recorder must be recording. With this page open you can still see why it does not come.</string>
+    <string name="layout_wait">Wait for the picture. The recorder must be recording. The reason why it does not come stands in the picture.</string>
     <string name="layout_one">One picture</string>
     <string name="layout_side_by_side">Two, side by side</string>
     <string name="layout_stacked">Two, one above the other</string>
     <string name="layout_four">Four parts</string>
     <string name="layout_found">As Radar has found it: %1$d parts</string>
     <string name="layout_proposed">%1$s. Radar proposes this.</string>
-    <string name="layout_sides_title">Is each side right?</string>
-    <string name="layout_sides_text">Tap a picture, then change its side until it is right. For three cameras choose \"No camera\" for the dark part. Hold something on one side of a camera: left must be left, as seen from the driver\'s seat, and in the rear picture as in a mirror.</string>
+    <string name="layout_sides_title">Does each side fit?</string>
+    <string name="layout_sides_text">Tap a picture, then change its side until it fits. For three cameras choose \"No camera\" for the dark part. Hold something on one side of a camera: left must be left, as seen from the driver\'s seat, and in the rear picture as in a mirror.</string>
     <string name="layout_side">Side of the car</string>
     <string name="layout_no_camera">No camera</string>
     <string name="layout_sides_wait">Every picture must be live before you can use them.</string>
