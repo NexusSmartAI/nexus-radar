@@ -12,6 +12,7 @@ import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.core.source.SourceState;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -58,6 +59,7 @@ public class DriveTest {
     private long wokeMs;
     private int videos;
     private EngineRig rig;
+    private SideThread looker;
     private RecorderLoop loop;
 
     private static final class Job implements Comparable<Job> {
@@ -106,6 +108,11 @@ public class DriveTest {
         check();
     }
 
+    @After
+    public void tearDown() {
+        looker.close();
+    }
+
     @Before
     public void setUp() throws IOException {
         stick = folder.newFolder("stick");
@@ -119,13 +126,13 @@ public class DriveTest {
             for (int x = 0; x < W + ROOM; x++) light.array()[y * (W + ROOM) + x] = patch[x / PATCH];
         }
         Arrays.fill(colour.array(), (byte) 128);
-        rig = new EngineRig(() -> now, work -> {
+        looker = new SideThread(work -> at(now, work));
+        rig = new EngineRig(() -> now, looker, (ms, work) -> at(now + ms, () -> looker.execute(work)));
+        rig.running = () -> {
             looking = true;
-            at(now + LOOK_MS, () -> {
-                looking = false;
-                work.run();
-            });
-        });
+            looker.pause(wake -> at(now + LOOK_MS, wake));
+            looking = false;
+        };
         loop = new RecorderLoop(new RecorderLoop.Sticks() {
             @Override
             public boolean allowed() {

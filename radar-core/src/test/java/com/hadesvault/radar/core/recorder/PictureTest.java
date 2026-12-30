@@ -74,7 +74,7 @@ public class PictureTest {
     public void everyFormOfMemoryGivesTheFourViews() {
         for (int form : new int[]{Yuv.PLANAR, Yuv.SEMI, Yuv.MTK_YV12, Yuv.MTK_TILES}) {
             RecorderPicture p = new RecorderPicture();
-            p.set(decoder(memory(form, 48)), W, H, 1234);
+            p.set(decoder(memory(form, 48)), W, H, 1234, 0);
             for (int i = 0; i < 4; i++) {
                 ViewFrame f = new ViewFrame(ALL[i]);
                 boolean mirror = ALL[i] == Place.REAR;
@@ -108,7 +108,7 @@ public class PictureTest {
         for (int form : new int[]{Yuv.PLANAR, Yuv.SEMI}) {
             for (int size : new int[]{W / 2, W / 4, 13}) {
                 RecorderPicture p = new RecorderPicture();
-                p.set(decoder(memory(form, 0)), W, H, 1);
+                p.set(decoder(memory(form, 0)), W, H, 1, 0);
                 ViewFrame f = new ViewFrame(Place.REAR);
                 f.set(p, true);
                 int[] argb = new int[size * size];
@@ -133,7 +133,7 @@ public class PictureTest {
     @Test
     public void smallPicturesStayInsideTheirView() {
         RecorderPicture p = new RecorderPicture();
-        p.set(decoder(memory(Yuv.PLANAR, 0)), W, H, 0);
+        p.set(decoder(memory(Yuv.PLANAR, 0)), W, H, 0, 0);
         ViewFrame f = new ViewFrame(Place.LEFT);
         f.set(p, false);
         byte[] grey = new byte[10 * 6];
@@ -149,7 +149,7 @@ public class PictureTest {
         Yuv y = memory(Yuv.PLANAR, 0);
         y.fullRange = false;
         RecorderPicture p = new RecorderPicture();
-        p.set(decoder(y), W, H, 0);
+        p.set(decoder(y), W, H, 0, 0);
         ViewFrame f = new ViewFrame(Place.FRONT);
         f.set(p, false);
         byte[] grey = new byte[W / 2 * H / 2];

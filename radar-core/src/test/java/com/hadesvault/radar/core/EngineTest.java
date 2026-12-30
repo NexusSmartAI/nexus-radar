@@ -35,7 +35,6 @@ import java.util.Collections;
 import java.util.List;
 
 public class EngineTest {
-    private static final long LONGEST_MS = com.hadesvault.radar.core.detect.LookPlan.LONGEST_MS;
     private static final String ID = "cam:0";
     private final ArrayDeque<Runnable> worker = new ArrayDeque<>();
     private final List<String> faults = new ArrayList<>();
@@ -151,6 +150,11 @@ public class EngineTest {
         while (!worker.isEmpty()) worker.poll().run();
     }
 
+    /** The next look can follow at once, so a queue whose detector is slow is never empty. */
+    private void turn() {
+        for (int n = worker.size(); n > 0; n--) worker.poll().run();
+    }
+
     private boolean frame(int value) {
         return engine.offer(ID, new Picture(value));
     }
@@ -184,19 +188,172 @@ public class EngineTest {
     }
 
     @Test
-    public void dropsPicturesWhileBusyOrResting() {
+    public void onePictureWaitsReadyWhileTheDetectorWorksOrRests() {
         Scripted d = new Scripted();
         engine.detector(PostProcessTest.LABELS, () -> d);
         work();
         assertTrue(frame(1));
-        assertFalse("busy", frame(2));
+        assertTrue("ready for the next look", frame(2));
+        assertFalse("not newer", frame(3));
         work();
-        assertFalse("resting", frame(3));
+        assertEquals("it rests", 1, d.calls);
         now += 500;
-        assertTrue(frame(4));
+        assertTrue("the newest one counts", frame(4));
         work();
         assertEquals(4, d.first);
         assertEquals(2, d.calls);
+    }
+
+    /** The detector does not wait for a picture after a look: the next one was made ready meanwhile. */
+    @Test
+    public void theNextLookBeginsAtOnce() {
+        Shaped d = new Shaped();
+        d.takes = 200;
+        Engine e = two(Place.FRONT, Place.LEFT);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        Place[] both = {Place.FRONT, Place.LEFT};
+        pictures(e, both);
+        for (int i = 0; i < 20; i++) {
+            now += 50;
+            pictures(e, both);
+            assertEquals("the next one waits for the detector", 1, looker.size());
+            looker.poll().run();
+            work();
+        }
+        assertEquals(20, d.calls);
+        assertEquals("the two take turns", 10, looks.stream().filter(s -> s.startsWith("FRONT")).count());
+    }
+
+    /** The recorder gives pictures only now and then. The detector goes on with the views that it has not looked at in the last one. */
+    @Test
+    public void theLastPictureServesTheOtherViews() {
+        Shaped d = new Shaped();
+        d.takes = 200;
+        Place[] all = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
+        Engine e = two(all);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        pictures(e, all);
+        long taken = now - 40;
+        for (int i = 0; i < 8; i++) {
+            for (Place p : all) {
+                RawFrame last = new Picture(60) {
+                    @Override
+                    public long takenMs() {
+                        return taken;
+                    }
+                };
+                if (e.wants("rec:" + p, taken)) assertTrue(e.again("rec:" + p, last));
+                else assertFalse(e.again("rec:" + p, last));
+            }
+            if (!looker.isEmpty()) looker.poll().run();
+            work();
+        }
+        assertEquals("each one once: " + looks, 4, looks.size());
+        assertEquals("[FRONT, LEFT, REAR, RIGHT]", places().toString());
+    }
+
+    /** The same picture comes again when a video stops, or when the source gives its last one once more. */
+    @Test
+    public void noPictureIsLookedAtTwice() {
+        Shaped d = new Shaped();
+        Engine e = two(Place.FRONT);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        long taken = now;
+        for (int i = 0; i < 10; i++) {
+            now += 100;
+            e.offer("rec:FRONT", new Picture(50) {
+                @Override
+                public long takenMs() {
+                    return taken;
+                }
+            });
+            while (!looker.isEmpty()) looker.poll().run();
+            work();
+        }
+        assertEquals(1, d.calls);
+        e.offer("rec:FRONT", new Street(140));
+        looker.poll().run();
+        assertEquals(2, d.calls);
+    }
+
+    @Test
+    public void aReadyPictureOfAViewThatIsGoneIsForgotten() {
+        Shaped d = new Shaped();
+        d.takes = 200;
+        Engine e = two(Place.FRONT, Place.LEFT);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        pictures(e, Place.FRONT, Place.LEFT);
+        now += 50;
+        pictures(e, Place.FRONT, Place.LEFT);
+        // The first one is in the detector, the other one waits.
+        e.sources(Collections.singletonList(config("rec:REAR", Place.REAR)));
+        e.state("rec:REAR", SourceState.RUNNING);
+        looker.poll().run();
+        work();
+        assertTrue(looker.isEmpty());
+        assertEquals(0, d.calls);
+        for (int i = 0; i < 5; i++) {
+            now += 200;
+            pictures(e, Place.REAR);
+            while (!looker.isEmpty()) looker.poll().run();
+            work();
+        }
+        assertEquals("[REAR]", places().toString());
+        assertTrue(d.calls >= 4);
+        // One that has waited too long, because the pictures have stopped, is not looked at either.
+        int before = d.calls;
+        d.takes = 0;
+        pictures(e, Place.REAR);
+        looker.poll().run();
+        pictures(e, Place.REAR);
+        now += 5000;
+        e.tick();
+        while (!looker.isEmpty()) looker.poll().run();
+        assertEquals(before + 1, d.calls);
+        assertTrue(faults.toString(), faults.isEmpty());
+    }
+
+    private java.util.Set<String> places() {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (String s : looks) out.add(s.substring(0, s.indexOf(' ')));
+        return out;
+    }
+
+    @Test
+    public void theSituationDecidesAndReversingIsSeenAtOnce() {
+        Shaped d = new Shaped();
+        d.takes = 250;
+        d.thing = PostProcessTest.d(PostProcessTest.PERSON, 0, 0.47f, 0.45f, 0.5f, 0.6f); // Far, so it changes nothing.
+        Place[] all = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
+        Engine e = two(all);
+        e.detector(PostProcessTest.LABELS, () -> d);
+        looker.poll().run();
+        e.motion(new Motion(50, Motion.Choice.NONE));
+        for (int i = 0; i < 100; i++) {
+            now += 30;
+            pictures(e, all);
+            while (!looker.isEmpty()) looker.poll().run();
+            work();
+        }
+        assertEquals(42, percent("FRONT"), 3);
+        looks.clear();
+        e.reversing(true);
+        for (int i = 0; i < 100; i++) {
+            now += 30;
+            pictures(e, all);
+            while (!looker.isEmpty()) looker.poll().run();
+            work();
+            if (i == 1) assertTrue(looks.toString(), places().contains("REAR"));
+        }
+        assertEquals(50, percent("REAR"), 3);
+    }
+
+    private long percent(String place) {
+        return 100 * looks.stream().filter(s -> s.startsWith(place)).count() / looks.size();
     }
 
     @Test
@@ -282,6 +439,7 @@ public class EngineTest {
 
     /** A detector that always finds one still person. While it works, all cameras go on giving pictures. */
     private Engine shared(int cameras, long[] cost) {
+        worker.clear(); // The one before never ends.
         Engine[] e = {new Engine(worker::add, () -> now, engineListener(), only(FeatureId.CLOSE_OBJECTS))};
         List<SourceConfig> all = new ArrayList<>();
         for (int i = 0; i < cameras; i++) all.add(config("cam:" + i, Place.values()[i]));
@@ -311,7 +469,7 @@ public class EngineTest {
         int missed = 0;
         for (long end = now + ms; now < end; now += 33) {
             offerAll(e, cameras);
-            work();
+            turn();
             for (int i = 0; i < cameras; i++) {
                 looks++;
                 StallWatch.State flow = e.flow("cam:" + i);
@@ -334,10 +492,9 @@ public class EngineTest {
                 float[] r = watch(e, cameras, 30_000);
                 String at = cameras + " cameras, " + takes + " ms: ";
                 assertEquals(at + "missed", 0, r[1], 0);
-                // A short rest, and a camera waits for its next picture.
-                long round = Math.max(LONGEST_MS, cameras * (takes + 45));
-                if (round < Engine.USEFUL_MS * 0.75) assertEquals(at + "running", 1, r[0], 0);
-                if (round > Engine.USEFUL_MS) assertEquals(at + "running", 0, r[0], 0);
+                // Nobody can use such answers, or everybody can; between them it depends on the share of the view.
+                if (cameras == 1 ? takes < 1600 : takes <= 350) assertEquals(at + "running", 1, r[0], 0);
+                if (takes > 4200 / cameras) assertEquals(at + "running", 0, r[0], 0);
             }
         }
         assertTrue(faults.toString(), faults.isEmpty());
@@ -345,7 +502,7 @@ public class EngineTest {
 
     @Test
     public void detectionIsRunningAgainWhenItGetsFaster() {
-        long[] takes = {600};
+        long[] takes = {1000};
         Engine e = shared(4, takes);
         watchAny(e, 4, 20_000);
         assertEquals(StallWatch.State.TOO_SLOW, e.flow("cam:0"));
@@ -357,7 +514,7 @@ public class EngineTest {
     private void watchAny(Engine e, int cameras, long ms) {
         for (long end = now + ms; now < end; now += 33) {
             offerAll(e, cameras);
-            work();
+            turn();
         }
     }
 
@@ -654,7 +811,7 @@ public class EngineTest {
     /** As in the app: the detector has its own thread. */
     private Engine two(Place... views) {
         now = 1000; // 0 means "never".
-        Engine e = new Engine(worker::add, looker::add, 8, () -> now, () -> -1, new Engine.Listener() {
+        Engine e = new Engine(worker::add, looker::add, (ms, work) -> { }, 8, () -> now, () -> -1, new Engine.Listener() {
             @Override
             public void onChange() {
             }
@@ -841,7 +998,7 @@ public class EngineTest {
                 int id = 0;
                 for (long start = now; now < start + 20_000; now += 47) {
                     pictures(e, all);
-                    while (!looker.isEmpty()) looker.poll().run();
+                    if (!looker.isEmpty()) looker.poll().run();
                     work();
                     if (now < start + 8000) continue;
                     String at = views + " views, " + cost + " ms";
@@ -899,7 +1056,7 @@ public class EngineTest {
             again[0] = false;
             now += 700;
             assertTrue(e[0].offer("rec:FRONT", new Street(140)));
-        }, looker::add, 8, () -> now, () -> -1, new Engine.Listener() {
+        }, looker::add, (ms, work) -> { }, 8, () -> now, () -> -1, new Engine.Listener() {
             @Override
             public void onChange() {
             }

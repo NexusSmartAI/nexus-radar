@@ -8,6 +8,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.car.Situation;
+
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -53,6 +55,31 @@ public class StatsTest {
         s.begin(0, 0);
         for (int i = 0; i < 100_000; i++) s.answer("a", i == 777 ? 5000 : 100 + i % 3, 0, i);
         assertTrue(s.line(0, 1, new Stats.Usage()).contains("\"run_ms\":[101,5000]"));
+    }
+
+    /** Where the time goes: see docs/ARCHITECTURE.md for each name. */
+    @Test
+    public void tellsWhereTheTimeOfALookGoes() {
+        Stats s = new Stats();
+        s.begin(0, 0);
+        s.answer("a", 200, 0, 700);
+        s.times("a", 90, 60, 5, 20, 0);
+        s.times("a", 110, 80, 15, 30, 640);
+        s.times("a", -1, 40, -1, 25, 660);
+        s.unwatched("a", 2600);
+        s.lost();
+        s.situation(Situation.NORMAL, 40_000);
+        s.situation(Situation.REVERSING, 250);
+        s.situation(Situation.HEAVY_TRAFFIC, 19_750);
+        s.decoder(0);
+        s.decoder(4);
+        s.decoder(1);
+        String line = s.line(0, 60_000, new Stats.Usage());
+        assertTrue(line, line.contains("\"look_age_ms\":[110,110],\"gap_ms\":[660,660],\"unwatched_s\":3}"));
+        assertTrue(line, line.contains("\"wait_ms\":[60,80],\"idle_ms\":[15,15],\"after_ms\":[25,30],\"lost\":1}"));
+        assertTrue(line, line.contains("},\"situation_s\":{\"normal\":40,\"heavy_traffic\":20},\"decoder_waiting\":[1,4],"));
+        line = s.line(0, 120_000, new Stats.Usage());
+        assertFalse("a new minute", line.contains("situation_s") || line.contains("lost") || line.contains("decoder_waiting"));
     }
 
     @Test

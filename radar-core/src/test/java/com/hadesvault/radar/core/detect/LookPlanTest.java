@@ -9,8 +9,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.core.car.Attention;
+import com.hadesvault.radar.core.car.Situation;
 import com.hadesvault.radar.core.car.Turn;
-import com.hadesvault.radar.core.feature.Motion;
 import com.hadesvault.radar.core.source.Place;
 
 import org.junit.Test;
@@ -19,195 +19,364 @@ import java.util.EnumMap;
 import java.util.Map;
 
 public class LookPlanTest {
-    private static final Place[] FOUR = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
+    private static final Place F = Place.FRONT, B = Place.REAR, L = Place.LEFT, R = Place.RIGHT;
+    private static final Place[] FOUR = {F, B, L, R};
+    /** What the present player does without a break. */
+    private static final int PLAYER_MS = 285;
 
-    /** Four views with 15 pictures a second for a minute. */
-    private static final class Run {
+    private long clock;
+
+    /** Views with 20 pictures a second for a minute, as the engine asks the plan. */
+    private final class Run {
         final Map<Place, Integer> looks = new EnumMap<>(Place.class);
         final Map<Place, Long> last = new EnumMap<>(Place.class);
-        long longest;
+        final Map<Place, Long> longest = new EnumMap<>(Place.class);
+        int twice;
         long worked;
         int all;
 
-        Run(LookPlan plan, int took, int threads, Place[] views, Place busy, Place dead) {
-            this(plan, took, threads, views, busy, dead, false);
+        Run(LookPlan plan, int took, Place... views) {
+            this(plan, took, 2, views);
         }
 
-        /** @param crowd something near moves in every view, all the time */
-        Run(LookPlan plan, int took, int threads, Place[] views, Place busy, Place dead, boolean crowd) {
-            long free = 0;
-            for (long now = 0; now < 60_000; now += 5) {
+        Run(LookPlan plan, int took, int threads, Place... views) {
+            Place before = null;
+            long until = clock + 60_000;
+            long now = clock;
+            for (; now < until; now += 5) {
+                if (now % 50 == 0) for (int i = 0; i < views.length; i++) plan.offered(id(views, i), views[i], now);
+                if (plan.restMs(now) > 0) continue;
                 for (int i = 0; i < views.length; i++) {
+                    if (!plan.next(id(views, i), now)) continue;
                     Place p = views[i];
-                    if (now % 65 != i * 15 || p == dead) continue;
-                    plan.offered(p.name(), p, now);
-                    if (crowd) plan.moved(p.name(), now);
-                    if (p == busy || crowd) plan.found(p.name(), true, true);
-                    if (now < free || !plan.due(p.name(), now)) continue;
-                    if (last.containsKey(p)) longest = Math.max(longest, now - last.get(p));
+                    plan.began(id(views, i), now);
+                    if (last.containsKey(p)) longest.merge(p, now - last.get(p), Math::max);
                     last.put(p, now);
                     looks.merge(p, 1, Integer::sum);
+                    if (p == before) twice++;
+                    before = p;
                     all++;
-                    free = now + took;
                     worked += (long) took * threads;
-                    plan.finished(now, free, (long) took * threads, threads);
+                    for (long end = now + took; now < end; now += 5) {
+                        if (now % 50 == 0) for (int k = 0; k < views.length; k++) plan.offered(id(views, k), views[k], now);
+                    }
+                    plan.finished(now - took, now, (long) took * threads, threads);
+                    now -= 5;
+                    break;
                 }
             }
+            clock = now + 5 - now % 5;
+        }
+
+        private String id(Place[] views, int i) {
+            return views[i].name() + i;
         }
 
         int of(Place p) {
             return looks.getOrDefault(p, 0);
         }
+
+        int percent(Place p) {
+            return Math.round(100f * looks.getOrDefault(p, 0) / all);
+        }
+
+        double seconds(Place p) {
+            return 60.0 / looks.get(p);
+        }
+
+        /** The shares in the order front, rear, left, right. */
+        void shares(int... wanted) {
+            for (int i = 0; i < 4; i++) assertEquals(FOUR[i] + " of " + looks, wanted[i], percent(FOUR[i]), 2);
+        }
     }
 
-    private static LookPlan plan(float kmh, boolean reversing) {
+    private static LookPlan plan(Situation s) {
         LookPlan p = new LookPlan(8);
-        p.motion(new Motion(kmh, Motion.Choice.NONE), reversing);
+        p.situation(s, s == Situation.PARKED, false);
         return p;
     }
 
     @Test
-    public void nobodyIsForgottenAndTheRestStaysFree() {
-        for (int took : new int[]{40, 80, 120, 200, 260}) {
-            for (float kmh : new float[]{0, 15, 60}) {
-                Run r = new Run(plan(kmh, false), took, 4, FOUR, Place.FRONT, null);
-                String at = took + " ms, " + kmh + " km/h: ";
-                assertTrue(at + r.longest, r.longest <= LookPlan.LONGEST_MS + 4 * (took * 5 / 4 + 70));
-                assertTrue(at + "share", r.worked <= 0.41 * 8 * 60_000);
-                assertTrue(at + r.all, r.all <= 600);
-                assertEquals(4, r.looks.size());
+    public void theOwnersOrder() {
+        for (int took : new int[]{100, 200, PLAYER_MS, 430, 900}) {
+            new Run(plan(Situation.REVERSING), took, FOUR).shares(10, 50, 22, 18);
+            new Run(plan(Situation.NORMAL), took, FOUR).shares(42, 13, 25, 20);
+            new Run(plan(Situation.HEAVY_TRAFFIC), took, FOUR).shares(18, 22, 32, 28);
+            new Run(plan(Situation.PARKED), took, FOUR).shares(25, 25, 25, 25);
+        }
+    }
+
+    @Test
+    public void theFirstViewComesSoonAndTheFourthIsNotForgotten() {
+        for (Situation s : Situation.values()) {
+            Run r = new Run(plan(s), PLAYER_MS, FOUR);
+            assertEquals(s + " twice in a row", 0, r.twice);
+            for (Place p : FOUR) {
+                assertTrue(s + " " + p + " " + r.longest, r.longest.get(p) <= 100_000.0 / s.share(p) * PLAYER_MS / 1000 + 3 * PLAYER_MS);
             }
         }
+        assertTrue(new Run(plan(Situation.REVERSING), PLAYER_MS, FOUR).seconds(B) < 0.8);
+        assertTrue(new Run(plan(Situation.NORMAL), PLAYER_MS, FOUR).seconds(F) < 0.8);
+        assertTrue(new Run(plan(Situation.HEAVY_TRAFFIC), PLAYER_MS, FOUR).seconds(L) < 1.1);
     }
 
     @Test
-    public void theImportantViewsComeFirst() {
-        Run back = new Run(plan(3, true), 100, 4, FOUR, null, null);
-        assertTrue(back.of(Place.REAR) > back.of(Place.LEFT));
-        assertTrue(back.of(Place.LEFT) > back.of(Place.FRONT));
-        Run fast = new Run(plan(70, false), 100, 4, FOUR, null, null);
-        assertTrue(fast.of(Place.FRONT) > 1.5 * fast.of(Place.REAR));
-        Run near = new Run(plan(0, false), 100, 4, FOUR, Place.LEFT, null);
-        assertTrue(near.of(Place.LEFT) > 1.5 * near.of(Place.RIGHT));
+    public void fewerViewsShareAllLooks() {
+        assertEquals(100, new Run(plan(Situation.NORMAL), PLAYER_MS, B).percent(B));
+        // Never twice in a row, so two views always take turns.
+        assertEquals(50, new Run(plan(Situation.NORMAL), PLAYER_MS, F, B).percent(F), 1);
+        Run three = new Run(plan(Situation.HEAVY_TRAFFIC), PLAYER_MS, F, L, R);
+        assertTrue(three.looks.toString(), three.of(L) > three.of(R) && three.of(R) > 1.3 * three.of(F));
+        // Two cameras at the same side get the looks of this side together.
+        Run two = new Run(plan(Situation.NORMAL), PLAYER_MS, F, B, L, R, R);
+        two.shares(42, 13, 25, 20);
     }
 
-    /** The first one gets clearly more looks, also when everything is near and moves, and no other one is forgotten. */
-    private static void leads(LookPlan plan, Place first, int took, boolean crowd) {
-        Run r = new Run(plan, took, 2, FOUR, null, null, crowd);
-        String at = first + ", " + took + " ms, crowd " + crowd + ": " + r.looks + ", longest " + r.longest;
-        for (Place p : FOUR) {
-            if (p != first) assertTrue(at, r.of(first) >= 1.5 * r.of(p));
-            assertTrue(at, r.of(p) >= 40);
+    @Test
+    public void aViewInsideTheCarHasFewLooksButSome() {
+        Run r = new Run(plan(Situation.NORMAL), PLAYER_MS, F, B, L, R, Place.INSIDE);
+        assertTrue(r.looks.toString(), r.of(Place.INSIDE) >= 5 && r.of(Place.INSIDE) < r.of(B));
+    }
+
+    @Test
+    public void somethingCloseMovesItsViewUpOnePlace() {
+        LookPlan p = plan(Situation.HEAVY_TRAFFIC);
+        offerAll(p, 0);
+        p.found("REAR1", true);
+        new Run(p, PLAYER_MS, FOUR).shares(18, 28, 32, 22);
+        p.found("REAR1", false);
+        new Run(p, PLAYER_MS, FOUR).shares(18, 22, 32, 28);
+        // The way ahead is passed only by one of them, and comes before those with nothing close.
+        LookPlan q = plan(Situation.NORMAL);
+        offerAll(q, clock);
+        for (int i = 1; i < 4; i++) q.found(FOUR[i].name() + i, true);
+        new Run(q, PLAYER_MS, FOUR).shares(25, 13, 42, 20);
+        // When all are close the order stays.
+        for (int i = 0; i < 4; i++) p.found(FOUR[i].name() + i, true);
+        new Run(p, PLAYER_MS, FOUR).shares(18, 22, 32, 28);
+    }
+
+    @Test
+    public void nothingComesBeforeTheRearViewWhileReversing() {
+        LookPlan p = plan(Situation.REVERSING);
+        offerAll(p, 0);
+        p.found("LEFT2", true);
+        p.watched("LEFT2");
+        p.attention(Attention.of(Turn.LEFT, true));
+        Run r = new Run(p, PLAYER_MS, FOUR);
+        assertEquals(r.looks.toString(), 50, r.percent(B), 1);
+        assertTrue(r.looks.toString(), r.of(F) >= 15);
+    }
+
+    @Test
+    public void withTheTurnSignalBothSidesMoveUp() {
+        for (Turn t : new Turn[]{Turn.LEFT, Turn.RIGHT, Turn.ON}) {
+            LookPlan p = plan(Situation.NORMAL);
+            p.attention(Attention.of(t, false));
+            Run r = new Run(p, PLAYER_MS, FOUR);
+            r.shares(20, 13, 33, 33);
+            p.attention(Attention.NONE);
+            new Run(p, PLAYER_MS, FOUR).shares(42, 13, 25, 20);
         }
-        assertTrue(at, r.longest <= LookPlan.LONGEST_MS + 3 * (took + 80));
     }
 
     @Test
-    public void reversingAndTheSignalDecideAlsoInACrowd() {
-        for (int took : new int[]{40, 80, 120, 180}) {
-            for (boolean crowd : new boolean[]{false, true}) {
-                leads(plan(3, true), Place.REAR, took, crowd);
-                for (float kmh : new float[]{0, 15, 60}) {
-                    LookPlan left = plan(kmh, false);
-                    left.attention(Attention.of(Turn.LEFT, false));
-                    leads(left, Place.LEFT, took, crowd);
-                }
-                LookPlan both = plan(3, true);
-                both.attention(Attention.of(Turn.RIGHT, true));
-                leads(both, Place.REAR, took, crowd);
-            }
+    public void movingOffInTrafficLooksAheadFirst() {
+        LookPlan p = plan(Situation.HEAVY_TRAFFIC);
+        offerAll(p, 0);
+        for (int i = 0; i < 3; i++) look(p, 100 * i);
+        p.situation(Situation.HEAVY_TRAFFIC, false, true);
+        offerAll(p, 500);
+        assertTrue("at once", p.next("FRONT0", 500));
+        new Run(p, PLAYER_MS, FOUR).shares(32, 18, 28, 22);
+    }
+
+    @Test
+    public void theRearViewIsNextWhenReversingBegins() {
+        LookPlan p = plan(Situation.NORMAL);
+        for (int i = 0; i < 9; i++) {
+            offerAll(p, 300 * i);
+            look(p, 300 * i);
         }
-    }
-
-    /** On a hot or busy player every view is always too late, and still the first one is looked at every second time. */
-    @Test
-    public void theFirstViewStaysFirstOnASlowPlayer() {
-        for (int took : new int[]{260, 300, 400, 600}) {
-            LookPlan right = plan(20, false);
-            right.attention(Attention.of(Turn.RIGHT, false));
-            for (LookPlan p : new LookPlan[]{plan(3, true), right}) {
-                Place first = p == right ? Place.RIGHT : Place.REAR;
-                Run r = new Run(p, took, 2, FOUR, null, null);
-                String at = took + " ms: " + r.looks;
-                for (Place o : FOUR) if (o != first) assertTrue(at, r.of(first) >= 2.5 * r.of(o) && r.of(o) >= 10);
-                assertTrue(at + r.longest, r.longest <= 6 * (took + 80));
-            }
+        offerAll(p, 2700);
+        if (!p.next("REAR1", 2700)) {
+            p.situation(Situation.REVERSING, false, false);
+            assertTrue(p.next("REAR1", 2700));
         }
-    }
-
-    @Test
-    public void whileNobodyKnowsTheSideBothAreLookedAtMoreOften() {
-        Run usual = new Run(plan(60, false), 100, 2, FOUR, null, null);
-        LookPlan p = plan(60, false);
-        p.attention(Attention.of(Turn.ON, false));
-        Run on = new Run(p, 100, 2, FOUR, null, null);
-        assertTrue(on.of(Place.LEFT) > 1.2 * usual.of(Place.LEFT));
-        assertTrue(on.of(Place.RIGHT) > 1.2 * usual.of(Place.RIGHT));
-        assertTrue("the way ahead stays as important", on.of(Place.FRONT) >= 0.9 * on.of(Place.LEFT));
     }
 
     @Test
     public void theLargeViewIsLookedAtMoreOften() {
-        Run usual = new Run(plan(0, false), 100, 2, FOUR, null, null);
-        LookPlan p = plan(0, false);
-        p.watched(Place.LEFT.name());
-        Run r = new Run(p, 100, 2, FOUR, null, null);
-        assertTrue(r.looks.toString(), r.of(Place.LEFT) > 1.5 * usual.of(Place.LEFT));
-        LookPlan back = plan(3, true);
-        back.watched(Place.LEFT.name());
-        r = new Run(back, 100, 2, FOUR, null, null, true);
-        assertTrue("reversing is still the first: " + r.looks, r.of(Place.REAR) >= 1.5 * r.of(Place.LEFT));
+        LookPlan p = plan(Situation.NORMAL);
+        p.watched("RIGHT3");
+        new Run(p, PLAYER_MS, FOUR).shares(42, 13, 20, 25);
+        p = plan(Situation.PARKED);
+        p.watched("RIGHT3");
+        Run r = new Run(p, PLAYER_MS, FOUR);
+        assertTrue(r.looks.toString(), r.of(R) > 1.4 * r.of(L));
+    }
+
+    private static void offerAll(LookPlan p, long now) {
+        for (int i = 0; i < 4; i++) p.offered(FOUR[i].name() + i, FOUR[i], now);
+    }
+
+    /** One look of 100 ms at the view that comes next. */
+    private static String look(LookPlan p, long now) {
+        for (int i = 0; i < 4; i++) {
+            String id = FOUR[i].name() + i;
+            if (!p.next(id, now)) continue;
+            p.began(id, now);
+            p.finished(now, now + 100, 100, 1);
+            return id;
+        }
+        return null;
     }
 
     @Test
     public void aSilentViewHoldsUpNobody() {
-        Run all = new Run(plan(20, false), 100, 4, FOUR, null, Place.REAR);
-        assertEquals(0, all.of(Place.REAR));
-        assertTrue(all.of(Place.FRONT) > 100);
-        assertTrue(all.longest < 1000);
+        LookPlan p = plan(Situation.NORMAL);
+        p.offered("dead", F, 0);
+        Run r = new Run(p, PLAYER_MS, B, L, R);
+        assertTrue(r.all + "", r.all > 200);
+        // One that comes back has not saved up looks for all this time.
+        r = new Run(p, PLAYER_MS, FOUR);
+        assertEquals(0, r.twice);
+        r.shares(42, 13, 25, 20);
     }
 
-    /** All four views come out of one video, always in the same order, and only now and then. */
     @Test
-    public void rarePicturesAreSharedOutFairly() {
-        LookPlan p = plan(20, false);
-        int[] looks = new int[4];
-        for (long now = 0; now < 60_000; now += 700) {
-            boolean busy = false;
-            for (int i = 0; i < 4; i++) {
-                p.offered(FOUR[i].name(), FOUR[i], now);
-                if (busy || !p.due(FOUR[i].name(), now)) continue;
-                busy = true;
-                looks[i]++;
-                p.finished(now, now + 100, 400, 4);
+    public void aChoiceStaysUntilItsLook() {
+        LookPlan p = plan(Situation.NORMAL);
+        for (long now = 0; now < 30_000; now += 300) {
+            String chosen = null;
+            for (long t = now; t < now + 300; t += 50) {
+                offerAll(p, t);
+                for (int i = 0; i < 4; i++) {
+                    String id = FOUR[i].name() + i;
+                    if (!p.next(id, t)) continue;
+                    assertTrue(id + " after " + chosen, chosen == null || chosen.equals(id));
+                    chosen = id;
+                }
+            }
+            assertEquals(chosen, look(p, now + 299));
+        }
+        assertFalse("unknown", p.next("other", 30_000));
+    }
+
+    @Test
+    public void whatHasNotChangedIsLeftOutForAWhile() {
+        LookPlan p = plan(Situation.PARKED);
+        Map<String, Integer> looks = new java.util.HashMap<>();
+        long[] last = new long[4];
+        for (long now = 0; now < 30_000; now += 250) {
+            offerAll(p, now);
+            // Only on the right side something goes on.
+            for (int i = 0; i < 3; i++) p.still(FOUR[i].name() + i, now > 0);
+            String id = look(p, now);
+            if (id == null) continue;
+            looks.merge(id, 1, Integer::sum);
+            for (int i = 0; i < 4; i++) if (id.startsWith(FOUR[i].name())) last[i] = now;
+            for (int i = 0; i < 4; i++) assertTrue(FOUR[i] + " at " + now, now - last[i] <= LookPlan.STILL_MS + 1000);
+        }
+        assertTrue(looks.toString(), looks.get("RIGHT3") > 3 * looks.get("FRONT0"));
+        assertTrue(looks.toString(), looks.get("FRONT0") >= 10);
+        assertTrue("called too slow only later", p.usefulMs("FRONT0") > LookPlan.USEFUL_MS);
+        // Moving or reversing, every view gets its turn.
+        for (Situation s : new Situation[]{Situation.REVERSING, Situation.NORMAL}) {
+            p = plan(s);
+            p.situation(s, s == Situation.REVERSING, false);
+            int n = 0;
+            for (long now = 0; now < 30_000; now += 250) {
+                offerAll(p, now);
+                for (int i = 0; i < 4; i++) p.still(FOUR[i].name() + i, true);
+                if (look(p, now) != null) n++;
+            }
+            assertEquals(120, n);
+        }
+    }
+
+    @Test
+    public void everythingStillMeansFewLooks() {
+        LookPlan p = plan(Situation.PARKED);
+        int n = 0;
+        for (long now = 0; now < 30_000; now += 250) {
+            offerAll(p, now);
+            for (int i = 0; i < 4; i++) p.still(FOUR[i].name() + i, true);
+            if (look(p, now) != null) n++;
+        }
+        assertTrue(n + "", n >= 44 && n <= 60);
+        // A change ends it at once.
+        offerAll(p, 30_000);
+        for (int i = 0; i < 4; i++) if (p.next(FOUR[i].name() + i, 30_000)) p.began(FOUR[i].name() + i, 30_000);
+        offerAll(p, 30_100);
+        p.still("LEFT2", false);
+        // At the most one other view was due already.
+        String first = look(p, 30_100);
+        assertTrue("LEFT2".equals(first) || "LEFT2".equals(look(p, 30_300)));
+    }
+
+    /** The whole app, and not only the detector, stays below two of the eight cores. */
+    @Test
+    public void theLimitOfTheProcessor() {
+        for (int took : new int[]{100, 200, 285, 600}) {
+            for (int threads : new int[]{1, 2, 3, 4}) {
+                Run r = new Run(plan(Situation.NORMAL), took, threads, FOUR);
+                String at = took + " ms, " + threads + " threads: " + r.all;
+                assertTrue(at, r.worked <= 0.255 * 8 * 60_000);
+                assertTrue(at + " not less than it may", r.all >= Math.min(60_000 / took, 0.24 * 8 * 60_000 / took / threads));
             }
         }
-        for (int n : looks) assertTrue(java.util.Arrays.toString(looks), n >= 15);
-    }
-
-    @Test
-    public void movementAsksForALookAtOnce() {
-        LookPlan p = plan(0, false);
-        p.offered("a", Place.LEFT, 0);
-        assertTrue(p.due("a", 0));
-        p.finished(0, 50, 100, 2);
-        p.offered("a", Place.LEFT, 400);
-        assertFalse("nothing new", p.due("a", 400));
-        p.moved("a", 400);
-        assertTrue(p.due("a", 400));
-        assertFalse("unknown", p.due("b", 400));
     }
 
     @Test
     public void restsLongerWhenItWorksMore() {
-        LookPlan p = plan(0, true);
-        p.offered("a", Place.REAR, 0);
-        assertTrue(p.due("a", 0));
-        // 2 seconds of work on 8 cores with a share of 0.4: 625 ms.
+        LookPlan p = plan(Situation.REVERSING);
+        p.offered("a", B, 0);
+        p.began("a", 0);
+        // 2 seconds of work on 8 cores with a share of a quarter: one second, and half of it has passed.
         p.finished(0, 500, 2000, 4);
-        p.offered("a", Place.REAR, 600);
-        assertFalse(p.due("a", 600));
-        p.offered("a", Place.REAR, 630);
-        assertTrue(p.due("a", 630));
+        assertEquals(500, p.restMs(500));
+        assertEquals(1, p.restMs(999));
+        assertEquals(0, p.restMs(1000));
+        // What was not used up gives no right to more later.
+        p.began("a", 9000);
+        p.finished(9000, 9500, 2000, 4);
+        assertEquals("in 9 seconds only 2 were worked", 0, p.restMs(9500));
+    }
+
+    /** Other apps need the player now: the runs take longer, and Radar steps back. */
+    @Test
+    public void slowerRunsMeanMoreRest() {
+        LookPlan p = plan(Situation.NORMAL);
+        long now = 0;
+        for (int i = 0; i < 50; i++) now = one(p, now, 200);
+        assertEquals("goes on at once", 0, p.restMs(now));
+        for (int i = 0; i < 10; i++) now = one(p, now, 240);
+        assertEquals("a little is normal", 0, p.restMs(now));
+        for (int i = 0; i < 10; i++) now = one(p, now, 500);
+        assertTrue(p.restMs(now) + "", p.restMs(now) >= 100 && p.restMs(now) <= 250);
+        for (int i = 0; i < 40; i++) now = one(p, now, 200);
+        assertEquals(0, p.restMs(now));
+    }
+
+    private static long one(LookPlan p, long now, long took) {
+        now += p.restMs(now);
+        p.offered("a", F, now);
+        p.began("a", now);
+        p.finished(now, now + took, took, 1);
+        return now + took;
+    }
+
+    @Test
+    public void usefulTimesFollowTheShares() {
+        LookPlan p = plan(Situation.NORMAL);
+        new Run(p, PLAYER_MS, FOUR);
+        assertEquals(LookPlan.USEFUL_MS, p.usefulMs("FRONT0"));
+        assertTrue("the fourth view waits longer by plan", p.usefulMs("REAR1") > 3500);
+        assertEquals(PLAYER_MS / 0.42, p.gapMs("FRONT0"), 60);
+        assertEquals(PLAYER_MS / 0.13, p.gapMs("REAR1"), 200);
+        assertEquals(0, p.gapMs("other"));
+        p.remove("REAR1");
+        assertEquals(0, p.gapMs("REAR1"));
     }
 }

@@ -6,37 +6,51 @@ package com.hadesvault.radar.core.detect;
 
 import com.hadesvault.radar.core.Nap;
 import com.hadesvault.radar.core.car.Attention;
-import com.hadesvault.radar.core.feature.Motion;
-import com.hadesvault.radar.core.feature.Thresholds;
+import com.hadesvault.radar.core.car.Situation;
 import com.hadesvault.radar.core.source.Place;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Which view the detector looks at next, and when. Each view has a wanted time between two looks, from its place, the
- * speed, and what is known to be there. The one that is most behind its time goes first. The view that matters most, see
- * {@link Attention#first}, is always wanted several times as often as any other, also when something moves everywhere. After {@link #LONGEST_MS} a view
- * goes before all others that are not so late, so none is forgotten. On a slow player all are always so late; then the first
- * one still gets at least every second look. Between the looks the detector rests, so that Radar
- * leaves most of the processor to the other apps. Any thread.
+ * Which view the detector looks at next, and when. The {@link Situation} gives each side of the car its share of all looks, and
+ * the views get their turns by these shares: each one saves up its share with every look, and the one that has saved most goes
+ * next. So the order holds also on a slow player where every view would like to be looked at sooner, and no view is ever left
+ * out. The same view never comes twice in a row while another one waits.
+ *
+ * <p>For a while a view can move up one place: something close, approaching or moving is in it, it stands large on the live page,
+ * or it is a side and the turn signal is on. In a standing car a view in which nothing has changed since its last look is left
+ * out for a short time. Between the looks the detector rests as long as it must so that the whole of Radar stays below its share
+ * of the processor. Any thread.
  */
 public final class LookPlan {
-    /** No view waits longer, as long as the player is fast enough for that. */
-    public static final long LONGEST_MS = 1200;
     /** A view that offered nothing for so long is not waited for. Pictures of the recorder can come in bursts. */
     static final long SILENT_MS = 1500;
+    /** Nor one that offered nothing for so long while others did. */
+    static final long APART_MS = 600;
     /** More looks in a second would bring nothing. */
     static final long LEAST_CYCLE_MS = 100;
-    /** Share of all cores that the whole of Radar may use while it looks and rests. */
-    static final float SHARE = 0.4f;
-    private static final long LEAST_REST_MS = 10;
+    /** Share of all cores that the whole of Radar may use: two of eight. */
+    static final float SHARE = 0.25f;
     private static final long MOST_REST_MS = 1500;
-    /** So long a movement or a thing makes a view more important. */
+    /** Runs may become so much longer than usual; from then on half of the rest is given to the other apps. */
+    private static final float BUSY = 1.25f;
+    /** So long a movement makes a view more important. */
     private static final long NEWS_MS = 1500;
-    /** The view that stands large on the live page. */
-    static final long WATCHED_MS = 300;
+    /** A view in which nothing changes is looked at again after this time at the latest. */
+    public static final long STILL_MS = 2500;
+    /** With equal shares there is no place to move up to; then the view counts so much more. */
+    private static final float RAISED = 1.6f;
+    /**
+     * An answer for a view with a quarter of the looks is of use for so long: a walking person has gone several metres in the
+     * meantime. A view that gets fewer looks by plan may wait longer, as if a look at any view took half a second.
+     */
+    public static final long USEFUL_MS = 2000;
+    private static final long SLOWEST_LOOK_MS = 500;
+    /** But a thing must stay on the display until the next answer, and the engine keeps none for ever. */
+    private static final long USEFUL_MOST_MS = 4000;
     private static final long NEVER = Long.MIN_VALUE / 2;
+    private static final int PLACES = Place.values().length;
 
     private static final class View {
         final String id;
@@ -44,8 +58,18 @@ public final class LookPlan {
         long offeredMs = NEVER;
         long lookedMs = NEVER;
         long movedMs = NEVER;
-        /** 0 nothing, 1 something, 2 something near. */
-        int things;
+        /** Something close or approaching is there. */
+        boolean close;
+        /** Nothing has changed since the picture of the last look. */
+        boolean still;
+        /** The same was true at the last look: a new thing needs two looks before it can be more than drawn. */
+        boolean wasStill;
+        /** It was left out since its last look, or before it, because nothing has changed. */
+        boolean leftOut, wasLeftOut;
+        /** Saved looks. A new view is looked at soon. */
+        float saved = 1;
+        /** Of all looks, 0 to 1. */
+        float share;
 
         View(String id) {
             this.id = id;
@@ -53,29 +77,60 @@ public final class LookPlan {
     }
 
     private final int cores;
-    private final Map<String, View> views = new HashMap<>();
-    private Motion motion = Motion.UNKNOWN;
-    private boolean reversing;
-    private Attention attention = Attention.NONE;
+    private final List<View> views = new ArrayList<>();
+    private Situation situation = Situation.NORMAL;
+    /** Certainly standing. */
+    private boolean standing;
+    private boolean movesOff;
+    private boolean signal;
     private String watched;
-    private long nextMs = NEVER;
-    private float averageMs;
+    /** The newest offer of any view. */
+    private long newestMs = NEVER;
     /** The view of the last look. */
     private View latest;
+    /** Chosen, but not looked at yet. It stays until its look, so that no picture is prepared in vain. */
+    private View next;
+    // For each place in its present order, see order().
+    private final Place[] order = new Place[PLACES];
+    private final float[] shares = new float[PLACES];
+    private int places;
+
+    private long nextMs = NEVER;
+    private float averageMs;
+    /** The shortest average for a long time: what a run takes when the player has time. */
+    private float usualMs;
+    private long endedMs = NEVER;
+    /** Work above the allowed share that was not rested out yet, in ms of one core. */
+    private float debt;
+    private long beganMs = NEVER;
+    /** From one look to the next, on average. */
+    private float cycleMs;
 
     public LookPlan(int cores) {
         this.cores = Math.max(1, cores);
     }
 
-    /** @param reversing said by the car or by the driver */
-    public synchronized void motion(Motion m, boolean reversing) {
-        motion = m;
-        this.reversing = reversing || m.choice == Motion.Choice.REVERSING;
+    /**
+     * @param standing the car certainly stands
+     * @param movesOff it has just begun to move after a stop in heavy traffic
+     */
+    public synchronized void situation(Situation now, boolean standing, boolean movesOff) {
+        this.standing = standing;
+        if (now == situation && movesOff == this.movesOff) return;
+        boolean first = now != situation && now == Situation.REVERSING || movesOff && !this.movesOff;
+        situation = now;
+        this.movesOff = movesOff;
+        next = null;
+        if (!first) return;
+        // What matters most now does not wait until the others have used up what they have saved.
+        Place p = now == Situation.REVERSING ? Place.REAR : Place.FRONT;
+        for (View v : views) v.saved = v.place == p ? 1 : Math.min(v.saved, 0.9f);
     }
 
-    /** What the driver is about to do. */
+    /** What the driver is about to do. The signal says only that it is on, so both sides move up. */
     public synchronized void attention(Attention now) {
-        attention = now;
+        if (signal != now.signal()) next = null;
+        signal = now.signal();
     }
 
     /** @param id the view that stands large on the live page, or null */
@@ -85,98 +140,222 @@ public final class LookPlan {
 
     /** The view has a picture now, whether or not the detector is free. */
     public synchronized void offered(String id, Place place, long now) {
-        View v = views.computeIfAbsent(id, View::new);
+        View v = find(id);
+        if (v == null) views.add(v = new View(id));
         v.place = place;
         v.offeredMs = now;
+        newestMs = Math.max(newestMs, now);
     }
 
-    /** Asks for a turn, after {@link #offered}. After true, {@link #finished} must follow. */
-    public synchronized boolean due(String id, long now) {
-        View mine = views.get(id);
-        if (mine == null || now < nextMs) return false;
-        float want = want(mine, now);
-        if (want < 1) return false;
-        for (View v : views.values()) {
-            if (v != mine && now - v.offeredMs <= SILENT_MS && want(v, now) > want) return false;
+    private View find(String id) {
+        for (int i = 0; i < views.size(); i++) if (views.get(i).id.equals(id)) return views.get(i);
+        return null;
+    }
+
+    /** Whether this view will be looked at next, so that its picture is worth preparing. */
+    public synchronized boolean next(String id, long now) {
+        if (next == null || !waits(next, now)) next = choose(now);
+        return next != null && next.id.equals(id);
+    }
+
+    private View choose(long now) {
+        share(now);
+        View best = null;
+        for (int i = 0; i < views.size(); i++) {
+            View v = views.get(i);
+            if (v == latest || !waits(v, now)) continue;
+            if (best == null || v.saved + v.share > best.saved + best.share) best = v;
         }
+        return best != null || latest == null || !waits(latest, now) ? best : latest;
+    }
+
+    /** It gives pictures, and a look would tell something new. */
+    private boolean waits(View v, long now) {
+        if (now - v.offeredMs > SILENT_MS || newestMs - v.offeredMs > APART_MS) return false;
+        if (!standing || situation == Situation.REVERSING || !v.still || !v.wasStill || now - v.lookedMs >= STILL_MS) return true;
+        v.leftOut = true;
+        return false;
+    }
+
+    /** Gives each view its share for now: that of its place in the order, divided when several views show the same side. */
+    private void share(long now) {
+        order(now);
+        for (int i = 0; i < views.size(); i++) {
+            View v = views.get(i);
+            int same = 0;
+            for (int k = 0; k < views.size(); k++) if (views.get(k).place == v.place && waits(views.get(k), now)) same++;
+            for (int k = 0; k < places; k++) if (order[k] == v.place) v.share = shares[k] / Math.max(1, same);
+        }
+        float sum = 0;
+        for (int i = 0; i < views.size(); i++) if (waits(views.get(i), now)) sum += views.get(i).share;
+        if (sum <= 0) return;
+        for (int i = 0; i < views.size(); i++) views.get(i).share /= sum;
+    }
+
+    /** The places that have a view now, the most important first, with the share of each. */
+    private void order(long now) {
+        places = 0;
+        for (int i = 0; i < views.size(); i++) {
+            Place p = views.get(i).place;
+            boolean known = false;
+            for (int k = 0; k < places; k++) known |= order[k] == p;
+            if (known) continue;
+            int at = places++;
+            for (; at > 0 && situation.share(p) > situation.share(order[at - 1]); at--) order[at] = order[at - 1];
+            order[at] = p;
+        }
+        for (int k = 0; k < places; k++) shares[k] = situation.share(order[k]);
+        if (situation == Situation.PARKED) {
+            for (int k = 0; k < places; k++) {
+                Place p = order[k];
+                if (signal && side(p) || watched(p) || near(p, now)) shares[k] *= RAISED;
+            }
+            return;
+        }
+        if (signal) {
+            for (int k = first(); k < places; k++) if (side(order[k]) && !side(order[k - 1])) up(k);
+        }
+        for (int k = first(); k < places; k++) if (watched(order[k])) up(k);
+        for (int k = first(); k < places; k++) {
+            if (!near(order[k], now) || near(order[k - 1], now)) continue;
+            up(k);
+            // Nobody is passed twice, or the way ahead would come last as soon as something is close on all other sides.
+            k++;
+        }
+        if (movesOff) {
+            for (int k = 1; k < places; k++) if (order[k] == Place.FRONT) for (int i = k; i > 0; i--) up(i);
+        }
+        if (signal) {
+            // Nobody knows which side it is, so none of them comes before the other.
+            for (int k = 1; k < places; k++) {
+                if (side(order[k]) && side(order[k - 1])) shares[k] = shares[k - 1] = (shares[k] + shares[k - 1]) / 2;
+            }
+        }
+    }
+
+    /** The first place of the order that can move up. While reversing nothing comes before the view behind the car. */
+    private int first() {
+        return situation == Situation.REVERSING && places > 0 && order[0] == Place.REAR ? 2 : 1;
+    }
+
+    private void up(int k) {
+        Place p = order[k];
+        order[k] = order[k - 1];
+        order[k - 1] = p;
+    }
+
+    private static boolean side(Place p) {
+        return p == Place.LEFT || p == Place.RIGHT;
+    }
+
+    private boolean watched(Place p) {
+        if (watched == null) return false;
+        for (int i = 0; i < views.size(); i++) if (views.get(i).place == p && views.get(i).id.equals(watched)) return true;
+        return false;
+    }
+
+    private boolean near(Place p, long now) {
+        for (int i = 0; i < views.size(); i++) {
+            View v = views.get(i);
+            if (v.place == p && (v.close || now - v.movedMs <= NEWS_MS)) return true;
+        }
+        return false;
+    }
+
+    /** So long the detector must still rest. */
+    public synchronized long restMs(long now) {
+        return Math.max(0, nextMs - now);
+    }
+
+    /** A look at this view begins. {@link #finished} must follow. */
+    public synchronized void began(String id, long now) {
+        View mine = find(id);
+        if (mine == null) return;
+        share(now);
+        for (int i = 0; i < views.size(); i++) {
+            View v = views.get(i);
+            // One that gives no pictures now saves nothing, or it would have many looks in a row afterwards.
+            if (v == mine || waits(v, now)) v.saved = Math.min(1, v.saved + v.share);
+        }
+        mine.saved = Math.max(-1, mine.saved - 1);
         mine.lookedMs = now;
+        mine.wasStill = mine.still;
+        mine.still = false;
+        mine.wasLeftOut = mine.leftOut;
+        mine.leftOut = false;
         latest = mine;
-        return true;
-    }
-
-    /** 1: just due. Above 1000: too late already, then only the waiting time counts. */
-    private float want(View v, long now) {
-        long waited = now - v.lookedMs;
-        // A view that has just come has no pace yet, so it waits like the others.
-        if (v != latest && first(v) && v.lookedMs != NEVER && waited >= wanted(v, now)) return 2_000_000;
-        if (waited >= LONGEST_MS) return 1000 + Math.min(waited, 1_000_000);
-        return (float) waited / wanted(v, now);
-    }
-
-    /** Wanted time between two looks. For the first view it can be shorter than a look: then it gets about every second one. */
-    private long wanted(View v, long now) {
-        long ms = own(v, now);
-        if (!first(v)) return ms;
-        // Behind the car nobody else looks; with a signal the way ahead stays important too.
-        int lead = reversing ? 3 : 2;
-        for (View o : views.values()) {
-            if (!first(o) && now - o.offeredMs <= SILENT_MS) ms = Math.min(ms, own(o, now) / lead);
+        next = null;
+        if (beganMs != NEVER && now - beganMs < Nap.SLEPT_MS) {
+            float gap = now - beganMs;
+            cycleMs += (gap - cycleMs) * (cycleMs == 0 ? 1 : 0.1f);
         }
-        return ms;
+        beganMs = now;
     }
 
-    private boolean first(View v) {
-        return v.place == (reversing ? Place.REAR : attention.first());
-    }
-
-    /** Without a look at the other views. */
-    private long own(View v, long now) {
-        float ms = attention.wanted(v.place, base(v.place));
-        if (v.id.equals(watched)) ms = Math.min(ms, WATCHED_MS);
-        if (v.things == 2) ms *= 0.5f;
-        else if (v.things == 1) ms *= 0.7f;
-        if (now - v.movedMs <= NEWS_MS) ms *= 0.5f;
-        return (long) Math.max(LEAST_CYCLE_MS, ms);
-    }
-
-    private long base(Place p) {
-        if (p == Place.INSIDE) return LONGEST_MS;
-        if (reversing) return p == Place.REAR ? 250 : p == Place.FRONT ? 1000 : 400;
-        if (!motion.known()) return 500;
-        if (motion.kmh <= Thresholds.STANDING_MAX) return 700;
-        if (motion.kmh <= Thresholds.GAP_MIN) return p == Place.FRONT ? 350 : 500;
-        return p == Place.FRONT ? 250 : 600;
-    }
-
-    /** What the last look has shown. */
-    public synchronized void found(String id, boolean any, boolean near) {
-        View v = views.get(id);
-        if (v != null) v.things = near ? 2 : any ? 1 : 0;
+    /** What the last look has shown. @param close something that can move is close or approaches */
+    public synchronized void found(String id, boolean close) {
+        View v = find(id);
+        if (v != null) v.close = close;
     }
 
     /** Something changes in this view while the car stands. */
     public synchronized void moved(String id, long now) {
-        View v = views.get(id);
+        View v = find(id);
         if (v != null) v.movedMs = now;
     }
 
-    /** @param cpuMs what all threads of the app have worked meanwhile; below 0 when not known */
+    /** Whether the newest picture of this view is still the same as the one of its last look, see Stir. */
+    public synchronized void still(String id, boolean still) {
+        View v = find(id);
+        if (v != null) v.still = still;
+    }
+
+    /** @param cpuMs what all threads of the app have worked since the end of the look before; below 0 when not known */
     public synchronized void finished(long startMs, long endMs, long cpuMs, int threads) {
         long took = Nap.took(startMs, endMs, averageMs);
         // React to getting slower at once and to getting faster slowly.
         averageMs += (took - averageMs) * (averageMs == 0 ? 1 : took > averageMs ? 0.5f : 0.1f);
-        long work = cpuMs >= 0 ? cpuMs : took * threads;
-        long cycle = Math.max(LEAST_CYCLE_MS, (long) (work / (cores * SHARE)));
-        nextMs = endMs + Math.max(LEAST_REST_MS, Math.min(MOST_REST_MS, cycle - took));
+        if (usualMs == 0 || averageMs < usualMs) usualMs = averageMs;
+        else usualMs += (averageMs - usualMs) * 0.0005f;
+        float allowed = cores * SHARE;
+        long passed = endedMs == NEVER || cpuMs < 0 ? took : Math.max(took, endMs - endedMs);
+        endedMs = endMs;
+        if (passed <= Nap.SLEPT_MS) {
+            float work = cpuMs >= 0 ? cpuMs : took * threads;
+            // What was left over before does not allow more now.
+            debt = Math.max(0, debt + work - passed * allowed);
+        }
+        float rest = Math.max(debt / allowed, (averageMs - BUSY * usualMs) / 2);
+        nextMs = endMs + (long) Math.min(MOST_REST_MS, Math.max(LEAST_CYCLE_MS - took, rest));
+        // With an unknown clock of the processor the rest counts here, as nobody will see it there.
+        if (cpuMs < 0) debt = 0;
     }
 
     public synchronized void remove(String id) {
-        views.remove(id);
+        View v = find(id);
+        if (v == null) return;
+        views.remove(v);
+        if (next == v) next = null;
+        if (latest == v) latest = null;
+    }
+
+    /** By the present shares, about so long after a look the next one at the same view begins; 0 when not known. */
+    public synchronized long gapMs(String id) {
+        View v = find(id);
+        return v == null || v.share <= 0 ? 0 : (long) (cycleMs / v.share);
+    }
+
+    /** An answer for this view is of use for so long. Longer when it has few looks by plan, or was left out on purpose. */
+    public synchronized long usefulMs(String id) {
+        View v = find(id);
+        if (v == null || v.share <= 0) return USEFUL_MS;
+        long ms = Math.max(USEFUL_MS, Math.min(USEFUL_MOST_MS, (long) (SLOWEST_LOOK_MS / v.share)));
+        return v.leftOut || v.wasLeftOut ? Math.max(ms, STILL_MS + USEFUL_MS) : ms;
     }
 
     /** With so many views an answer for each of them comes sooner than this; else something is wrong. */
     public synchronized long stallMs(int count) {
-        return LONGEST_MS + 800 + (long) (averageMs * 2 * Math.max(1, count));
+        return USEFUL_MS + (long) (averageMs * 2 * Math.max(1, count));
     }
 
     /** Average time for one look in ms, 0 before the first. */

@@ -43,6 +43,8 @@ public class RecorderLoopTest {
     private final List<Boolean> plain = new ArrayList<>();
     private final List<Long> openedAt = new ArrayList<>();
     private int holds = 1;
+    private int agains;
+    private long lastAgain;
     private boolean silent;
     private boolean fails;
     private boolean onlyPlainWorks;
@@ -146,6 +148,12 @@ public class RecorderLoopTest {
             }
 
             @Override
+            public void again(RecorderPicture picture) {
+                agains++;
+                lastAgain = now;
+            }
+
+            @Override
             public void event(String what) {
                 events.add(what);
             }
@@ -223,6 +231,39 @@ public class RecorderLoopTest {
         assertTrue(shownAt.size() > 360);
         assertEquals(1, decoders.size());
         assertTrue(decoders.get(0).most <= 4);
+    }
+
+    /** The recorder writes several pictures at once: only the newest one is read out, the others only go through the decoder. */
+    @Test
+    public void ofSeveralPicturesAtOnceOnlyTheNewestIsHandedOver() {
+        File f = new File(camera, name(1));
+        FakeVideo v = new FakeVideo().tables();
+        int each = 8;
+        int done = 0;
+        for (int i = 0; i < 160; i++) {
+            long pts = i * FRAME_MS * 90L;
+            if (i % KEY_EACH == 0) v.settings(1920, 1080, pts);
+            v.picture(i % KEY_EACH == 0, pts, 2000);
+            if (i % each != each - 1) continue;
+            byte[] all = v.bytes();
+            byte[] piece = java.util.Arrays.copyOfRange(all, done, all.length);
+            done = all.length;
+            at(100_000 + (long) i * FRAME_MS, () -> write(f, piece, 0, piece.length));
+        }
+        holds = 0;
+        runUntil(100_000 + 160 * FRAME_MS);
+        assertTrue(shownAt.size() + "", shownAt.size() >= 17 && shownAt.size() <= 22);
+        assertTrue("age " + Collections.max(ages), Collections.max(ages) <= 60);
+        assertTrue("between them the last one is offered again: " + agains, agains > 100);
+    }
+
+    /** The recorder has stopped, and nobody may look at its last picture for ever. */
+    @Test
+    public void theLastPictureIsNotOfferedWhenItIsOld() {
+        long end = record(name(1), 100_000, 60, 2000);
+        runUntil(end + 10_000);
+        assertTrue(agains > 0);
+        assertTrue("" + (lastAgain - end), lastAgain <= end + RecorderLoop.MAX_AGE_MS);
     }
 
     @Test

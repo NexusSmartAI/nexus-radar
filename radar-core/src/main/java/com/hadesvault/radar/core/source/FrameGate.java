@@ -18,6 +18,8 @@ final class FrameGate {
     /** The source already gives few pictures, and looking at one costs nothing until it is used. */
     private final boolean all;
     private long nextMs = Long.MIN_VALUE;
+    /** Before this the heat or the memory of the player forbids every picture. */
+    private long strainMs = Long.MIN_VALUE;
     private float averageMs;
 
     FrameGate() {
@@ -33,11 +35,20 @@ final class FrameGate {
         return now >= nextMs;
     }
 
+    /**
+     * The same for a picture that the detector waits for: then the work of the last ones is no reason to leave it out. Else the
+     * detector would have nothing to do while the view that matters most is closed.
+     */
+    boolean due(long now, boolean wanted) {
+        return now >= nextMs || wanted && now >= strainMs;
+    }
+
     void finished(long startMs, long endMs, Strain strain) {
         long took = Nap.took(startMs, endMs, averageMs);
         averageMs += (took - averageMs) * (took > averageMs ? 0.5f : 0.1f);
         long least = all && strain == Strain.NONE ? 0 : strain.pauseMs;
         long pause = Math.min(MAX_PAUSE_MS, Math.max(least, (long) (averageMs * SHARE)));
         nextMs = startMs + pause;
+        strainMs = startMs + Math.min(MAX_PAUSE_MS, least);
     }
 }

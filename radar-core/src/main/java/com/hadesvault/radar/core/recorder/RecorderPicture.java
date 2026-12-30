@@ -13,9 +13,11 @@ public final class RecorderPicture {
     private int width;
     private int height;
     private long takenMs;
+    private int waiting;
     private IOException fault;
 
-    void set(Decoder decoder, int width, int height, long takenMs) {
+    void set(Decoder decoder, int width, int height, long takenMs, int waiting) {
+        this.waiting = waiting;
         this.decoder = decoder;
         this.width = width;
         this.height = height;
@@ -45,6 +47,11 @@ public final class RecorderPicture {
     /** On the clock of the engine. It was not taken later than that. */
     public long takenMs() {
         return takenMs;
+    }
+
+    /** So many newer ones are still in the decoder. */
+    public int waiting() {
+        return waiting;
     }
 
     /** Only here the picture is taken out of the decoder. */

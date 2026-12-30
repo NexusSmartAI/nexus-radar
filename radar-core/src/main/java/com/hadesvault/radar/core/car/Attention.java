@@ -15,8 +15,6 @@ import java.util.Set;
  * no view may be forgotten because of it, no warning gets weaker, and it never says that a side is clear. Does not change.
  */
 public final class Attention {
-    /** So often an urgent view should be looked at, if the player is fast enough. */
-    public static final long URGENT_MS = 250;
     public static final Attention NONE = new Attention(EnumSet.noneOf(Place.class));
 
     private final Set<Place> urgent;
@@ -52,13 +50,9 @@ public final class Attention {
         return urgent.size() == 1 ? urgent.iterator().next() : null;
     }
 
-    /**
-     * For the plan of the detector: the wanted time between two looks at a view.
-     *
-     * @param usual without any hint
-     */
-    public long wanted(Place p, long usual) {
-        return urgent(p) ? Math.min(usual, URGENT_MS) : usual;
+    /** The turn signal is on. */
+    public boolean signal() {
+        return urgent(Place.LEFT) || urgent(Place.RIGHT);
     }
 
     @Override

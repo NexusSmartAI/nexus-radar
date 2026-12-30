@@ -34,6 +34,19 @@ public class LoadTest {
         assertTrue("never so slow that it looks frozen: " + least, least >= 20 && least <= 26);
     }
 
+    /** The detector must not be idle because the view that it needs has cost much; heat still counts. */
+    @Test
+    public void aWantedPictureWaitsOnlyForTheHeat() {
+        FrameGate g = new FrameGate();
+        g.finished(1000, 1080, Strain.NONE);
+        assertFalse(g.due(1100));
+        assertFalse(g.due(1100, false));
+        assertTrue(g.due(1100, true));
+        g.finished(2000, 2080, Strain.HIGH);
+        assertFalse(g.due(2000 + Math.min(FrameGate.MAX_PAUSE_MS, Strain.HIGH.pauseMs) - 1, true));
+        assertTrue(g.due(2000 + FrameGate.MAX_PAUSE_MS, true));
+    }
+
     @Test
     public void strainRisesAtOnceAndFallsSlowly() {
         Strain.Watch w = new Strain.Watch();
