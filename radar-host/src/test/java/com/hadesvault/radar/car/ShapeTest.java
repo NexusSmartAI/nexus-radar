@@ -8,8 +8,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import com.hadesvault.radar.core.detect.Kind;
-
 import org.junit.Test;
 
 /** The drawn things: their texts can be read, and they fit into the frames that are made for them. */
@@ -46,30 +44,6 @@ public class ShapeTest {
             Outline.read(s.path, size);
             assertTrue(s + " is " + x + " by " + y, x <= 80 && y > 0 && y <= 185);
         }
-    }
-
-    @Test
-    public void theFrameIsAsBigAsTheShape() {
-        fits(Kind.CAR, Shape.CAR_BODY);
-        fits(Kind.BUS, Shape.BUS_BODY);
-        fits(Kind.TRUCK, Shape.TRUCK_BOX);
-        fits(Kind.TRAIN, Shape.TRAIN_BODY);
-        fits(Kind.BICYCLE, Shape.CYCLE_WHEELS);
-        fits(Kind.PERSON, Shape.PERSON);
-        fits(Kind.VEHICLE, Shape.VEHICLE_BODY);
-        fits(Kind.VAN, Shape.VEHICLE_BODY);
-        fits(Kind.THREE_WHEELER, Shape.THREE_WHEELER_WHEELS);
-        fits(Kind.THREE_WHEELER, Shape.THREE_WHEELER_BODY);
-        fits(Kind.OBJECT, Shape.THING);
-        fits(Kind.ANIMAL, Shape.ANIMAL_HEAD);
-        fits(Kind.DOG, Shape.ANIMAL_HEAD);
-    }
-
-    private void fits(Kind k, Shape s) {
-        x = y = 0;
-        Outline.read(s.path, size);
-        assertTrue(k + " width", x <= Things.halfWidth(k) + Things.PAD);
-        assertTrue(k + " length", y <= Things.halfLength(k));
     }
 
     @Test

@@ -11,7 +11,7 @@ import android.os.SystemClock;
 import android.view.View;
 
 import com.hadesvault.radar.Names;
-import com.hadesvault.radar.Symbols;
+import com.hadesvault.radar.Watched;
 import com.hadesvault.radar.car.CarPainter;
 import com.hadesvault.radar.car.CarReading;
 import com.hadesvault.radar.car.CarState;
@@ -29,14 +29,14 @@ final class CarView extends View {
 
     CarView(Context c) {
         super(c);
-        painter = new CarPainter(c, true);
+        painter = new CarPainter(c, false);
         setContentDescription(c.getText(R.string.car_picture));
     }
 
     void show(RadarState s) {
-        // Only why nothing is recognised, in few words. The strip has the whole sentence.
-        String note = Names.note(getContext(), s, true);
-        state = CarReading.of(getContext(), s, new CarState.Say(AlertLevel.NONE, "", "", Symbols.NONE, note, note, "", ""));
+        // Said in the middle only while there is no picture at all.
+        state = CarReading.of(s, new CarState.Say(AlertLevel.NONE, "", "", Names.title(getContext(), Watched.of(s)),
+                Names.help(getContext(), s)));
         invalidate();
     }
 

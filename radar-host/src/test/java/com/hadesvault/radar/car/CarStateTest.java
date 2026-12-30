@@ -11,8 +11,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import com.hadesvault.radar.car.CarState.Light;
 import com.hadesvault.radar.core.Scene;
+import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -44,34 +44,40 @@ public class CarStateTest {
     private final Scene none = new Scene();
 
     @Test
-    public void onlyALivePictureIsLit() {
+    public void aSideIsWatchedOnlyWhileSomethingLooksAtItsPicture() {
         CarState s = state(live(Place.FRONT, none), dark(Place.LEFT), live(Place.RIGHT, null));
-        assertEquals(Light.LIT, s.side(Place.FRONT).light);
-        assertEquals(Light.DARK, s.side(Place.LEFT).light);
-        assertEquals("Taken away", s.side(Place.LEFT).problem);
-        assertEquals("nothing is recognised", Light.WEAK, s.side(Place.RIGHT).light);
-        assertEquals("no camera", Light.NONE, s.side(Place.REAR).light);
-        assertTrue(s.missing(Place.LEFT));
-        assertFalse(s.missing(Place.REAR));
+        assertEquals(Watch.YES, s.side(Place.FRONT).watch);
+        assertEquals(Watch.NOT, s.side(Place.LEFT).watch);
+        assertEquals("a picture alone is not enough", Watch.NOT, s.side(Place.RIGHT).watch);
+        assertEquals("no camera", Watch.NOT, s.side(Place.REAR).watch);
+        assertTrue(s.side(Place.LEFT).camera);
+        assertFalse(s.side(Place.REAR).camera);
     }
 
     @Test
     public void aSideWithTwoCamerasTellsWhenOneIsMissing() {
-        CarState s = state(live(Place.REAR, none), dark(Place.REAR));
-        assertEquals(Light.WEAK, s.side(Place.REAR).light);
-        assertTrue(s.missing(Place.REAR));
+        assertEquals(Watch.PARTLY, state(live(Place.REAR, none), dark(Place.REAR)).side(Place.REAR).watch);
+        assertEquals(Watch.PARTLY, state(dark(Place.REAR), live(Place.REAR, none)).side(Place.REAR).watch);
     }
 
     @Test
     public void theViewFromAboveWatchesAllSides() {
         CarState s = state(live(Place.TOP, none), dark(Place.REAR));
-        assertEquals(Light.LIT, s.around.light);
-        assertEquals(Light.AROUND, s.side(Place.LEFT).light);
-        assertEquals("its own camera counts", Light.DARK, s.side(Place.REAR).light);
+        assertEquals(Watch.YES, s.around.watch);
+        assertEquals(Watch.YES, s.side(Place.LEFT).watch);
+        assertEquals("its own camera counts", Watch.NOT, s.side(Place.REAR).watch);
         s = state(dark(Place.TOP), live(Place.REAR, none));
-        assertEquals(Light.DARK, s.side(Place.LEFT).light);
-        assertTrue(s.missing(Place.LEFT));
-        assertFalse(s.missing(Place.REAR));
+        assertEquals(Watch.NOT, s.side(Place.LEFT).watch);
+        assertEquals(Watch.YES, s.side(Place.REAR).watch);
+    }
+
+    @Test
+    public void onlyWithoutAnyPictureIsRadarLost() {
+        assertTrue(state(dark(Place.LEFT), dark(Place.REAR)).lost());
+        assertFalse("a picture that nobody looks at is another fault", state(dark(Place.LEFT), live(Place.REAR, null)).lost());
+        assertFalse("the first picture is on its way", state(new CarState.Camera("cam:1", Place.REAR, false, Watch.STARTING, null,
+                AlertLevel.NONE, false)).lost());
+        assertFalse("it does not run", CarState.still(CarState.Say.NOTHING).lost());
     }
 
     @Test
@@ -83,7 +89,7 @@ public class CarStateTest {
 
     @Test
     public void aLostCameraShowsNothingFound() {
-        CarState.Camera c = new CarState.Camera("cam:1", Place.REAR, false, "Stopped", none, AlertLevel.WARNING, true);
+        CarState.Camera c = new CarState.Camera("cam:1", Place.REAR, false, Watch.NOT, none, AlertLevel.WARNING, true);
         assertEquals(null, c.scene);
         assertFalse(c.moved);
         assertEquals("the loss is an alert of its own", AlertLevel.WARNING, state(c).side(Place.REAR).level);
@@ -99,7 +105,7 @@ public class CarStateTest {
         assertFalse(s.looksLike(state(live(Place.REAR, none, AlertLevel.NONE, true))));
         assertFalse(s.looksLike(state(live(Place.REAR, none), live(Place.LEFT, none))));
         assertFalse(s.looksLike(CarState.still(CarState.Say.NOTHING)));
-        assertFalse("one of two views from above is lost", state(live(Place.TOP, null), live(Place.TOP, none))
+        assertFalse("one of two views from above is lost", state(live(Place.TOP, none), live(Place.TOP, none))
                 .looksLike(state(live(Place.TOP, none), dark(Place.TOP))));
     }
 }

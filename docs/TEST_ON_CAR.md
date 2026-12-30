@@ -58,7 +58,7 @@ stop Radar, remove that camera in it, and test again. If it still happens, **do 
 1. **Features**: every line shows a state and a reason. While the car stands, "People, animals, vehicles close to the car" must not say "Not possible".
 2. Cover a lens for ten seconds: a lens notice comes. Uncover it: the notice goes away.
 3. USB camera: pull it out. The picture must be covered within a few seconds and "not found" must be shown. Plug it in: it comes back.
-4. With several cameras: cover or pull out one. **Features** must say "Partly working" and name the view that is not watched.
+4. With several cameras: cover or pull out one. **Live** must say that this side is not watched, the other sides must go on, and **Features** must name the views that still work, "(only front, left)".
 5. If you can make a camera stand still (some players do it when the camera cable is loose), Radar must cover the picture and not show it as live. A good
    picture of a quiet yard must **not** be covered.
 6. Play loud music and make phone calls while alerts come. If a tone fails, the sound button must say "No sound" and later tones must come again.
@@ -69,11 +69,11 @@ stop Radar, remove that camera in it, and test again. If it still happens, **do 
 The model is a general one, so notes about what it misses are the most useful result. Never test with a person behind a car that could move: engine off.
 1. How long until the message "Detection is starting" goes away? Do the pictures stay fluent then?
 2. A helper walks around the car at 1, 3 and 5 m. For each camera: is there a frame with the walking person, and how often is it missing?
-3. Look at what else is there: parked cars, motorcycles, three-wheelers, dogs, cattle. Note the symbol for each. Which exact names are wrong ("Vehicle" and "Animal" are right for all of them), which come where nothing is?
+3. Look at what else is there: parked cars, motorcycles, three-wheelers, dogs, cattle. Note the name for each. Which exact names are wrong ("Vehicle" and "Animal" are right for all of them), which come where nothing is?
    Put a box or a cone 2 m behind the standing car: does "Object" come?
 4. The same at dusk and at night.
-5. Can you tell the symbols apart from your seat, by day and at night, also in the launcher card and in the floating window?
-6. With all cameras on: does "Detection is too slow" come? Note with how many cameras it comes and with how many it goes away.
+5. Car from above: can you tell person, two-wheeler, car, bus, lorry and animal apart from your seat, by day and at night, also in the launcher card and in the floating window?
+6. With all cameras on: does a side say "not watched"? Tap it to read why, and note with how many cameras it comes and with how many it goes away.
 7. Start Radar while the factory app holds the cameras, switch the ignition off after a minute and start again: "Detection is off" must **not** come.
 8. After 30 minutes: is the player hot, and is the time between two frames longer?
 
@@ -83,7 +83,7 @@ The model is a general one, so notes about what it misses are the most useful re
 3. Can you read the names in the sun? Are the colours right on the picture?
 4. Does the view go to the rear when you shift to reverse, and back to front? The reversing picture of the car must still come at once and whole.
 5. Leave the page: with Radar still running, does the player feel as before?
-6. Pull the stick out: the picture must be covered within about a second.
+6. Pull the stick out: the pictures must be covered within about a second, the sign "Radar has no pictures" must come, and after about three seconds one tone. Put it back: the sign must go away.
 
 ## 8. Widget, window, panel
 In all of them: can you read every text from your seat? Note a text that is cut off.
@@ -92,6 +92,7 @@ The car from above, in the launcher and on **Live**:
 - A helper stands at the front corner on the left, then at each other corner. Is the figure drawn on the right side of the car, and nearer when the helper comes nearer? The places are rough; left and right, or front and rear, must
   not be swapped. If they are, look at the picture of that camera in its set-up.
 - Does the player stay as quick as with Radar stopped? Compare also with **Settings**, **Display**, "Camera pictures".
+- Nothing near the car: all cones must have the same calm colour, and nothing may be amber or red.
 - Stop Radar: no cone may glow any more.
 
 1. Add the widget "Radar status", small and large. Start and stop with it. The picture shows its time.

@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
 
 import com.hadesvault.radar.RadarHost;
 import com.hadesvault.radar.RadarNeeds;
@@ -47,6 +48,7 @@ public final class RadarService extends Service {
     /** Only for the set-up. */
     private boolean setUp;
     private boolean setUpOver;
+    private final Outage outage = new Outage();
     private WidgetFeeder widget;
     private FloatingWindow window;
 
@@ -289,6 +291,7 @@ public final class RadarService extends Service {
             stopSelf();
             return;
         }
+        if (outage.rings(s, SystemClock.elapsedRealtime())) Radar.get(this).ring();
         // Made once for both, and only when one of them is there.
         Shown[] made = new Shown[1];
         RadarSettings settings = Radar.get(this).settings();

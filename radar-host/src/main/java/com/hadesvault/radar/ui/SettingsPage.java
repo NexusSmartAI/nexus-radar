@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 
+import com.hadesvault.radar.RadarNeeds;
 import com.hadesvault.radar.host.R;
 import com.hadesvault.radar.core.RadarSettings;
 import com.hadesvault.radar.outside.ApproveActivity;
@@ -140,7 +141,8 @@ final class SettingsPage extends Page {
         if (withCar != null) {
             withCarOn.setChecked(o.startWithCar && !o.needsReverseTest());
             withCar.detail(a.getText(o.startWithCar && o.needsReverseTest() ? R.string.set_start_again
-                    : Build.VERSION.SDK_INT >= 30 ? R.string.set_start_tap : R.string.set_start_text));
+                    : Build.VERSION.SDK_INT >= 30 ? R.string.set_start_tap
+                    : RadarNeeds.readsRecorder(a) ? R.string.set_start_recorder : R.string.set_start_text));
         }
         floatingOn.setChecked(o.floating);
         floating.detail(a.getText(o.floating && !Settings.canDrawOverlays(a) ? R.string.set_floating_refused

@@ -19,10 +19,6 @@ import com.hadesvault.radar.core.feature.FeatureStatus;
 import com.hadesvault.radar.core.feature.Reason;
 import com.hadesvault.radar.core.source.Place;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
 /** Texts for the values of the engine, the same on all surfaces. */
 public final class Names {
     private Names() {
@@ -52,7 +48,8 @@ public final class Names {
                 : c.getString(R.string.status_not_watched, text, missing);
     }
 
-    private static String places(Context c, Iterable<Place> places) {
+    /** "front, left". */
+    public static String places(Context c, Iterable<Place> places) {
         StringBuilder out = new StringBuilder();
         for (Place p : places) out.append(out.length() == 0 ? "" : ", ").append(c.getString(of(p)));
         return out.toString();
@@ -92,40 +89,41 @@ public final class Names {
         }
     }
 
-    /**
-     * Why a live picture shows nothing found, so that this does not look like "nothing there". It names the view when only
-     * some have this fault. Empty when objects are looked for on all live pictures, or when there is none.
-     */
-    public static String note(Context c, RadarState s, boolean brief) {
-        if (!s.running || s.settingUp) return "";
-        List<SourceView> live = new ArrayList<>();
-        List<Banner> banners = new ArrayList<>();
-        for (SourceView v : s.sources) {
-            if (!v.live()) continue;
-            live.add(v);
-            banners.add(v.banner);
-        }
-        int first = blind(banners);
-        if (first < 0) return "";
-        SourceView v = live.get(first);
-        String text = c.getString(brief ? brief(v.banner) : of(v));
-        return Collections.frequency(banners, v.banner) == banners.size() ? text : at(c, v, text);
+    /** "Front: not watched". Not for a watched side: nothing is said about it, because it could sound like "nothing there". */
+    public static String side(Context c, Place p, Watch w) {
+        return begin(c.getString(w == Watch.PARTLY ? R.string.side_partly : w == Watch.STARTING ? R.string.side_starting
+                : R.string.side_not, c.getString(of(p))));
     }
 
-    /** "Rear: Detection is starting". */
-    public static String at(Context c, SourceView v, String text) {
-        return begin(c.getString(R.string.main_source_state, c.getString(of(v.config.place)), text));
+    public static int brief(Watch w) {
+        return w == Watch.PARTLY ? R.string.watch_partly : w == Watch.STARTING ? R.string.watch_starting : R.string.watch_not;
+    }
+
+    /** The one line about the state while Radar runs. It says "running" only when all four sides are watched. */
+    public static String title(Context c, Watched w) {
+        switch (w.title()) {
+            case RUNNING: return c.getString(R.string.title_running);
+            case STARTING: return c.getString(R.string.title_starting);
+            case PARTLY: return c.getString(R.string.title_partly, places(c, w.named()));
+            case NOT: return c.getString(R.string.title_not, places(c, w.named()));
+            case ONLY: return c.getString(R.string.title_only, places(c, w.named()));
+            case NO_SIDE: return c.getString(R.string.title_no_side);
+            default: return c.getString(R.string.title_no_pictures);
+        }
+    }
+
+    /**
+     * What helps when there is no picture at all, for example the stick of the recorder. Empty when that is not sure. Other
+     * reasons stand only on the page of the cameras.
+     */
+    public static String help(Context c, RadarState s) {
+        SourceView v = Watched.same(s.sources);
+        return v == null || Watch.of(false, v.banner) != Watch.NOT ? "" : c.getString(of(v));
     }
 
     /** For the begin of a line. */
     public static String begin(String text) {
         return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
-    }
-
-    /** The first live picture on which nothing can be recognised now, or -1. */
-    static int blind(List<Banner> live) {
-        for (int i = 0; i < live.size(); i++) if (!live.get(i).live()) return i;
-        return -1;
     }
 
     public static int of(FeatureId f) {
@@ -205,34 +203,6 @@ public final class Names {
     }
 
     /** The same as {@link #of(SourceView)} in one or two words, for small pictures. */
-    public static int brief(Banner b) {
-        switch (b) {
-            case OPENING: return R.string.brief_opening;
-            case RESTING: return R.string.brief_resting;
-            case NO_CAMERA: return R.string.brief_no_camera;
-            case CAMERA_IN_USE: return R.string.brief_in_use;
-            case CAMERA_LOST: return R.string.brief_lost;
-            case CAMERA_LIMIT: return R.string.brief_limit;
-            case CAMERA_PAUSED: return R.string.brief_paused;
-            case CAMERA_BLOCKED: return R.string.brief_blocked;
-            case CAMERA_FAILED: return R.string.brief_failed;
-            case CAMERA_STOPPED: return R.string.brief_frozen;
-            case CAMERA_GUARDED: return R.string.brief_guarded;
-            case NO_STICK: return R.string.brief_no_stick;
-            case NOT_RECORDING: return R.string.brief_not_recording;
-            case SCREEN_AWAY: return R.string.brief_screen_away;
-            case ASK_SCREEN: return R.string.brief_ask_screen;
-            case SCREEN_TAKEN: return R.string.brief_screen_taken;
-            case SOURCE_UNAVAILABLE: return R.string.brief_unavailable;
-            case NOT_AVAILABLE: return R.string.brief_not_available;
-            case DETECTION_OFF: return R.string.brief_detection_off;
-            case STARTING: return R.string.brief_starting;
-            case STOPPED: return R.string.brief_stopped;
-            case TOO_SLOW: return R.string.brief_too_slow;
-            default: return R.string.brief_watching;
-        }
-    }
-
     public static int of(Kind kind) {
         switch (kind) {
             case PERSON: return R.string.kind_person;

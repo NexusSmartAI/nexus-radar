@@ -4,7 +4,7 @@
  */
 package com.hadesvault.radar.car;
 
-import com.hadesvault.radar.Symbols;
+import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -22,23 +22,23 @@ final class Cars {
     }
 
     static CarState.Camera live(Place p, Scene s, AlertLevel level, boolean moved) {
-        return new CarState.Camera("cam:" + p, p, true, "", s, level, moved);
+        return new CarState.Camera("cam:" + p, p, true, s == null ? Watch.NOT : Watch.YES, s, level, moved);
     }
 
     static CarState.Camera dark(Place p) {
-        return new CarState.Camera("cam:" + p, p, false, "Taken away", new Scene(), AlertLevel.NONE, false);
+        return new CarState.Camera("cam:" + p, p, false, Watch.NOT, new Scene(), AlertLevel.NONE, false);
     }
 
     static CarState state(CarState.Camera... all) {
         return new CarState(Arrays.asList(all), CarState.Say.NOTHING);
     }
 
-    static CarState.Say alert(AlertLevel level, String text, String brief, int symbol, String note) {
-        return new CarState.Say(level, text, brief, symbol, note, note, "", "");
+    static CarState.Say alert(AlertLevel level, String text, String brief) {
+        return new CarState.Say(level, text, brief, "", "");
     }
 
     static CarState.Say message(String text, String hint) {
-        return new CarState.Say(AlertLevel.NONE, "", "", Symbols.NONE, "", "", text, hint);
+        return new CarState.Say(AlertLevel.NONE, "", "", text, hint);
     }
 
     /** One more object. */

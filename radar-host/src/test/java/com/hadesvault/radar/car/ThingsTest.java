@@ -11,6 +11,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -127,8 +128,6 @@ public class ThingsTest {
                 String what = z[0] + "x" + z[1] + " " + t.place + " " + t.kind;
                 assertTrue(what, t.left() >= small.left && t.x + t.halfW <= small.right);
                 assertTrue(what, t.top() >= small.top && t.y + t.halfH <= small.bottom);
-                assertTrue(what, t.plateX >= small.left && t.plateX + small.plate <= small.right);
-                assertTrue(what, t.plateY >= small.top && t.plateY + small.plate <= small.bottom);
             }
             // Others can come and go while the list is full.
             for (int i = 0; i < scene.count; i++) scene.ids[i] += 3;
@@ -175,7 +174,7 @@ public class ThingsTest {
     public void theMostUrgentOfAllCamerasOfASideIsDrawn() {
         for (int i = 0; i < 3; i++) add(scene, i, Kind.CAR, i * 0.3f, 0.3f, i * 0.3f + 0.2f, 0.6f);
         Scene other = urgent(new Scene(), 1, Kind.PERSON, AlertLevel.DANGER, 0.45f, 0.3f, 0.55f, 0.6f);
-        CarState.Camera second = new CarState.Camera("part:1", Place.REAR, true, "", other, AlertLevel.DANGER, false);
+        CarState.Camera second = new CarState.Camera("part:1", Place.REAR, true, Watch.YES, other, AlertLevel.DANGER, false);
         for (Stage s : new Stage[]{stage, new Stage(240, 160, 18, true)}) {
             Things t = new Things();
             t.update(state(live(Place.REAR, scene), second), s, 0);
@@ -228,9 +227,31 @@ public class ThingsTest {
         add(scene, 1, Kind.CAR, 0.1f, 0.3f, 0.6f, 0.6f);
         add(scene, 2, Kind.CAR, 0.7f, 0.3f, 0.9f, 0.6f);
         things.update(state(live(Place.REAR, scene)), stage, 0);
-        assertTrue(things.all[0].across);
-        assertFalse(things.all[1].across);
+        assertEquals(90, things.all[0].turn, 0);
+        assertEquals(0, things.all[1].turn, 0);
         things.update(state(live(Place.LEFT, scene)), stage, 0);
-        assertFalse("beside the car all stand along it", things.all[0].across);
+        assertEquals("beside the car all stand along it", 0, things.all[0].turn, 0);
+    }
+
+    @Test
+    public void onlyANearThingOrAnAlertHasAWord() {
+        assertTrue(one(Place.LEFT, 0.4f, 0.1f, 0.6f, 0.95f).named);
+        assertFalse(one(Place.LEFT, 0.4f, 0.3f, 0.45f, 0.4f).named);
+        urgent(scene, 1, Kind.PERSON, AlertLevel.NOTICE, 0.4f, 0.3f, 0.45f, 0.4f);
+        things.update(state(live(Place.LEFT, scene)), stage, 0);
+        assertTrue(things.all[0].named);
+    }
+
+    @Test
+    public void theWordDoesNotBlinkAtTheBorderOfNear() {
+        // Shares of the picture: near is 0.35 + 0.65 * so much.
+        float[] low = {0.70f, 0.66f, 0.64f, 0.60f, 0.64f, 0.66f, 0.68f};
+        boolean[] word = {true, true, true, false, false, false, true};
+        for (int i = 0; i < low.length; i++) {
+            scene.count = 0;
+            add(scene, 1, Kind.PERSON, 0.45f, low[i] - 0.1f, 0.5f, low[i]);
+            things.update(state(live(Place.LEFT, scene)), stage, i * 100);
+            assertEquals("step " + i, word[i], things.all[0].named);
+        }
     }
 }

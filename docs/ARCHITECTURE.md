@@ -192,8 +192,8 @@ One large picture with a box and a name for each found thing, and a small pictur
   Drawing the decoder's memory with an own OpenGL program would cost less processor time, but needs a second drawing thread and the player's own graphics code for its private picture forms. It can come later when the numbers from the car ask for it.
 - `Page.stop()` takes all panes out of `Radar.addSink`; then nothing is read out any more.
 - **Which view.** `ViewChooser`: a tap wins for 20 s, then `RadarHost.wantedView()` decides: rear while reversing, the side of the turn signal, else front. It holds a side for 1.5 s, because the lamp blinks. The signal comes from
-  Radar itself (`RadarState.turn`); a launcher that knows more about reversing overrides only `reversing()`. With "Stays" the page never changes by itself.
-- **Not live:** the cover says why. The pane covers a picture older than 1 s by itself, and writes "late" beside the name of the view from 0.5 s on. The real age can be higher, see above.
+  Radar itself (`RadarState.turn`); a launcher that knows more about reversing overrides only `reversing()`. With "Auto view" off the page never changes by itself.
+- **Not live:** the cover says "Front: not watched"; why stands in the list of the cameras. A live picture that nobody looks at keeps this as its name. The pane covers a picture older than 1 s by itself, and writes "late" beside the name of the view from 0.5 s on. The real age can be higher, see above.
 
 ### Numbers: `Stats`
 One line of JSON a minute in `files/radar/stats.jsonl`, at most 1 MB. Pairs are middle and worst. `cpu` is in percent of one core. `age_ms` is the age of a picture when it was used, from below; `age_hidden_max` is the most that can be missing. `road_ms` is one look for the lines of the lane.
@@ -305,7 +305,7 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
 - The sources share one detector. `AnswerWatch` knows the time between two answers for the same source, as the middle of the last five. 1.5 times of it goes to `Tracker` (but always enough until the answer of the next look is there, at most 5 s); with a fixed time a slow player would never see an object twice and so never
   show one. While the picture of a view does not change, its objects stay up to 5 s.
 - **Too slow** (`StallWatch.State.TOO_SLOW`): a view counts as not watched when the middle of its last five times is longer than an answer is of use, or when no answer came for twice this time. That time is 2 s, and longer for a view that has few looks by plan (half a second divided by its share, at most 4 s) or that was
-  left out because nothing had changed. One stall does not count, and the first answer in time ends it. Meanwhile there are no boxes, and the model features say "Too slow". Their warnings still come, but late or not at all.
+  left out because nothing had changed. One stall does not count, and the first answer in time ends it. Meanwhile there are no boxes, the side counts as not watched (`Watch`), and the model features say "too slow". Their warnings still come, but late or not at all.
   Below that limit, something that moves fast can still be missed, because it is somewhere else at the next look.
 - `PaceTest` plays the recorder, the loop, the gates and the engine with a simulated clock and the times of a slow player; `RADAR_PACE=1` prints its table. It compares two versions of the code; it does not tell how fast a player is.
 
@@ -318,22 +318,29 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
   stands once for all views; it gives way to an alert when there is no room.
 - `onDraw` and `Painter.draw` allocate nothing for a picture of the same size and content.
 
+### Watched or not: `Watch`, `Watched`
+- `Watch.of(live, banner)` is the one answer for one camera, on every surface: YES, PARTLY (only for a side with several cameras), STARTING or NOT. A live picture that is looked at too seldom, or not at all, is NOT.
+- `Watched.of(state)` has it for each side and gives the title: `Names.title`. The title says that Radar is running only when nothing is missing. `NO_PICTURES` means that no source has a picture and none is on its way.
+- The driver sees only these words. The reasons (`Names.of(SourceView)`) stand in the list of the cameras; `Names.help` gives the one thing to do when all sources of the recorder have the same fault, for example "Put the recorder's USB stick in".
+- `outside.Outage` decides about the one tone for `NO_PICTURES`: after 3 s (30 s before the first picture, because the recorder comes late after the start of the player), once until there were pictures for 10 s, and not when an alert has rung for it or the car shows its own reversing view. `RadarService` asks it at each state and calls `Radar.ring()`.
+
 ### The car from above: `car`
 ```
 RadarState --CarReading--> CarState --+--> CarDrawing.ground (cones, own car)  --> kept bitmap --+--> Canvas
-                                      +--> Things (places) --> CarDrawing.live ------------------+
+                                      +--> Things (places), Tags (words) --> CarDrawing.live ----+
 ```
-- The normal display of panel, widget and window (`RadarSettings.display`). The live page shows it after a tap on **Car view**. `Shown.car` is null for camera pictures. With the car, `Shown.ids()` is empty, so no picture is
+- The normal display of panel, widget and window (`RadarSettings.display`). The live page shows it after a tap on **Show car**. `Shown.car` is null for camera pictures. With the car, `Shown.ids()` is empty, so no picture is
   converted for the surface; `Shown.tiles` has all outside views, so `STATE_LIVE`, `STATE_NO_PICTURE` and `onDetection` speak of all of them.
-- Whether a side glows comes only from `SourceView.live()`: at most 1 s without a picture and the next tick, 0.25 s, then the cone is dark. `CarState.Light` has the cases. A live camera that recognises nothing now glows weaker,
-  and the note says why (`Names.note`, with the name of the view when others are fine). During an alert the note stands on the ground, below the things. INSIDE never appears. TOP is a glow all around, and its fault is the fault of each side that has no camera of its own.
-  When all four have one, it is said on the own car.
-- `CarState`, `Stage` (places for one size), `Things`, `Words`, `Shape` and `CarDrawing` have no Android classes. They draw through `Pen`; `CanvasPen` is the one for Android, and a test or a tool on a PC can bring another.
+- `CarDrawing.ground` draws a side by its `Watch`: light, or dark with hatching and "Front: not watched". During an alert the words of the other sides stay. INSIDE never appears. TOP counts for each side that has no camera of its own.
+- `Figure` has the figures seen from above: one for each kind, made of a few parts of `Shape`, with its size against the own car and its outline in the colour of the alert. It knows nothing about places; `Things` says where, how large and turned how far. So a better place
+  needs no new drawing. Vehicles share one blue-grey, far from the cream of the own car. People are the lightest. Never a second symbol for the same thing.
+- `Tags` puts the words below near things, the most urgent first. A word that has no room beside the car, the other figures and words is left out; the figure stays.
+- `CarState`, `Stage` (places for one size), `Things`, `Tags`, `Words`, `Shape`, `Figure` and `CarDrawing` have no Android classes. They draw through `Pen`; `CanvasPen` is the one for Android, and a test or a tool on a PC can bring another.
 - **Places are rough.** `Things` says which edge of the picture is which side of the car. The boxes come from the picture that the driver has confirmed, so turn and mirror are done already. A big or low box is near. Three things for each side,
-  the most urgent of all its cameras first; a small surface shows two, only as symbols. The others are counted ("+2"). The urgent ones get their place first, and the others move aside.
+  the most urgent of all its cameras first; a small surface shows two, without words. The others are counted ("+2"). The urgent ones get their place first, and the others move aside.
   In the view from above a vehicle over the middle of the picture is the own car (`Scene.ownCar`) and is left out. The first sight is at once, later movement is smoothed (250 ms), and a thing without a track is gone at once.
 - `CarPainter` keeps the ground as a bitmap and draws it again only when a camera, an alert or the size changes. While something moves the surface is drawn again at its usual rate; otherwise only when `CarState.same` says that something differs, and every 2 s. `Scene.changes` counts what can be seen. `Radar` tells its listeners at most every 60 ms.
-- "Something moved" comes from the one alert (`MOVED_NEAR`). While a more urgent alert is shown, its edge is not.
+- "Something moved" comes from the one alert (`MOVED_NEAR`). While a more urgent alert is shown, its sign is not.
 - `ui.CarScene` is the still picture for an app that has Radar built in: `new CarScene(context)`, `setDim(0..1)`, and the colours `GROUND`, `TEXT` and `TEXT_DIM`. It needs no running Radar and no process of Radar.
 
 ### Surfaces and outside: what they get
@@ -343,9 +350,9 @@ Radar.get(c).addSink(sink)   / removeSink(sink)         // pictures; only while 
 Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);  screenAllowed(code, data);
 ```
 - `RadarState` does not change: `running`, `settingUp`, `sources` (`SourceView`), `alert`, `features`, `motion`, `model`.
-- Show a picture only while `SourceView.live()`, and boxes only while `banner.live()`. Cover old pictures. A live picture without boxes needs the text of its banner,
-  for example "Detection is starting".
-- `state.soundFailed`: the player did not play the last tone. Do not show "Sound on" then. `Sounder` tries again with a later alert.
+- Show a picture only while `SourceView.live()`, and boxes only while `banner.live()`. Cover old pictures. A live picture without boxes needs its word of `Watch`,
+  for example "Front: not watched".
+- `state.soundFailed`: the player did not play the last tone. Do not show the sound as switched on without a word about it. `Sounder` tries again with a later alert.
 - `scene.copyTo(own)`; never read the fields of a shared `Scene`.
 - `Names` has the texts for alerts, places, states and features, the same on all surfaces.
 - `Alert.NONE` means "nothing to report". No surface may say clear, safe or free.

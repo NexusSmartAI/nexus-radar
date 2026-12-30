@@ -16,8 +16,9 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 
 import com.hadesvault.radar.Marks;
+import com.hadesvault.radar.Names;
+import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.car.CarPainter;
-import com.hadesvault.radar.host.R;
 import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -55,11 +56,10 @@ final class Painter {
     private final Marks marks;
     private final CarPainter car;
     private final Map<String, Bitmap> bitmaps = new HashMap<>();
-    /** In the order of drawing: two for each of the four tiles, one for the alert and one for the note. */
-    private final Line[] lines = new Line[4 * 2 + 2];
+    /** In the order of drawing: two for each of the four tiles, and one for the alert. */
+    private final Line[] lines = new Line[4 * 2 + 1];
     private final Pictures.Reader reader = this::take;
-    private final String old;
-    private final String oldBrief;
+    private final String unseen;
     /** In pixels of the canvas; no text is smaller. */
     private float least;
     private int nextLine;
@@ -67,8 +67,7 @@ final class Painter {
     private String reading;
 
     Painter(Context c) {
-        old = c.getString(R.string.outside_no_picture);
-        oldBrief = c.getString(R.string.brief_no_picture);
+        unseen = c.getString(Names.brief(Watch.NOT));
         least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TextFit.LEAST_SP, c.getResources().getDisplayMetrics());
         marks = new Marks(c);
         car = new CarPainter(c, true);
@@ -117,24 +116,13 @@ final class Painter {
             int y = row * h / rows;
             tile(c, x, y, (at + 1) * w / inRow - x, (row + 1) * h / rows - y, size, s.tiles.get(i), pictures);
         }
-        float free = s.level == AlertLevel.NONE ? h : alert(c, s, w, h, size);
-        note(c, s, w, h / rows, free, h);
-    }
-
-    /** Why there are no boxes. Once for all views, because they share one detector. */
-    private void note(Canvas c, Shown s, int w, int row, float free, int h) {
-        if (s.note().isEmpty()) return;
-        float size = Math.max(least, TextFit.usual(w, h, least) * 0.7f);
-        float height = size * LINE;
-        // The alert is more urgent, and the names of the views stay readable.
-        if (h - row + height > free - height) return;
-        label(c, s.note(), s.noteBrief(), 0, w, free - height, size, AlertLevel.NOTICE);
+        if (s.level != AlertLevel.NONE) alert(c, s, w, h, size);
     }
 
     /** No picture at all: what is wrong and, below, what helps. */
     private void message(Canvas c, Shown s, int w, int h, float size) {
         boolean two = !s.hint.isEmpty() && h >= size * 4;
-        label(c, s.message, s.message, 0, w, two ? h / 2f - size * 1.7f : (h - size * 1.4f) / 2, size * 1.2f, AlertLevel.NONE);
+        label(c, s.title, s.title, 0, w, two ? h / 2f - size * 1.7f : (h - size * 1.4f) / 2, size * 1.2f, AlertLevel.NONE);
         if (two) label(c, s.hint, s.hint, 0, w, h / 2f + size * 0.3f, size, AlertLevel.NONE);
     }
 
@@ -149,7 +137,7 @@ final class Painter {
 
     private void tile(Canvas c, int x, int y, int w, int h, float size, Shown.Tile t, Pictures pictures) {
         reading = t.id;
-        boolean live = t.problem == null && pictures.read(t.id, reader);
+        boolean live = t.live && pictures.read(t.id, reader);
         c.save();
         c.clipRect(x, y, x + w, y + h);
         if (live) {
@@ -166,12 +154,12 @@ final class Painter {
                 marks.draw(c, scene, target.left, target.top, fw, fh, mark, mark * 1.8f, Math.max(1.5f, size * 0.1f));
             }
         } else {
-            boolean known = t.problem != null;
+            // Also when the source says it is live: the last picture is too old to be shown.
             float middle = Math.max(least, size * 0.8f);
-            label(c, known ? t.problem : old, known ? t.problemBrief : oldBrief, x, w, y + (h - size) / 2, middle, AlertLevel.NONE);
+            label(c, unseen, unseen, x, w, y + (h - size) / 2, middle, AlertLevel.NONE);
         }
         // Always the place: a view must not be taken for another one.
-        label(c, t.place, t.place, x, w, y, Math.max(least, size * 0.7f), AlertLevel.NONE);
+        label(c, live ? t.label : t.place, t.place, x, w, y, Math.max(least, size * 0.7f), AlertLevel.NONE);
         if (t.level.compareTo(AlertLevel.WARNING) >= 0) {
             float width = size * (t.level == AlertLevel.DANGER ? 0.5f : 0.3f);
             line.setColor(Marks.color(t.level));
@@ -181,8 +169,8 @@ final class Painter {
         c.restore();
     }
 
-    /** The symbol, and the words beside it, at the lower edge. @return its upper edge */
-    private float alert(Canvas c, Shown s, int w, int h, float size) {
+    /** The symbol, and the words beside it, at the lower edge. */
+    private void alert(Canvas c, Shown s, int w, int h, float size) {
         float symbol = s.symbol == Symbols.NONE ? 0 : size * SYMBOL;
         Line l = fit(s.alert, s.alertBrief, w - size * 1.5f - symbol, size);
         float height = Math.max(symbol, size * 1.4f);
@@ -191,7 +179,6 @@ final class Painter {
         c.drawRect(left - size * 0.4f, top, left + symbol + l.width + size * 0.6f, top + height, plate);
         if (symbol > 0) marks.symbol(c, s.symbol, left - size * 0.2f, top, symbol);
         write(c, l, left + symbol, top + height / 2, s.level);
-        return top;
     }
 
     /** One centred line on a dark plate, see {@link #fit}. */

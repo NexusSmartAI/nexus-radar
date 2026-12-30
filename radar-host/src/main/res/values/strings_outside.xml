@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="outside_channel">Radar is running</string>
-    <string name="outside_running">Radar is running</string>
-    <string name="outside_running_text">Radar is looking around the car. This is only an aid.</string>
-    <string name="outside_running_note">Radar is running. %1$s</string>
+    <!-- The notification does not know which sides are watched, so it does not say that all is well. -->
+    <string name="outside_running">Radar is switched on</string>
+    <string name="outside_running_text">Open it to see which sides it watches. It is only an aid.</string>
     <string name="outside_stopped">Radar is stopped</string>
     <string name="outside_setting_up">A camera is being set up</string>
     <string name="outside_setting_up_text">Radar reads the screen only until the set-up is closed.</string>
-    <string name="outside_no_picture">No live picture</string>
     <string name="outside_no_camera">No camera is set up</string>
     <string name="outside_no_camera_hint">Open Radar to set one up</string>
     <string name="outside_stopped_hint">Nothing is watched now</string>

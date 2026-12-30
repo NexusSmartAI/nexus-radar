@@ -16,10 +16,8 @@ import android.text.TextPaint;
 
 import com.hadesvault.radar.Symbols;
 
-/** Draws with a Canvas. One object for each thread. Only {@link #glow} needs new memory, and a dash of a new width. */
+/** Draws with a Canvas. One object for each thread. Only {@link #glow} needs new memory. */
 final class CanvasPen implements Pen {
-    private static final int DASHES = 6;
-
     private final Context context;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -27,9 +25,6 @@ final class CanvasPen implements Pen {
     private final Path[] shapes = new Path[Shape.values().length];
     private final Path area = new Path();
     private final DashPathEffect lane = new DashPathEffect(new float[]{56, 40}, 0);
-    private final DashPathEffect[] dashes = new DashPathEffect[DASHES];
-    private final float[] dashWidths = new float[DASHES];
-    private int nextDash;
     /** Loaded when the first one is drawn: the still picture has none. */
     private Symbols symbols;
     private Canvas canvas;
@@ -73,10 +68,10 @@ final class CanvasPen implements Pen {
     }
 
     @Override
-    public void push(float x, float y, float scale, boolean quarter) {
+    public void push(float x, float y, float scale, float turn) {
         canvas.save();
         canvas.translate(x, y);
-        if (quarter) canvas.rotate(90);
+        if (turn != 0) canvas.rotate(turn);
         canvas.scale(scale, scale);
     }
 
@@ -98,17 +93,17 @@ final class CanvasPen implements Pen {
 
     @Override
     public void circle(float x, float y, float r, int color, float width) {
-        canvas.drawCircle(x, y, r, paint(color, width, false));
+        canvas.drawCircle(x, y, r, paint(color, width));
     }
 
     @Override
-    public void box(float l, float t, float r, float b, float round, int color, float width, boolean dashed) {
-        canvas.drawRoundRect(l, t, r, b, round, round, paint(color, width, dashed));
+    public void box(float l, float t, float r, float b, float round, int color, float width) {
+        canvas.drawRoundRect(l, t, r, b, round, round, paint(color, width));
     }
 
     @Override
     public void area(float[] corners, int color, float width) {
-        canvas.drawPath(path(corners), paint(color, width, false));
+        canvas.drawPath(path(corners), paint(color, width));
     }
 
     @Override
@@ -174,8 +169,8 @@ final class CanvasPen implements Pen {
         return area;
     }
 
-    private Paint paint(int color, float width, boolean dashed) {
-        if (width > 0) return line(color, width, dashed ? dash(width) : null);
+    private Paint paint(int color, float width) {
+        if (width > 0) return line(color, width, null);
         fill.setColor(color);
         return fill;
     }
@@ -185,15 +180,5 @@ final class CanvasPen implements Pen {
         line.setStrokeWidth(width);
         line.setPathEffect(dash);
         return line;
-    }
-
-    /** The round ends make each dash longer by its width. */
-    private DashPathEffect dash(float width) {
-        for (int i = 0; i < DASHES; i++) {
-            if (dashes[i] != null && dashWidths[i] == width) return dashes[i];
-        }
-        int at = nextDash++ % DASHES;
-        dashWidths[at] = width;
-        return dashes[at] = new DashPathEffect(new float[]{width * DASH, width * SPACE}, 0);
     }
 }

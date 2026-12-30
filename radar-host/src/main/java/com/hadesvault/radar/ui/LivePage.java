@@ -7,6 +7,8 @@ package com.hadesvault.radar.ui;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.SystemClock;
 import android.view.Gravity;
@@ -14,7 +16,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -22,12 +23,13 @@ import android.widget.TextView;
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.RadarNeeds;
 import com.hadesvault.radar.host.R;
-import com.hadesvault.radar.Symbols;
+import com.hadesvault.radar.Watched;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.feature.Motion;
 import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.Reversing;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.outside.RadarService;
 
@@ -59,14 +61,13 @@ final class LivePage extends Page {
     private int page;
     private FrameLayout holder;
     private LinearLayout pictures;
-    private View aid;
+    /** Lies over the pictures while Radar has none. */
+    private TextView lost;
     private View side;
     // Null while there is nothing to show.
     private LinearLayout strip;
     private CarSign sign;
     /** What was seen. */
-    private ImageView symbol;
-    private int shownSymbol;
     private TextView title;
     private TextView detail;
     private TextView help;
@@ -75,7 +76,8 @@ final class LivePage extends Page {
     private Tile view;
     private Tile next;
     private Tile byItself;
-    private Tile move;
+    private Tile parking;
+    private Tile reversing;
     private Tile sound;
     private SourceView problem;
     private String alertSource;
@@ -161,19 +163,20 @@ final class LivePage extends Page {
         LinearLayout main = new LinearLayout(a);
         main.setOrientation(LinearLayout.VERTICAL);
         pictures = new LinearLayout(a);
-        Look.fill(main, pictures);
+        FrameLayout seen = new FrameLayout(a);
+        seen.addView(pictures, new FrameLayout.LayoutParams(match, match));
+        lost = lost();
+        seen.addView(lost, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
+        Look.fill(main, seen);
         main.addView(strip(), new LinearLayout.LayoutParams(match, wrap));
-        aid = Look.text(a, a.getText(R.string.aid_only), Look.SMALL, R.color.text_dim);
         int gap = Look.dp(a, Look.GAP);
-        aid.setPadding(gap, 0, gap, gap / 2);
-        main.addView(aid, new LinearLayout.LayoutParams(match, wrap));
 
         LinearLayout tools = new LinearLayout(a);
         tools.setOrientation(landscape ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         run = new Tile(a, R.drawable.ui_ic_start, R.string.start, R.color.accent, R.color.on_accent, this::startOrStop);
-        display = tool(R.drawable.ui_ic_view_car, R.string.view_car, () -> choose(shown == Shown.CAR ? Shown.LARGE : Shown.CAR));
-        view = tool(R.drawable.ui_ic_view_four, R.string.view_four, () -> choose(shown == Shown.ALL ? Shown.LARGE : Shown.ALL));
-        byItself = tool(R.drawable.ui_ic_by_itself, R.string.view_by_itself, () -> {
+        display = tool(R.drawable.ui_ic_view_car, R.string.view_show_car, () -> choose(shown == Shown.CAR ? Shown.LARGE : Shown.CAR));
+        view = tool(R.drawable.ui_ic_view_four, R.string.view_show_all, () -> choose(shown == Shown.ALL ? Shown.LARGE : Shown.ALL));
+        byItself = tool(R.drawable.ui_ic_by_itself, R.string.view_auto, () -> {
             chooser.byItself(!chooser.byItself());
             a.own().edit().putBoolean(BY_ITSELF, chooser.byItself()).apply();
             show(a.radar().state());
@@ -183,16 +186,20 @@ final class LivePage extends Page {
             fillPictures();
             show(a.radar().state());
         });
-        move = tool(R.drawable.ui_ic_speed, R.string.move_none, this::nextMove);
-        sound = tool(R.drawable.ui_ic_sound_on, R.string.sound_on, () -> {
+        parking = tool(R.drawable.ui_ic_parking, R.string.move_parking, () -> move(Motion.Choice.PARKING));
+        reversing = tool(R.drawable.ui_ic_reversing, R.string.move_reversing, () -> move(Motion.Choice.REVERSING));
+        sound = tool(R.drawable.ui_ic_sound_on, R.string.sound, () -> {
             a.radar().settings().muted = !a.radar().settings().muted;
             a.radar().save();
         });
-        for (Tile t : new Tile[]{run, move, sound, byItself, view, display, next}) {
+        for (Tile t : new Tile[]{sound, byItself, display, view, next, parking, reversing, run}) {
             LinearLayout.LayoutParams lp = landscape ? new LinearLayout.LayoutParams(match, 0, 1)
                     : new LinearLayout.LayoutParams(0, wrap, 1);
             int space = gap / 4;
             lp.setMargins(space, space, space, space);
+            // Apart from the others, so that nobody stops Radar by a tap that was meant for the sound.
+            if (t == run && landscape) lp.topMargin = 2 * gap;
+            else if (t == run) lp.leftMargin = 2 * gap;
             tools.addView(t, lp);
         }
 
@@ -206,8 +213,25 @@ final class LivePage extends Page {
                 : new LinearLayout.LayoutParams(match, wrap));
         fillPictures();
         Look.visible(this.side, !full);
-        Look.visible(aid, !full);
         return all;
+    }
+
+    /** The one sign for "no pictures at all", the same as in the view from above. */
+    private TextView lost() {
+        TextView t = Look.text(a, "", Look.TITLE, R.color.text);
+        t.setGravity(Gravity.CENTER);
+        int pad = Look.dp(a, 20);
+        t.setPadding(pad, pad, pad, pad);
+        Drawable sign = a.getDrawable(R.drawable.ui_ic_no_pictures);
+        int size = Look.dp(a, 72);
+        sign.setBounds(0, 0, size, size);
+        t.setCompoundDrawables(null, sign, null, null);
+        t.setCompoundDrawablePadding(Look.dp(a, 8));
+        GradientDrawable area = Look.area(a, R.color.surface);
+        area.setStroke(Look.dp(a, 3), a.getColor(R.color.warning));
+        t.setBackground(area);
+        t.setVisibility(View.GONE);
+        return t;
     }
 
     private Tile tool(int icon, int label, Runnable tap) {
@@ -225,12 +249,6 @@ final class LivePage extends Page {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
         lp.rightMargin = gap;
         strip.addView(sign, lp);
-        symbol = new ImageView(a);
-        symbol.setBackgroundResource(R.drawable.kind_plate);
-        symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); // The words are beside it.
-        symbol.setVisibility(View.GONE);
-        shownSymbol = Symbols.NONE;
-        strip.addView(symbol, new LinearLayout.LayoutParams(lp));
         LinearLayout texts = new LinearLayout(a);
         texts.setOrientation(LinearLayout.VERTICAL);
         title = Look.text(a, "", Look.TITLE, R.color.text);
@@ -244,11 +262,11 @@ final class LivePage extends Page {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         helpLp.leftMargin = gap;
         strip.addView(help, helpLp);
-        // A tap during an alert shows the camera it comes from.
+        // A tap shows the camera that the alert comes from; without an alert, what each camera does.
         strip.setOnClickListener(v -> {
             if (alertSource != null) large(alertSource);
+            else a.open(MainActivity.CAMERAS);
         });
-        strip.setClickable(false);
         return strip;
     }
 
@@ -378,7 +396,6 @@ final class LivePage extends Page {
         if (full == on) return;
         full = on;
         Look.visible(side, !on);
-        Look.visible(aid, !on);
         a.updateNavigation();
     }
 
@@ -499,15 +516,17 @@ final class LivePage extends Page {
         if (start) go();
     }
 
-    private void nextMove() {
-        Motion.Choice now = a.radar().state().motion.choice;
-        a.radar().choose(now == Motion.Choice.NONE ? Motion.Choice.PARKING
-                : now == Motion.Choice.PARKING ? Motion.Choice.REVERSING : Motion.Choice.NONE);
+    /** For places where the speed or the gear is not known, like a garage. A second tap switches it off again. */
+    private void move(Motion.Choice choice) {
+        a.radar().choose(a.radar().state().motion.choice == choice ? Motion.Choice.NONE : choice);
     }
 
     private void help() {
-        if (problem == null && other != null) a.openOther(other);
-        if (problem == null) return;
+        if (problem == null) {
+            if (other != null && !a.radar().running()) a.openOther(other);
+            else a.open(MainActivity.CAMERAS);
+            return;
+        }
         if (problem.banner.asksScreen()) a.askScreen();
         else if (problem.config.isRecorder() && needsFiles()) a.ask(RadarNeeds.FILES);
         else a.radar().retry(problem.config.id);
@@ -528,66 +547,70 @@ final class LivePage extends Page {
         boolean alert = s.alert.level != AlertLevel.NONE;
         SourceView from = alert ? s.source(s.alert.sourceId) : null;
         alertSource = from == null ? null : from.config.id;
-        strip.setClickable(from != null);
         int color = s.alert.level == AlertLevel.DANGER ? R.color.danger
                 : s.alert.level == AlertLevel.WARNING ? R.color.warning : R.color.accent;
         sign.colors(color, R.color.text_dim);
         sign.light(from == null ? null : from.config.place);
+        Watched watched = Watched.of(s);
         Look.set(title, alert ? Names.of(a, s.alert, s)
-                : a.getString(s.running ? R.string.main_running : R.string.main_not_running));
-        int now = Symbols.of(s.alert);
-        if (now != shownSymbol) {
-            shownSymbol = now;
-            symbol.setImageResource(Symbols.drawable(now));
-            Look.visible(symbol, now != Symbols.NONE);
+                : s.running ? Names.title(a, watched) : a.getString(R.string.main_not_running));
+        boolean none = s.running && watched.title() == Watched.Title.NO_PICTURES;
+        if (none) {
+            String what = Names.help(a, s);
+            Look.set(lost, what.isEmpty() ? Names.title(a, watched) : Names.title(a, watched) + '\n' + what);
         }
+        Look.visible(lost, none && shown != Shown.CAR);
         int textColor = a.getColor(alert ? color : R.color.text);
         if (title.getCurrentTextColor() != textColor) title.setTextColor(textColor);
         Look.set(detail, detail(s));
         boolean blocked = other != null && !s.running;
-        Look.visible(help, problem != null || blocked);
+        // During an alert nothing else asks for a tap.
+        boolean faulty = s.running && !alert && watched.title() != Watched.Title.RUNNING && watched.title() != Watched.Title.STARTING;
+        Look.visible(help, problem != null || blocked || faulty);
         if (problem != null) {
             Look.set(help, a.getText(problem.banner.asksScreen() ? R.string.screen_allow
                     : problem.config.isRecorder() && needsFiles() ? R.string.permission_files_allow : R.string.try_again));
         } else if (blocked) {
             Look.set(help, a.getText(R.string.other_radar_open));
+        } else {
+            Look.set(help, a.getText(R.string.show_why));
         }
 
         run.show(s.running ? R.drawable.ui_ic_stop : R.drawable.ui_ic_start, s.running ? R.string.stop : R.string.start);
+        run.look(s.running ? R.color.surface : R.color.accent, s.running ? R.color.text : R.color.on_accent);
         showView();
         Motion.Choice m = s.motion.choice;
-        Look.visible(move, s.running);
-        move.show(m == Motion.Choice.NONE ? R.drawable.ui_ic_speed
-                : m == Motion.Choice.PARKING ? R.drawable.ui_ic_parking : R.drawable.ui_ic_reversing,
-                m == Motion.Choice.NONE ? R.string.move_none
-                        : m == Motion.Choice.PARKING ? R.string.move_parking : R.string.move_reversing);
+        Look.visible(parking, s.running);
+        parking.on(m == Motion.Choice.PARKING);
+        // Not where the player tells it.
+        Look.visible(reversing, s.running && (m == Motion.Choice.REVERSING
+                || MainActivity.host().reversing() == Reversing.UNKNOWN));
+        reversing.on(m == Motion.Choice.REVERSING);
         boolean muted = a.radar().settings().muted;
         sound.show(muted || s.soundFailed ? R.drawable.ui_ic_sound_off : R.drawable.ui_ic_sound_on,
-                muted ? R.string.sound_off : s.soundFailed ? R.string.sound_failed : R.string.sound_on);
+                s.soundFailed && !muted ? R.string.sound_failed : R.string.sound);
+        sound.on(!muted);
     }
 
     private void showView() {
         // These two show what a tap brings.
         boolean above = shown == Shown.CAR;
         boolean all = shown == Shown.ALL;
-        display.show(above ? R.drawable.ui_ic_cameras : R.drawable.ui_ic_view_car, above ? R.string.view_cameras : R.string.view_car);
-        view.show(all ? R.drawable.ui_ic_view_one : R.drawable.ui_ic_view_four, all ? R.string.view_one : R.string.view_four);
-        byItself.show(chooser.byItself() ? R.drawable.ui_ic_by_itself : R.drawable.ui_ic_view_one,
-                chooser.byItself() ? R.string.view_by_itself : R.string.view_stays);
+        display.show(above ? R.drawable.ui_ic_view_one : R.drawable.ui_ic_view_car,
+                above ? R.string.view_show_pictures : R.string.view_show_car);
+        view.show(all ? R.drawable.ui_ic_view_one : R.drawable.ui_ic_view_four,
+                all ? R.string.view_show_one : R.string.view_show_all);
+        byItself.on(chooser.byItself());
         Look.visible(view, sources.size() > 1);
         Look.visible(byItself, shown == Shown.LARGE && sources.size() > 1);
         Look.visible(next, all && ViewPlan.pages(sources) > 1);
     }
 
-    /** The first problem, or what the detection does, and always the reminder. */
+    /** While Radar runs always the same sentence. Else what the driver can do. */
     private String detail(RadarState s) {
         if (!s.running && other != null) return a.getString(R.string.other_radar);
         if (!s.running) return a.getString(needsCamera() ? R.string.permission_text
                 : needsFiles() ? R.string.permission_files : R.string.main_start_hint);
-        String reminder = a.getString(R.string.main_running_text);
-        // An alert is said in the title; here is only what keeps Radar from looking, whichever view it is.
-        SourceView v = problem;
-        for (SourceView one : s.sources) if (v == null && !one.banner.live()) v = one;
-        return v == null ? reminder : Names.at(a, v, a.getString(Names.of(v))) + ". " + reminder;
+        return a.getString(R.string.aid_only);
     }
 }

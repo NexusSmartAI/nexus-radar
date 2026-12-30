@@ -11,6 +11,8 @@ import android.graphics.Paint;
 import android.util.TypedValue;
 
 import com.hadesvault.radar.Names;
+import com.hadesvault.radar.Watch;
+import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.host.R;
 
@@ -39,10 +41,23 @@ public final class CarPainter {
     public CarPainter(Context c, boolean words) {
         pen = new CanvasPen(c);
         this.words = words;
-        drawing = new CarDrawing(new CarDrawing.Texts(c.getString(R.string.brief_no_picture),
-                c.getString(R.string.car_not_watched), c.getString(R.string.car_moved), c.getString(R.string.car_recognised),
-                Names.begin(c.getString(Names.of(Place.TOP)))));
+        drawing = new CarDrawing(texts(c));
         least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LEAST_SP, c.getResources().getDisplayMetrics());
+    }
+
+    private static CarDrawing.Texts texts(Context c) {
+        String[][] sides = new String[Watch.values().length][];
+        String[] brief = new String[sides.length];
+        for (Watch w : Watch.values()) {
+            if (w == Watch.YES) continue;
+            brief[w.ordinal()] = c.getString(Names.brief(w));
+            sides[w.ordinal()] = new String[Place.values().length];
+            for (Place p : Place.values()) sides[w.ordinal()][p.ordinal()] = Names.side(c, p, w);
+        }
+        String[] kinds = new String[Kind.values().length];
+        for (Kind k : Kind.values()) kinds[k.ordinal()] = c.getString(Names.of(k));
+        return new CarDrawing.Texts(sides, brief, kinds, c.getString(R.string.car_aid), c.getString(R.string.car_aid_brief),
+                c.getString(R.string.car_moved));
     }
 
     /** For a canvas that is not shown pixel by pixel. */

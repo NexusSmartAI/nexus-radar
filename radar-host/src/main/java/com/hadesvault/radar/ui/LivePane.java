@@ -18,8 +18,8 @@ import android.widget.TextView;
 
 import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Names;
+import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.host.R;
-import com.hadesvault.radar.core.Banner;
 import com.hadesvault.radar.core.MemoryCare;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
@@ -27,6 +27,7 @@ import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.road.RoadWatch;
 import com.hadesvault.radar.core.source.Geometry;
 import com.hadesvault.radar.core.source.PictureSink;
+import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.RawFrame;
 import com.hadesvault.radar.core.source.SourceConfig;
 
@@ -57,6 +58,7 @@ final class LivePane extends FrameLayout implements PictureSink {
     private final Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint border = new Paint();
     private final Paint plate = new Paint();
+    private final Paint dim = new Paint();
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect target = new Rect();
     /** Called with 1 or -1. */
@@ -65,6 +67,8 @@ final class LivePane extends FrameLayout implements PictureSink {
     private float downY;
     private AlertLevel level = AlertLevel.NONE;
     private boolean chosen;
+    private Place place;
+    private Watch watch;
     private String label = "";
     private String lateLabel = "";
     private float labelWidth;
@@ -113,6 +117,7 @@ final class LivePane extends FrameLayout implements PictureSink {
         addView(cover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         border.setStyle(Paint.Style.STROKE);
         plate.setColor(Marks.PLATE);
+        dim.setColor(0xA6101416);
         text.setTextSize(Look.sp(c, large ? Look.TEXT : Look.SMALL));
         text.setColor(Marks.color(AlertLevel.NONE));
     }
@@ -125,12 +130,22 @@ final class LivePane extends FrameLayout implements PictureSink {
         road = null;
         places.clear();
         sinceMs = SystemClock.elapsedRealtime();
-        String place = getContext().getString(Names.of(source.place));
-        label = place;
-        lateLabel = getContext().getString(R.string.live_late, place);
-        labelWidth = text.measureText(label);
+        place = source.place;
+        lateLabel = getContext().getString(R.string.live_late, Names.begin(getContext().getString(Names.of(place))));
         lateWidth = text.measureText(lateLabel);
-        setContentDescription(place);
+        watch = null;
+        label(Watch.YES);
+        invalidate();
+    }
+
+    /** The place, and also that nobody looks at this picture: a live picture without boxes must not look like an empty street. */
+    private void label(Watch now) {
+        if (now == watch) return;
+        watch = now;
+        Context c = getContext();
+        label = now == Watch.YES ? Names.begin(c.getString(Names.of(place))) : Names.side(c, place, now);
+        labelWidth = text.measureText(label);
+        setContentDescription(label);
         invalidate();
     }
 
@@ -162,7 +177,9 @@ final class LivePane extends FrameLayout implements PictureSink {
         boolean picture = has || pending();
         boolean old = has && !pending() && now - frontMs > BoxPlaces.LATE_MS;
         boolean covered = !live || old || !picture && now - sinceMs > WAIT_MS;
-        if (covered) cover(s, live);
+        label(s == null ? Watch.NOT : Watch.of(live, s.banner));
+        // The reason stands on the page of the cameras.
+        if (covered) Look.set(cover, watch == Watch.YES ? getContext().getString(R.string.live_wait, label) : label);
         int seen = covered ? VISIBLE : INVISIBLE;
         if (cover.getVisibility() != seen) {
             cover.setVisibility(seen);
@@ -191,13 +208,6 @@ final class LivePane extends FrameLayout implements PictureSink {
 
     private boolean pending() {
         return fresh && sourceId.equals(backId);
-    }
-
-    private void cover(SourceView s, boolean live) {
-        // The states of the detection say nothing about a missing picture.
-        boolean source = !live && s != null && s.banner.compareTo(Banner.NOT_AVAILABLE) < 0;
-        int why = !source ? R.string.no_live_picture : large ? Names.of(s) : Names.brief(s.banner);
-        Look.set(cover, getContext().getString(R.string.main_source_state, label, getContext().getString(why)));
     }
 
     // --- Thread of the source
@@ -279,6 +289,8 @@ final class LivePane extends FrameLayout implements PictureSink {
         int y = (getHeight() - h) / 2;
         target.set(x, y, x + w, y + h);
         c.drawBitmap(front, null, target, smooth);
+        // Among the small ones it is seen at a glance which picture nobody looks at. The large one the driver may still want to see.
+        if (!large && watch == Watch.NOT) c.drawRect(target, dim);
         boolean late = saysLate = late(age);
         float pad = text.getTextSize() * 0.4f;
         // Inside of the widest border, so that it does not jump when an alert comes.

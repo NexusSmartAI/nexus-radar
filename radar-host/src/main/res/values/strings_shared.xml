@@ -5,10 +5,25 @@
     <string name="aid_only">This is only an aid and can miss things. Always look around yourself.</string>
 
     <!-- The car from above. Never a word that sounds like "clear" or "free". -->
-    <string name="car_not_watched">Not watched</string>
     <string name="car_moved">Something moved</string>
-    <string name="car_recognised">Recognised, experimental</string>
+    <string name="car_aid">Radar can miss things. Always look yourself.</string>
+    <string name="car_aid_brief">Radar can miss things</string>
     <string name="car_picture">Drawing: the car from above and what its cameras see</string>
+
+    <!-- Which sides Radar looks at now. The driver sees only these words; the reasons stand on the page of the cameras. -->
+    <string name="side_not">%1$s: not watched</string>
+    <string name="side_starting">%1$s: starting</string>
+    <string name="side_partly">%1$s: partly watched</string>
+    <string name="watch_not">Not watched</string>
+    <string name="watch_starting">Starting</string>
+    <string name="watch_partly">Partly watched</string>
+    <string name="title_running">Radar is running</string>
+    <string name="title_starting">Radar is starting</string>
+    <string name="title_not">Not watched: %1$s</string>
+    <string name="title_only">Only watched: %1$s</string>
+    <string name="title_partly">Partly watched: %1$s</string>
+    <string name="title_no_side">No side is watched now</string>
+    <string name="title_no_pictures">Radar has no pictures</string>
 
     <string name="alert_notice">Seen: %1$s</string>
     <string name="alert_warning">Careful: %1$s</string>
@@ -81,34 +96,8 @@
     <string name="state_detection_off">Detection is off: it closed the app last time</string>
     <string name="state_starting">Detection is starting</string>
     <string name="state_stopped">Detection stopped</string>
-    <string name="state_too_slow">Detection is too slow. Fewer cameras can help</string>
+    <string name="state_too_slow">The player is too slow to look at this picture in time</string>
     <string name="state_watching">Detection is running</string>
-
-    <!-- The same states in one or two words, for small pictures. -->
-    <string name="brief_no_picture">No picture</string>
-    <string name="brief_opening">Opening</string>
-    <string name="brief_resting">Waiting</string>
-    <string name="brief_no_camera">Not found</string>
-    <string name="brief_in_use">In use</string>
-    <string name="brief_lost">Taken away</string>
-    <string name="brief_limit">Too many</string>
-    <string name="brief_paused">Paused</string>
-    <string name="brief_blocked">Blocked</string>
-    <string name="brief_failed">Fault</string>
-    <string name="brief_frozen">Stopped</string>
-    <string name="brief_guarded">Not used</string>
-    <string name="brief_no_stick">No stick</string>
-    <string name="brief_not_recording">Not recording</string>
-    <string name="brief_screen_away">Not shown</string>
-    <string name="brief_ask_screen">Open Radar</string>
-    <string name="brief_screen_taken">Screen in use</string>
-    <string name="brief_unavailable">Not possible</string>
-    <string name="brief_not_available">No detection</string>
-    <string name="brief_detection_off">Detection off</string>
-    <string name="brief_starting">Starting</string>
-    <string name="brief_stopped">Detection stopped</string>
-    <string name="brief_too_slow">Too slow</string>
-    <string name="brief_watching">Running</string>
 
     <string name="feature_close_objects">People, animals and vehicles close to the car</string>
     <string name="feature_cross_traffic">Crossing traffic while reversing</string>
@@ -133,7 +122,7 @@
     <string name="reason_waits_speed">Waiting: works only at another speed</string>
     <string name="reason_waits_reversing">Waiting: works only while reversing</string>
     <string name="reason_waits_lines">Waiting: sees no lane lines</string>
-    <string name="reason_too_slow">Too slow: warnings come late or not at all</string>
+    <string name="reason_too_slow">The player is too slow now: warnings come late or not at all</string>
     <string name="reason_not_built">it is not in this version</string>
     <string name="reason_no_model">object detection is not available</string>
     <string name="reason_no_view">no camera for this side is chosen</string>

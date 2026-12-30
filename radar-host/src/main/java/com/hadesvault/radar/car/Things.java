@@ -12,7 +12,8 @@ import com.hadesvault.radar.core.source.Place;
 import java.util.Arrays;
 
 /**
- * Where the seen objects stand around the car. Rough: a box in a picture is no measurement, so nothing here is a distance.
+ * Where the seen objects stand around the car, how they are turned and how big they are. How they look is the matter of
+ * {@link Figure}. Rough: a box in a picture is no measurement, so nothing here is a distance.
  *
  * <p>Boxes are shares of the picture as the driver has confirmed it: upright, and left and right as seen from his seat when
  * he looks out to that side. The turn and the mirror of SourceConfig are done before the detector gets the picture, so they
@@ -41,8 +42,11 @@ final class Things {
     private static final float GAP = 8;
     /** Where the sign of "something moved" may stand, as shares of the cone, the best first. */
     private static final float[] DEPTHS = {0.56f, 0.78f, 0.34f};
-    /** Between a thing and its frame. */
-    static final float PAD = 13;
+    /** Around a figure, for its outline. */
+    static final float PAD = 12;
+    /** Only a near thing has a word: from here on, and then until it is this far away again, so that the word does not blink. */
+    private static final float NAMED = 0.5f;
+    private static final float NAMED_BEFORE = 0.4f;
 
     /** Sides of the sign that says how many more there are, in heights of the smallest text. */
     private static final float MORE = 2;
@@ -55,15 +59,17 @@ final class Things {
         Place place;
         Kind kind;
         AlertLevel level;
-        /** Drawn with its front to the right, because the camera sees its long side. */
-        boolean across;
+        Figure figure;
+        /** Its front, in degrees to the right of the front of the own car. */
+        float turn;
         float scale;
-        /** Middle and half sides of the frame. */
+        /** Middle and half sides of the ground it needs with its outline. */
         float x, y, halfW, halfH;
         private float toX, toY;
-        /** The upper left corner of its symbol. */
-        float plateX, plateY;
-        private int spot;
+        /** So near that a word says what it is. */
+        boolean named;
+        /** The word stood there in the last drawing. Written by {@link Tags}. */
+        boolean tagged;
 
         float left() {
             return x - halfW;
@@ -71,11 +77,6 @@ final class Things {
 
         float top() {
             return y - halfH;
-        }
-
-        /** For one of two coloured cars side by side. */
-        boolean second() {
-            return (id & 1) != 0;
         }
     }
 
@@ -87,8 +88,9 @@ final class Things {
     final float[] moreY = new float[more.length];
     /** Something is still on its way to where it belongs. */
     boolean moving;
-    /** Where the sign of "something moved" stands. */
+    /** Upper left corner of the sign that something moved. */
     float movedX, movedY;
+    boolean moved;
 
     /** Copies, one for each camera, and which of its things comes next. */
     private Scene[] scenes = {};
@@ -138,13 +140,17 @@ final class Things {
                 t = all[count++];
                 t.source = camera.id;
                 t.id = scene.ids[i];
-                t.spot = 0;
-                t.across = false;
+                t.turn = 0;
+                t.named = t.tagged = false;
             }
             t.seen = true;
             t.place = camera.place;
             t.kind = scene.kinds[i];
             t.level = scene.levels[i];
+            t.figure = Figure.of(t.kind);
+            t.named = t.level != AlertLevel.NONE
+                    || near(t.kind, scene.boxes[at], scene.boxes[at + 1], scene.boxes[at + 2], scene.boxes[at + 3])
+                    >= (t.named ? NAMED_BEFORE : NAMED);
             aim(t, stage, scene.boxes, at);
             // At once: the first sight must not wait for a nice movement.
             if (fresh) t.x = Float.NaN;
@@ -164,18 +170,15 @@ final class Things {
                 moving = true;
             }
         }
-        for (int i = 0; i < count; i++) plate(i, stage);
-        boolean moved = state.around.moved;
+        moved = state.moved();
         for (Place p : CarState.SIDES) {
-            if (!state.side(p).moved) continue;
-            movedSpot(p, stage);
-            moved = true;
+            if (state.side(p).moved) movedSpot(p, stage);
         }
         if (state.around.moved) movedSpot(Place.TOP, stage);
         for (Place p : CarState.SIDES) {
-            if (more[p.ordinal()] > 0) moreSpot(p, stage, moved);
+            if (more[p.ordinal()] > 0) moreSpot(p, stage);
         }
-        if (more[Place.TOP.ordinal()] > 0) moreSpot(Place.TOP, stage, moved);
+        if (more[Place.TOP.ordinal()] > 0) moreSpot(Place.TOP, stage);
     }
 
     /** The scenes belong to another thread. */
@@ -262,8 +265,10 @@ final class Things {
         float b = boxes[at + 3];
         boolean aside = Stage.aside(t.place);
         // Beside the car nearly everything stands or drives along it.
-        t.across = !aside && t.kind != Kind.PERSON && t.kind.group != Kind.Group.THING && r - l > (b - top) * (t.across ? 1.1f : 1.35f);
-        size(t, s);
+        boolean across = !aside && t.kind != Kind.PERSON && t.kind.group != Kind.Group.THING
+                && r - l > (b - top) * (t.turn != 0 ? 1.1f : 1.35f);
+        t.turn = across ? 90 : 0;
+        size(t, s, across);
         // -1 at the left edge of the picture, 1 at the right one.
         float side = Math.max(-1, Math.min(1, l + r - 1));
         if (t.place == Place.TOP) {
@@ -288,64 +293,23 @@ final class Things {
         inside(t, s);
     }
 
-    /** The frame around the figure, so big that it fits between the car and the edge. */
-    private static void size(Thing t, Stage s) {
+    /** So big that it fits between the car and the edge. @param across turned by a quarter */
+    private static void size(Thing t, Stage s, boolean across) {
         if (s.little) {
             t.halfW = t.halfH = s.plate / 2 + 6;
             t.scale = 0;
             return;
         }
-        float w = halfWidth(t.kind);
-        float h = halfLength(t.kind);
-        t.scale = scale(t.kind);
+        float w = t.figure.halfWidth;
+        float h = t.figure.halfLength;
+        t.scale = t.figure.scale * Figure.size(t.kind);
         boolean aside = Stage.aside(t.place);
         float room = (aside ? s.right - Stage.CAR_SIDE : s.bottom - Stage.CAR_END) - 2 * PAD - 2 * GAP;
-        float deep = aside || t.across ? w : h;
+        float deep = aside || across ? w : h;
         // A little less than all of the room, so that near and far still look different.
         if (2 * deep * t.scale > 0.75f * room) t.scale = Math.max(0.3f, 0.75f * room / (2 * deep));
-        t.halfW = (t.across ? h : w) * t.scale + PAD;
-        t.halfH = (t.across ? w : h) * t.scale + PAD;
-    }
-
-    /** Half the sides of the shapes, in their own size. */
-    static float halfWidth(Kind k) {
-        switch (k) {
-            case PERSON: return 24;
-            case BICYCLE: case MOTORCYCLE: return 27;
-            case CAR: case BUS: case TRUCK: case VAN: case VEHICLE: case VEHICLE_OR_CYCLE: return 72;
-            case THREE_WHEELER: return 48;
-            case TRAIN: return 56;
-            default: return k.group == Kind.Group.THING ? 36 : 24;
-        }
-    }
-
-    static float halfLength(Kind k) {
-        switch (k) {
-            case PERSON: return 49;
-            case BICYCLE: case MOTORCYCLE: return 59;
-            case CAR: case VAN: case VEHICLE: case VEHICLE_OR_CYCLE: return 122;
-            case THREE_WHEELER: return 98;
-            case BUS: return 162;
-            case TRUCK: return 152;
-            case TRAIN: return 182;
-            default: return k.group == Kind.Group.THING ? 36 : 60;
-        }
-    }
-
-    private static float scale(Kind k) {
-        switch (k) {
-            case PERSON: case BICYCLE: return 0.95f;
-            case MOTORCYCLE: return 1;
-            case CAR: case VEHICLE: case VEHICLE_OR_CYCLE: case THREE_WHEELER: return 0.72f;
-            case VAN: return 0.75f;
-            case BUS: case TRUCK: case TRAIN: return 0.7f;
-            case DOG: return 0.75f;
-            case CAT: return 0.6f;
-            case SHEEP: return 0.85f;
-            case ELEPHANT: return 1.5f;
-            case ANIMAL: return 0.9f;
-            default: return k.group == Kind.Group.THING ? 0.8f : 1.15f;
-        }
+        t.halfW = (across ? h : w) * t.scale + PAD;
+        t.halfH = (across ? w : h) * t.scale + PAD;
     }
 
     /** From the picture from above: nothing is drawn on the own car. */
@@ -363,8 +327,8 @@ final class Things {
     }
 
     /**
-     * Moves a thing sideways to the next free place when a more urgent or an older one stands there, because two frames on each other show
-     * nothing. When a side is full, it stays.
+     * Moves a thing sideways to the next free place when a more urgent or an older one stands there, because two figures on
+     * each other show nothing. When a side is full, it stays.
      */
     private void apart(int i, Stage s) {
         Thing t = all[i];
@@ -384,7 +348,7 @@ final class Things {
         }
     }
 
-    /** Whether the frame of this thing would lie on none before it, and in the view from above not on the car. */
+    /** Whether this thing would lie on none before it, and in the view from above not on the car. */
     private boolean free(int i, float x, float y) {
         Thing t = all[i];
         if (Math.abs(x) < t.halfW + Stage.CAR_SIDE && Math.abs(y) < t.halfH + Stage.CAR_END) return false;
@@ -395,48 +359,13 @@ final class Things {
         return true;
     }
 
-    /** The symbol beside or above the frame, where it covers least. It stays where it is as long as that is good. */
-    private void plate(int i, Stage s) {
-        Thing t = all[i];
-        if (s.little) {
-            t.plateX = t.x - s.plate / 2;
-            t.plateY = t.y - s.plate / 2;
-            return;
-        }
-        int best = 0;
-        float least = Float.MAX_VALUE;
-        for (int n = 0; n < 5; n++) {
-            // First the old place, then all of them in order.
-            int spot = n == 0 ? t.spot : n - 1;
-            spot(t, spot, s.plate);
-            float bad = covers(t.plateX, t.plateY, s.plate, s, i, i);
-            if (bad < least) {
-                least = bad;
-                best = spot;
-            }
-            if (bad == 0) break;
-        }
-        t.spot = best;
-        spot(t, best, s.plate);
-        t.plateX = Math.max(s.left + 2, Math.min(s.right - s.plate - 2, t.plateX));
-        t.plateY = Math.max(s.top + 2, Math.min(s.bottom - s.plate - 2, t.plateY));
-    }
-
-    private static void spot(Thing t, int spot, float size) {
-        // Beside the car there is more room above and below; before and behind it there is more to the sides.
-        int at = Stage.aside(t.place) ? spot : (spot + 2) % 4;
-        t.plateX = at == 2 ? t.x + t.halfW + 7 : at == 3 ? t.x - t.halfW - 7 - size : t.left();
-        t.plateY = at == 0 ? t.y - t.halfH - 7 - size : at == 1 ? t.y + t.halfH + 7 : t.top();
-    }
-
-    /** How much of the frames, of the symbols before this one, of the own car and of the edge lies under a square. */
-    private float covers(float x, float y, float size, Stage s, int plates, int but) {
+    /** How much of the things, of the own car and of the edge lies under a square. */
+    private float covers(float x, float y, float size, Stage s) {
         float sum = size * size - shared(x, y, size, s.left, s.top, s.right, s.bottom);
         sum += shared(x, y, size, -Stage.CAR_SIDE, -Stage.CAR_END, Stage.CAR_SIDE, Stage.CAR_END);
         for (int i = 0; i < count; i++) {
             Thing t = all[i];
-            if (i != but) sum += shared(x, y, size, t.left(), t.top(), t.x + t.halfW, t.y + t.halfH);
-            if (i < plates) sum += shared(x, y, size, t.plateX, t.plateY, t.plateX + s.plate, t.plateY + s.plate);
+            sum += shared(x, y, size, t.left(), t.top(), t.x + t.halfW, t.y + t.halfH);
         }
         return sum < 1 ? 0 : sum;
     }
@@ -465,7 +394,7 @@ final class Things {
     }
 
     /** At the far edge of the side, where it covers least; for the view from above in a corner. */
-    private void moreSpot(Place p, Stage s, boolean moved) {
+    private void moreSpot(Place p, Stage s) {
         float size = moreSize(s);
         float least = Float.MAX_VALUE;
         for (int n = 0; n < 18; n++) {
@@ -479,8 +408,8 @@ final class Things {
             }
             x = Math.max(s.left + 2, Math.min(s.right - size - 2, x));
             y = Math.max(s.top + 2, Math.min(s.bottom - size - 2, y));
-            float bad = covers(x, y, size, s, count, -1);
-            if (moved) bad += shared(x, y, size, movedX, movedY, movedX + s.plate, movedY + s.plate);
+            float bad = covers(x, y, size, s);
+            if (moved) bad += shared(x, y, size, movedX, movedY, movedX + movedSize(s), movedY + movedSize(s));
             // The sides before this one, in the order of update.
             for (int i = 0; i < p.ordinal(); i++) {
                 if (more[i] > 0) bad += shared(x, y, size, moreX[i], moreY[i], moreX[i] + size, moreY[i] + size);
@@ -493,9 +422,14 @@ final class Things {
         }
     }
 
+    /** Sides of the sign that something moved. */
+    static float movedSize(Stage s) {
+        return s.little ? s.plate : 2 * (Figure.MOVED.halfWidth * Figure.MOVED.scale + PAD);
+    }
+
     /** On the axis of the cone, or beside it when something found is there. */
     private void movedSpot(Place p, Stage s) {
-        float size = s.plate;
+        float size = movedSize(s);
         float least = Float.MAX_VALUE;
         for (int n = 0; n < 7 * DEPTHS.length; n++) {
             float off = (n % 7 + 1) / 2 * (n % 2 == 0 ? 1 : -1) * size * 0.55f;
@@ -511,7 +445,7 @@ final class Things {
             }
             x = Math.max(s.left + 2, Math.min(s.right - size - 2, x - size / 2));
             y = Math.max(s.top + 2, Math.min(s.bottom - size - 2, y - size / 2));
-            float bad = covers(x, y, size, s, count, -1);
+            float bad = covers(x, y, size, s);
             if (bad >= least) continue;
             least = bad;
             movedX = x;

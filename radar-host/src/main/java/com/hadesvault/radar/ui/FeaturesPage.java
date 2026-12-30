@@ -5,6 +5,7 @@
 package com.hadesvault.radar.ui;
 
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -25,7 +26,8 @@ import java.util.Map;
 final class FeaturesPage extends Page {
     private final Map<FeatureId, Rows.Row> rows = new EnumMap<>(FeatureId.class);
     private final Map<FeatureId, FeatureStatus> last = new EnumMap<>(FeatureId.class);
-    private TextView sum;
+    private TextView works;
+    private TextView worksNot;
     private TextView speed;
     private TextView cameras;
 
@@ -38,7 +40,11 @@ final class FeaturesPage extends Page {
         RadarSettings o = a.radar().settings();
         LinearLayout l = Look.column(a);
         Look.add(l, Look.title(a, R.string.features_title));
-        sum = Look.add(l, Look.text(a, "", Look.TEXT, R.color.text));
+        LinearLayout lists = new LinearLayout(a);
+        lists.setOrientation(a.landscape() ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        works = list(lists, Look.title(a, R.string.features_work), true);
+        worksNot = list(lists, Look.title(a, R.string.features_work_not), false);
+        Look.add(l, lists);
         Look.add(l, Look.text(a, a.getText(R.string.features_text), Look.SMALL, R.color.text_dim));
         speed = Look.add(l, Look.button(a, R.drawable.ui_ic_speed, R.string.speed_allow, false,
                 () -> a.ask(MainActivity.LOCATION)));
@@ -56,15 +62,42 @@ final class FeaturesPage extends Page {
         return Look.scroll(l);
     }
 
+    /** One of the two short lists at the top. @return its lines */
+    private TextView list(LinearLayout to, TextView head, boolean first) {
+        LinearLayout card = Look.column(a);
+        card.setBackground(Look.area(a, R.color.surface));
+        head.setTextColor(a.getColor(first ? R.color.accent : R.color.text));
+        Look.add(card, head);
+        TextView lines = Look.add(card, Look.text(a, "", Look.TEXT, first ? R.color.text : R.color.text_dim));
+        boolean beside = to.getOrientation() == LinearLayout.HORIZONTAL;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(beside ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
+                beside ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT, beside ? 1 : 0);
+        if (!first && beside) lp.leftMargin = Look.dp(a, Look.GAP);
+        else if (!first) lp.topMargin = Look.dp(a, Look.GAP);
+        to.addView(card, lp);
+        return lines;
+    }
+
+    /** One feature in each line; the reasons stand below, at each feature. */
+    private String lines(RadarState s, boolean working) {
+        StringBuilder out = new StringBuilder();
+        for (FeatureId f : FeatureId.values()) {
+            FeatureStatus status = s.features.get(f);
+            if (FeatureSum.works(status) != working) continue;
+            String name = a.getString(Names.of(f));
+            if (out.length() > 0) out.append('\n');
+            out.append(FeatureSum.group(status) != FeatureSum.Group.PARTLY ? name
+                    : a.getString(R.string.features_only, name, Names.places(a, status.watched)));
+        }
+        return out.length() > 0 ? out.toString() : a.getString(R.string.features_none);
+    }
+
     @Override
     void show(RadarState s) {
-        int[] n = FeatureSum.count(s.features.values());
-        Look.set(sum, a.getString(R.string.features_sum, n[FeatureSum.Group.WORKING.ordinal()],
-                n[FeatureSum.Group.PARTLY.ordinal()],
-                n[FeatureSum.Group.WAITING.ordinal()], n[FeatureSum.Group.NEEDS_SETUP.ordinal()],
-                n[FeatureSum.Group.STOPPED.ordinal()], n[FeatureSum.Group.NOT_POSSIBLE.ordinal()]));
+        Look.set(works, lines(s, true));
+        Look.set(worksNot, lines(s, false));
         Look.visible(speed, FeatureSum.any(s.features.values(), Reason.NO_SPEED) && !mayUseSpeed());
-        Look.visible(cameras, n[FeatureSum.Group.NEEDS_SETUP.ordinal()] > 0);
+        Look.visible(cameras, FeatureSum.any(s.features.values(), FeatureSum.Group.NEEDS_SETUP));
         for (Map.Entry<FeatureId, Rows.Row> e : rows.entrySet()) {
             FeatureStatus status = s.features.get(e.getKey());
             FeatureStatus old = last.put(e.getKey(), status);

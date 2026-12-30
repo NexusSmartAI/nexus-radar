@@ -61,13 +61,13 @@ The debug APK is in `radar-app/build/outputs/apk/debug`. More: [build and sign](
 <table align="center">
   <tr>
     <td align="center" colspan="2">
-      <img src="docs/pictures/car-view.png" width="540" alt="Drawing: a car from above with four glowing cones. A person in front, a car on the left, a bicycle on the right and a car behind have dashed frames and symbols. The rear cone has an amber edge, because something moved there" />
+      <img src="docs/pictures/car-view.png" width="540" alt="Drawing: a car from above with four glowing cones. A person and a car in front, a vehicle on the left, a motorcycle on the right and another vehicle behind, each as one figure seen from above" />
       <br /><i><b>The car from above</b>: the normal display</i>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/pictures/live-screen.svg" alt="Drawing of the Live screen: four camera pictures, and a warning that something moved behind the car" />
+      <img src="docs/pictures/live-boxes.png" alt="Drawing of the Live screen: a large picture of the road with a box and a name around each thing, an amber warning about a vehicle in front, four small pictures and the tools" />
       <i><b>Live</b> with the camera pictures: one alert at a time, and the tools</i>
     </td>
     <td align="center" width="50%">
@@ -83,12 +83,12 @@ The debug APK is in `radar-app/build/outputs/apk/debug`. More: [build and sign](
 
 Written, but so far tried only in tests on a PC. These work with ordinary image processing:
 
-- **Your car from above**, with a cone of light for each live camera, and with what Radar noticed around it. The places are rough.
+- **Your car from above**, with a cone of light for each side that is watched and one figure for each thing that Radar noticed. A side that is not watched looks clearly different. The places are rough.
 - **Your cameras on one screen.** One large live picture with a box and a name for each found thing, or all of them side by side.
 - **Something moved near the car**, while you stand. It needs the speed from GPS, so it does not work without reception.
 - **Lines of your lane**, thin, on the front picture of the recorder, and, if you switch it on, a warning when you leave the lane over 60 km/h.
   It needs GPS and good paint. It is silent with the turn signal only if the player tells Radar the signal.
-- **Camera trouble.** A lens that is dirty, covered or dazzled, a frozen picture, a lost camera.
+- **Camera trouble.** A lens that is dirty, covered or dazzled, a frozen picture, a lost camera. One sign and one tone when there is no picture at all.
 - **Three more places to see it.** A home screen widget, a small floating window, and a live panel inside launchers that
   support it.
 
