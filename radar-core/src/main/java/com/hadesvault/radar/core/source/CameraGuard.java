@@ -17,6 +17,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import java.io.File;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -28,6 +29,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class CameraGuard {
     private static final String CRASHED = "crashed_on";
+    /** The same as a file: a launcher asks the rule in another process, which would not see a new setting. */
+    private static final String CRASH_FILE = "radar_camera_crash";
     /** Android tells the state of all cameras one after the other, just after it is asked. */
     static final long NEWS_MS = 200;
 
@@ -62,7 +65,12 @@ public final class CameraGuard {
 
     private boolean hasCrashed() {
         // Another system on the same player may do it better.
-        return watch.crashed() || Build.FINGERPRINT.equals(memory.getString(CRASHED, null));
+        return watch.crashed() || Build.FINGERPRINT.equals(memory.getString(CRASHED, null))
+                || CameraConsent.holds(crashFile(), Build.FINGERPRINT);
+    }
+
+    private File crashFile() {
+        return new File(context.getFilesDir(), CRASH_FILE);
     }
 
     /** From now on hears what Android says about all cameras. Call it at least NEWS_MS before {@link #open}. */
@@ -116,6 +124,7 @@ public final class CameraGuard {
         public void onCameraAvailable(String id) {
             if (!watch.free(id, SystemClock.elapsedRealtime())) return;
             memory.edit().putString(CRASHED, Build.FINGERPRINT).apply();
+            CameraConsent.write(crashFile(), Build.FINGERPRINT);
             Base.of(context).report("camera_service_crashed", null);
             Stats.get().event("cameras_forbidden_after_crash");
             for (Runnable end : open) end.run();
