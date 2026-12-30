@@ -35,7 +35,12 @@ public final class SourceConfig {
     public boolean mirror;
     /** The user has confirmed the place, and that left and right are not swapped. */
     public boolean checked;
-    /** Screen part in thousandths of the screen. Not used by cameras. */
+    /**
+     * Only a view of the recorder: the owner has confirmed which part of the picture it is, and whether it is mirrored. Without
+     * it both are as in the usual picture with four views.
+     */
+    public boolean cut;
+    /** Part of the screen, or of the recorder's picture, in thousandths. Not used by cameras. */
     public int partLeft, partTop, partRight = 1000, partBottom = 1000;
     /** Screen part: a small place that always looks the same while the 360 picture is shown, in thousandths too. */
     public int anchorLeft = 450, anchorTop = 450, anchorRight = 550, anchorBottom = 550;
@@ -69,6 +74,27 @@ public final class SourceConfig {
         c.zoneTop = 30;
         c.clean();
         return c;
+    }
+
+    /** A view of the recorder at another place in the picture than usual. */
+    static SourceConfig recorder(PictureLayout.Part part) {
+        SourceConfig c = recorder(part.place);
+        c.cut = true;
+        c.partLeft = part.left;
+        c.partTop = part.top;
+        c.partRight = part.right;
+        c.partBottom = part.bottom;
+        c.mirror = part.mirror;
+        c.clean();
+        return c;
+    }
+
+    /**
+     * A view of the recorder that takes a quarter of its picture. Four views in one picture are the way of 360 systems, whose
+     * lenses are all very wide. One or two larger views are taken for ordinary cameras. A guess, not a measurement.
+     */
+    public boolean wideLens() {
+        return isRecorder() && (!cut || partRight - partLeft == 500 && partBottom - partTop == 500);
     }
 
     public boolean isCamera() {
@@ -132,6 +158,7 @@ public final class SourceConfig {
         c.turn = number(m, key + "turn", 0);
         c.mirror = flag(m, key + "mirror");
         c.checked = known && flag(m, key + "checked");
+        c.cut = flag(m, key + "cut");
         c.partLeft = number(m, key + "left", c.partLeft);
         c.partTop = number(m, key + "top", c.partTop);
         c.partRight = number(m, key + "right", c.partRight);
@@ -158,6 +185,7 @@ public final class SourceConfig {
         m.put(key + "turn", turn);
         m.put(key + "mirror", mirror);
         m.put(key + "checked", checked);
+        m.put(key + "cut", cut);
         m.put(key + "left", partLeft);
         m.put(key + "top", partTop);
         m.put(key + "right", partRight);
@@ -178,6 +206,17 @@ public final class SourceConfig {
     /** Brings all values into their limits. */
     public void clean() {
         turn = Geometry.norm(turn) / 90 * 90;
+        cut &= isRecorder();
+        if (isRecorder() && !cut) {
+            place = recorderPlace(id);
+            boolean second = place == Place.REAR || place == Place.RIGHT, below = place == Place.LEFT || place == Place.RIGHT;
+            partLeft = second ? 500 : 0;
+            partTop = below ? 500 : 0;
+            partRight = partLeft + 500;
+            partBottom = partTop + 500;
+            // The recorder keeps the picture as the camera sees it; everywhere here the right edge of the rear is the right side.
+            mirror = place == Place.REAR;
+        }
         partLeft = limit(partLeft, 0, 1000 - MIN_PART);
         partTop = limit(partTop, 0, 1000 - MIN_PART);
         partRight = limit(partRight, partLeft + MIN_PART, 1000);
@@ -190,8 +229,6 @@ public final class SourceConfig {
         if (isRecorder()) {
             place = recorderPlace(id);
             turn = 0;
-            // The recorder keeps the picture as the camera sees it; everywhere here the right edge of the rear is the right side.
-            mirror = place == Place.REAR;
         }
         // Without it nobody could tell the 360 picture from anything else at this place.
         if (isScreen() && anchor.isEmpty()) checked = false;
@@ -210,6 +247,7 @@ public final class SourceConfig {
         c.turn = turn;
         c.mirror = mirror;
         c.checked = checked;
+        c.cut = cut;
         c.partLeft = partLeft;
         c.partTop = partTop;
         c.partRight = partRight;
@@ -230,7 +268,7 @@ public final class SourceConfig {
 
     public boolean same(SourceConfig o) {
         return id.equals(o.id) && place == o.place && turn == o.turn && mirror == o.mirror && checked == o.checked
-                && partLeft == o.partLeft && partTop == o.partTop && partRight == o.partRight
+                && cut == o.cut && partLeft == o.partLeft && partTop == o.partTop && partRight == o.partRight
                 && partBottom == o.partBottom && anchorLeft == o.anchorLeft && anchorTop == o.anchorTop
                 && anchorRight == o.anchorRight && anchorBottom == o.anchorBottom && anchor.equals(o.anchor) && zoneCenter == o.zoneCenter && zoneWidth == o.zoneWidth
                 && zoneTop == o.zoneTop && straight == o.straight && horizon == o.horizon && markRow == o.markRow;

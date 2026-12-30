@@ -7,19 +7,20 @@ package com.hadesvault.radar.core.recorder;
 import com.hadesvault.radar.core.MemoryCare;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.RawFrame;
+import com.hadesvault.radar.core.source.SourceConfig;
 
 import java.util.Arrays;
 
 /**
- * One of the four views in the picture of the recorder: front and rear above, left and right below. Thread of the recorder
- * only.
+ * One of the views in the picture of the recorder; usually there are four, front and rear above, left and right below. Thread
+ * of the recorder only.
  */
 public final class ViewFrame implements RawFrame {
     /** So many sizes are kept ready: detection, search for movement, live page, panel, widget, window. */
     private static final int READERS = 8;
 
-    private final int column;
-    private final int row;
+    /** The part of the picture, in thousandths. */
+    private final int left, top, right, bottom;
     private final PartReader[] readers = new PartReader[READERS];
     private final long[] sizes = new long[READERS];
     private int next;
@@ -29,9 +30,20 @@ public final class ViewFrame implements RawFrame {
     private boolean read;
     private boolean detected;
 
+    /** A view at its usual place. */
     public ViewFrame(Place place) {
-        column = place == Place.REAR || place == Place.RIGHT ? 1 : 0;
-        row = place == Place.LEFT || place == Place.RIGHT ? 1 : 0;
+        this(SourceConfig.recorder(place));
+    }
+
+    public ViewFrame(SourceConfig view) {
+        left = view.partLeft;
+        top = view.partTop;
+        right = view.partRight;
+        bottom = view.partBottom;
+    }
+
+    public boolean shows(SourceConfig view) {
+        return left == view.partLeft && top == view.partTop && right == view.partRight && bottom == view.partBottom;
     }
 
     /** @param picture null when it is over */
@@ -56,12 +68,12 @@ public final class ViewFrame implements RawFrame {
 
     @Override
     public int width() {
-        return picture.width() / 2;
+        return picture.width() * (right - left) / 1000;
     }
 
     @Override
     public int height() {
-        return picture.height() / 2;
+        return picture.height() * (bottom - top) / 1000;
     }
 
     @Override
@@ -110,7 +122,10 @@ public final class ViewFrame implements RawFrame {
         }
         int w = width() / 2 * 2;
         int h = height() / 2 * 2;
-        readers[at].prepare(column * w, row * h, w, h, mirror, width, height);
+        // The colours stand only at every second point.
+        int x = Math.min(picture.width() - w, picture.width() * left / 1000) / 2 * 2;
+        int y = Math.min(picture.height() - h, picture.height() * top / 1000) / 2 * 2;
+        readers[at].prepare(x, y, w, h, mirror, width, height);
         return readers[at];
     }
 }
