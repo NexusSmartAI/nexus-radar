@@ -12,6 +12,8 @@ import java.util.List;
 public final class Layout {
     /** Below this nobody may take it as found: the user is asked how the picture is divided. */
     public static final float SURE = 0.5f;
+    /** Views that can be used: one for each side of the car. */
+    public static final int MOST = 4;
 
     /** With a picture in them, row by row from the upper left. */
     public final List<ViewPart> views;
@@ -38,6 +40,15 @@ public final class Layout {
         return new Layout(all, Collections.emptyList(), 1);
     }
 
+    /** What the user has drawn: one to four views, and none of them lies over another one. */
+    public static Layout of(List<ViewPart> views) {
+        if (views.isEmpty() || views.size() > MOST) throw new IllegalArgumentException("views");
+        for (ViewPart a : views) {
+            for (ViewPart b : views) if (a != b && a.overlaps(b)) throw new IllegalArgumentException("one over another");
+        }
+        return new Layout(views, Collections.emptyList(), 1);
+    }
+
     public boolean isSure() {
         return sure >= SURE;
     }
@@ -55,7 +66,11 @@ public final class Layout {
 
     private static List<ViewPart> sorted(List<ViewPart> in) {
         List<ViewPart> out = new ArrayList<>(in);
-        out.sort((a, b) -> a.top != b.top ? a.top - b.top : a.left - b.left);
+        out.sort((a, b) -> {
+            int[] p = a.thousandths();
+            int[] q = b.thousandths();
+            return p[1] != q[1] ? p[1] - q[1] : p[0] - q[0];
+        });
         return out;
     }
 

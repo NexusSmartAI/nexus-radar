@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import com.hadesvault.radar.core.layout.FrameLuma;
+import com.hadesvault.radar.core.layout.Layout;
 import com.hadesvault.radar.core.layout.LayoutChoice;
 import com.hadesvault.radar.core.layout.LayoutSession;
 import com.hadesvault.radar.core.source.Place;
@@ -23,8 +24,8 @@ import java.util.function.BooleanSupplier;
 
 /**
  * The set-up of an unknown recorder: follows any video that grows, looks how its picture is divided and shows it to the user,
- * who has the last word. It opens no camera and writes nothing. Only while Radar itself does not run, because a second decoder
- * can be too much for a player. Main thread only, except where it is said.
+ * who has the last word. It opens no camera and writes nothing. Radar has to give up its sources before, because a second
+ * decoder can be too much for a player; the first pictures come only after its threads have ended. Main thread only, except where it is said.
  */
 public final class LayoutLook {
     public interface Listener {
@@ -57,7 +58,7 @@ public final class LayoutLook {
         all.partLeft = all.partTop = 0;
         all.partRight = all.partBottom = 1000;
         whole = new ViewFrame(all);
-        link = new RecorderLink(context, series, new RecorderLink.Listener() {
+        link = new RecorderLink(context, series, true, new RecorderLink.Listener() {
             @Override
             public void onRecorder(SourceState now) {
                 state = now;
@@ -107,6 +108,16 @@ public final class LayoutLook {
         return state;
     }
 
+    /** The videos that are looked at now, see {@link SourceConfig#series}; "" before the first one. Any thread. */
+    public String series() {
+        return link.series();
+    }
+
+    /** The video has the name and the folder of the first player, whose four views are known and measured. */
+    public boolean usual() {
+        return link.usual();
+    }
+
     /** With {@link SourceState#UNAVAILABLE}: why the video cannot be used, or null. */
     public VideoKind refused() {
         return link.refused();
@@ -130,6 +141,11 @@ public final class LayoutLook {
     /** The user has said how the picture is divided. */
     public LayoutChoice divided(int columns, int rows) {
         return hint(session.divided(columns, rows));
+    }
+
+    /** The same with borders that need not lie evenly. */
+    public LayoutChoice divided(Layout layout) {
+        return hint(session.divided(layout));
     }
 
     /** With one view in each video the name can tell which side it is. */

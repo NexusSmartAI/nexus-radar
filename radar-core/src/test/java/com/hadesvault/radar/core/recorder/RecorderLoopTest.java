@@ -451,6 +451,21 @@ public class RecorderLoopTest {
         assertTrue(gap(102_500, end) < 450);
     }
 
+    /** Only then the four views that are known already can be offered. */
+    @Test
+    public void theFirstPlayerIsKnownByTheNameAndTheFolder() {
+        loop = loop(VideoSearch.ANY);
+        long end = record(name(1), 100_000, 100, 2000);
+        boolean[] usual = new boolean[1];
+        at(end - 100, () -> usual[0] = loop.usual());
+        camera = new File(roots.get(0), "DVR/rear");
+        assertTrue(camera.mkdirs());
+        end = record(name(2), end + 8000, 600, 2000);
+        runUntil(end);
+        assertTrue(usual[0]);
+        assertFalse("another folder", loop.usual());
+    }
+
     /** What the user has confirmed is followed, however much another video grows. */
     @Test
     public void onlyTheConfirmedVideosAreFollowed() {

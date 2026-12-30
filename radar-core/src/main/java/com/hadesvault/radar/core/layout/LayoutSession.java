@@ -143,14 +143,18 @@ public final class LayoutSession {
 
     /** The user has said how the picture is divided. */
     public synchronized LayoutChoice divided(int columns, int rows) {
-        Layout l = Layout.grid(columns, rows);
+        return divided(Layout.grid(columns, rows));
+    }
+
+    /** The same with borders that need not lie evenly. */
+    public synchronized LayoutChoice divided(Layout l) {
         return with(new LayoutChoice(l, guess != null && guess.views.equals(l.views) ? sense : null));
     }
 
     private LayoutChoice with(LayoutChoice c) {
         c.of(series, width, height);
         for (LayoutChoice.View v : c.views) {
-            boolean round = finders[0].roundPicture(v.part) && finders[1].roundPicture(v.part);
+            boolean round = v.part.even() && finders[0].roundPicture(v.part) && finders[1].roundPicture(v.part);
             c.lens(v, round ? LensShape.FISHEYE : LensShape.NORMAL);
         }
         return c;

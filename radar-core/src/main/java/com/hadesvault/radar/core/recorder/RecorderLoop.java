@@ -136,6 +136,7 @@ final class RecorderLoop implements Runnable {
     private volatile String series = "";
     private volatile List<String> cameras = Collections.emptyList();
     private volatile boolean alike;
+    private volatile boolean usual;
     /** For the set-up: any video counts. */
     private final boolean any;
 
@@ -220,6 +221,15 @@ final class RecorderLoop implements Runnable {
     /** Of the video that is followed, or was followed last. */
     String series() {
         return series;
+    }
+
+    /** The video that is followed, or was followed last, has the name and the folder of the first player. */
+    boolean usual() {
+        return usual;
+    }
+
+    private boolean usualFolder(File folder) {
+        return folder.getPath().replace(File.separatorChar, '/').endsWith("/" + FOLDER) || sticks.chosen().contains(folder);
     }
 
     /** Two videos of the same series grow at the same time, so their names do not tell the cameras apart. */
@@ -434,6 +444,7 @@ final class RecorderLoop implements Runnable {
                 if (reader.open(f)) {
                     refused = null;
                     series = shelf.series(f);
+                    usual = AnyName.usual(f.getName()) && usualFolder(f.getParentFile());
                     return true;
                 }
             } finally {

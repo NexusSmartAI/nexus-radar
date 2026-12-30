@@ -153,6 +153,16 @@ public class TreeShelfTest {
         };
     }
 
+    /** The stick itself was chosen, or its first folder; then another stick is as good. */
+    @Test
+    public void anotherStickHasTheSameVideos() {
+        for (String folder : new String[]{"", "DVR"}) {
+            File video = new File(TreeShelf.TOP, "20260101_000000_F.ts");
+            assertEquals(new TreeShelf(top("1A2B-3C4D:" + folder), () -> now).series(video),
+                    new TreeShelf(top("9F00-11AA:" + folder), () -> now).series(video));
+        }
+    }
+
     @Test
     public void aFolderIsKnownFromTheListAboveIt() {
         files.put("S:DVR", -1L);

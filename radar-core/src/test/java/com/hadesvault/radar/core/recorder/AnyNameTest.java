@@ -70,6 +70,23 @@ public class AnyNameTest {
         assertEquals("another stick", series("/storage/1/DVR/REC_12.ts"), series("/storage/2/DVR/REC_12.ts"));
     }
 
+    /** Radar was set up with one stick, and the owner puts another one in. */
+    @Test
+    public void theNameOfTheStickSaysNothing() {
+        for (String below : new String[]{"REC_12.ts", "DVR/REC_12.ts", "DVR/front/REC_12.ts", "DCIM/Camera/20260128_061840.ts"}) {
+            String first = series("/storage/1A2B-3C4D/" + below);
+            for (String top : new String[]{"/storage/USB-DISK", "/storage/emulated/0", "/storage/emulated/10", "/mnt/usb1",
+                    "/mnt/media_rw/9F00-11AA", "/mnt/usb_storage/DISK_A", "/sdcard"}) {
+                assertEquals(top, first, series(top + "/" + below));
+            }
+        }
+        assertEquals("//rec_#", series("/storage/1A2B-3C4D/REC_12.ts"));
+        assertEquals("/dvr/rec_#", series("/storage/1A2B-3C4D/DVR/REC_12.ts"));
+        assertEquals("dcim/camera/@", series("/storage/1A2B-3C4D/DCIM/Camera/20260128_061840.ts"));
+        assertNotEquals(series("/storage/1/A/REC_12.ts"), series("/storage/1/B/REC_12.ts"));
+        assertNotEquals("never the first player's", VideoSearch.USUAL, series("/storage/1/20260128_061840.ts"));
+    }
+
     @Test
     public void camerasAreKeptApart() {
         String[][] pairs = {{"20260128_061840_F.ts", "20260128_061840_B.ts"}, {"20260128_061840_1.ts", "20260128_061840_2.ts"},
