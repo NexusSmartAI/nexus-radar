@@ -157,4 +157,64 @@ public class LayoutFinderTest {
         }
         assertEquals("what the user has drawn himself", 192, ViewPart.edge(100, 1920));
     }
+
+    /** Such pictures are not known here, so it must not say "one view" with certainty. */
+    @Test
+    public void aSmallPictureInABigOneIsNeverOverlookedForSure() {
+        for (int size = 3; size <= 5; size++) {
+            for (int left : new int[]{0, 12 - size}) {
+                DrawnVideo v = new DrawnVideo(W, H, cell(0, 0, 12, 12, Way.OUT, 1), cell(left, 0, left + size, size, Way.IN, 2));
+                Layout l = look(v).find();
+                assertFalse(size + " at " + left + ": " + l, l.isSure());
+            }
+        }
+    }
+
+    @Test
+    public void viewsOfUnusualSizesAreNeverMissedForSure() {
+        for (boolean round : new boolean[]{false, true}) {
+            for (int at : new int[]{3, 7, 9}) {
+                Cell a = cell(0, 0, at, 12, Way.OUT, 1), b = cell(at, 0, 12, 12, Way.OUT, 2);
+                a.round = b.round = round;
+                Layout l = find(W, H, a, b);
+                assertFalse(at + " " + round + " " + l, l.isSure());
+                a = cell(0, 0, 12, at, Way.OUT, 1);
+                b = cell(0, at, 12, 12, Way.OUT, 2);
+                a.round = b.round = round;
+                l = find(W, H, a, b);
+                assertFalse("rows " + at + " " + round + " " + l, l.isSure());
+            }
+        }
+    }
+
+    /** Some recorders draw a wide bright line between the views. */
+    @Test
+    public void aWideLineBetweenTwoViewsIsNeverOverlookedForSure() {
+        for (int wide : new int[]{8, 12, 20}) {
+            DrawnVideo v = new DrawnVideo(W, H, grid(2, 1, false));
+            LayoutFinder f = new LayoutFinder();
+            for (int i = 0; i < 6; i++) {
+                v.draw(i, 0);
+                f.add(new Luma() {
+                    @Override
+                    public int width() {
+                        return W;
+                    }
+
+                    @Override
+                    public int height() {
+                        return H;
+                    }
+
+                    @Override
+                    public void row(int y, byte[] out) {
+                        v.row(y, out);
+                        java.util.Arrays.fill(out, W / 2 - wide / 2, W / 2 + wide / 2, (byte) 220);
+                    }
+                });
+            }
+            Layout l = f.find();
+            assertTrue(wide + " " + l, l.views.size() == 2 || !l.isSure());
+        }
+    }
 }

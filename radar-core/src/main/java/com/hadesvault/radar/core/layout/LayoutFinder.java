@@ -14,7 +14,8 @@ import java.util.List;
  * them side by side have a dark valley between them that no picture ever lights up. Each half of a join is tested alone: with
  * a black place in the picture only the other half can show it. The search goes on inside of each part that it found.
  *
- * <p>The steps are found on the real points of the picture, so a video that was made smaller may hide them. One thread.
+ * <p>The steps are found on the real points of the picture, so a video that was made smaller may hide them. What the search does
+ * not know, like a small picture inside of a big one, is noticed by {@link OtherLines}. One thread.
  */
 public final class LayoutFinder {
     private static final int GRID = ViewPart.GRID;
@@ -48,6 +49,10 @@ public final class LayoutFinder {
     /** Average change of a point between two pictures. With less the car stood still, and a pole can look like a join. */
     private static final float MOVED = 3;
     private static final float STILL_SURE = 0.4f;
+    /** With a line that the found views do not explain. */
+    private static final float LINE_SURE = 0.3f;
+    /** A valley beside the halves and thirds. */
+    private static final float OTHER_VALLEY = 0.6f;
     private static final int DEPTH = 3;
     private static final float CLEAR = 0.35f, ONE_HALF = 0.45f;
     /** How sure a join beside a black place can be at the most. */
@@ -65,6 +70,7 @@ public final class LayoutFinder {
     private final byte[] last = new byte[MAP_W * MAP_H];
     private final int[] changes = new int[2 * AROUND];
     private final int[] sorted = new int[2 * AROUND];
+    private final OtherLines lines = new OtherLines();
     private byte[] row = {};
     private byte[] rows = {};
     private int pictures;
@@ -104,6 +110,7 @@ public final class LayoutFinder {
                 if (v > (most[i] & 0xFF)) most[i] = (byte) v;
             }
         }
+        lines.add(p);
         pictures++;
     }
 
@@ -164,7 +171,13 @@ public final class LayoutFinder {
         sure = 1;
         split(ViewPart.WHOLE, DEPTH, views, empty);
         if (views.isEmpty()) return null;
-        return new Layout(views, empty, moved() ? sure : Math.min(sure, STILL_SURE));
+        if (!moved()) sure = Math.min(sure, STILL_SURE);
+        List<ViewPart> all = new ArrayList<>(views);
+        all.addAll(empty);
+        boolean more = sure > LINE_SURE && lines.besides(all, this::black);
+        for (ViewPart p : views) more = more || sure > LINE_SURE && valleyBeside(p);
+        if (more) sure = LINE_SURE;
+        return new Layout(views, empty, sure);
     }
 
     private void split(ViewPart p, int depth, List<ViewPart> views, List<ViewPart> empty) {
@@ -288,10 +301,35 @@ public final class LayoutFinder {
         return Math.max(0, (float) (steps - usual) / Math.max(1, lines - usual));
     }
 
+    /**
+     * A dark valley through a whole view at a place where the search does not look: two very wide lenses side by side with
+     * unusual sizes.
+     */
+    private boolean valleyBeside(ViewPart p) {
+        for (boolean columns : new boolean[]{true, false}) {
+            int unit = columns ? COLUMNS : ROWS;
+            int begin = (columns ? p.left : p.top) * unit;
+            int end = (columns ? p.right : p.bottom) * unit;
+            int from = columns ? p.top : p.left;
+            int to = columns ? p.bottom : p.right;
+            int room = (end - begin) / 4;
+            if (to - from < 2 || room < unit) continue;
+            int middle = (from + to) / 2;
+            for (int c = begin + room; c <= end - room; c++) {
+                if (valley(columns, c, from, middle, room, unit) > OTHER_VALLEY
+                        && valley(columns, c, middle, to, room, unit) > OTHER_VALLEY) return true;
+            }
+        }
+        return false;
+    }
+
     private float valley(boolean columns, int at, int from, int to, int room) {
         int unit = columns ? COLUMNS : ROWS;
-        int centre = at * unit;
-        int width = room * unit;
+        return valley(columns, at * unit, from, to, room * unit, unit);
+    }
+
+    /** @param centre and width: in points of the map */
+    private float valley(boolean columns, int centre, int from, int to, int width, int unit) {
         float middle = 1;
         for (int i = centre - Math.max(1, width / 25); i < centre + Math.max(1, width / 25); i++) {
             middle = Math.min(middle, lit(columns, i, from, to));
@@ -374,10 +412,15 @@ public final class LayoutFinder {
     }
 
     private boolean black(ViewPart p) {
+        return black(p.left, p.top, p.right, p.bottom);
+    }
+
+    /** In twelfths, but not only whole ones. */
+    private boolean black(float left, float top, float right, float bottom) {
         int bright = 0;
         int all = 0;
-        for (int y = p.top * ROWS; y < p.bottom * ROWS; y++) {
-            for (int x = p.left * COLUMNS; x < p.right * COLUMNS; x++, all++) {
+        for (int y = Math.round(top * ROWS); y < Math.round(bottom * ROWS); y++) {
+            for (int x = Math.round(left * COLUMNS); x < Math.round(right * COLUMNS); x++, all++) {
                 if ((most[y * MAP_W + x] & 0xFF) > BLACK) bright++;
             }
         }
