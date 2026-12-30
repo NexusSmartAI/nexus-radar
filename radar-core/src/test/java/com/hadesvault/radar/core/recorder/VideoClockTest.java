@@ -23,7 +23,7 @@ public class VideoClockTest {
         c.arrived(360_000, 51_720, 1_004_720);
         assertEquals(51_020, c.taken(360_000));
         assertEquals(20, c.hiddenMs());
-        c.restart(VideoName.UNKNOWN);
+        c.restart(AnyName.UNKNOWN);
         c.arrived(0, 60_000, 5);
         assertEquals(60_000, c.taken(0));
         assertEquals(VideoClock.UNKNOWN, c.hiddenMs());

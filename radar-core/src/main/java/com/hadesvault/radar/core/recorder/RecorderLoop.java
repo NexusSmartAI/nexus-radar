@@ -56,6 +56,7 @@ final class RecorderLoop implements Runnable {
         void fault(String tag, Throwable t);
     }
 
+    /** Looked into first; the first player writes there. */
     static final String FOLDER = "DCIM/Camera";
     /** An older picture is not handed over. The same limit as for a camera that gives no pictures. */
     static final long MAX_AGE_MS = 1000;
@@ -85,6 +86,8 @@ final class RecorderLoop implements Runnable {
     /** So long after a start, a sleep or a change of the sticks a video is looked for quickly; afterwards rarely, to spare the storage. */
     static final long QUICK_MS = 60_000;
     private static final long QUICK_LOOK_MS = 300, CALM_LOOK_MS = 2000;
+    /** Nothing grows in the known folders: so often all folders are gone through again. */
+    private static final long WALK_MS = 60_000;
     /** A decoder that has worked so long was not the fault. */
     private static final long GOOD_MS = 20_000;
     private static final int NUMBERS = 64;
@@ -93,9 +96,9 @@ final class RecorderLoop implements Runnable {
     private final Decoder.Factory decoders;
     private final Time time;
     private final Listener listener;
-    private final TsParser parser = new TsParser(this::unit);
-    private final TailReader reader = new TailReader(parser);
-    private final VideoFinder finder = new VideoFinder();
+    private final Tail reader = new AnyTail(this::unit);
+    private final FolderWalk walk = new FolderWalk();
+    private final VideoSearch finder;
     private final VideoClock clock = new VideoClock();
     private final RecorderPicture picture = new RecorderPicture();
     private volatile boolean closed;
@@ -103,6 +106,7 @@ final class RecorderLoop implements Runnable {
     /** Time of the last sign of life, for the one who watches over this thread. */
     private volatile long aliveMs;
     private volatile long hiddenMs = VideoClock.UNKNOWN;
+    private volatile VideoKind refused;
 
     private SourceState told;
     private boolean everLive;
@@ -134,6 +138,12 @@ final class RecorderLoop implements Runnable {
     private IOException broken;
 
     RecorderLoop(Sticks sticks, Decoder.Factory decoders, Time time, Listener listener) {
+        this("", sticks, decoders, time, listener);
+    }
+
+    /** @param series the videos of only one camera, see {@link AnyName#series}, or "" */
+    RecorderLoop(String series, Sticks sticks, Decoder.Factory decoders, Time time, Listener listener) {
+        finder = new VideoSearch(series);
         this.sticks = sticks;
         this.decoders = decoders;
         this.time = time;
@@ -158,6 +168,11 @@ final class RecorderLoop implements Runnable {
     /** See {@link VideoClock#hiddenMs}. */
     long hiddenMs() {
         return hiddenMs;
+    }
+
+    /** The kind of the video that grows but cannot be read here, or null. */
+    VideoKind refused() {
+        return refused;
     }
 
     @Override
@@ -188,6 +203,8 @@ final class RecorderLoop implements Runnable {
         List<File> before = null;
         if (slept) settle();
         finder.forget();
+        walk.again();
+        long walked = since;
         while (!closed) {
             if (letGo) {
                 letGo = false;
@@ -206,14 +223,18 @@ final class RecorderLoop implements Runnable {
             if (roots == null) {
                 why = SourceState.BLOCKED;
             } else {
-                File f = finder.scan(folders(roots), null);
+                if (walk.done() && start - walked > WALK_MS) {
+                    walk.again();
+                    walked = start;
+                }
+                File f = finder.scan(folders(roots), null, time.now());
                 alive();
                 if (slept) continue; // In the middle of this look: the sizes are from two days.
                 if (f != null) return f;
-                why = !roots.isEmpty() && finder.unreadable() ? SourceState.UNAVAILABLE : missing(roots);
+                why = finder.onlyRefused() || !roots.isEmpty() && finder.unreadable() ? SourceState.UNAVAILABLE : missing(roots);
             }
             // At the start the stick and the recorder need some time too, and one look is too few to see a video grow.
-            boolean early = why == SourceState.NOT_RECORDING && finder.firstLook() || !everLive && start - since < STOPPED_MS;
+            boolean early = why == SourceState.NOT_RECORDING && (finder.firstLook() || !walk.done()) || !everLive && start - since < STOPPED_MS;
             if (why == SourceState.BLOCKED || !early) tell(why);
             if (start - since > STOPPED_MS) closeDecoder(); // It holds memory that others can use now.
             long took = Nap.took(start, time.now(), 0);
@@ -232,17 +253,17 @@ final class RecorderLoop implements Runnable {
     /** Without a stick it is asked for, unless this recorder has written videos inside of the player: then it needs none. */
     private SourceState missing(List<File> roots) {
         File inside = sticks.inside();
-        boolean needed = roots.isEmpty() && (inside == null || !finder.holds(new File(inside, FOLDER)));
+        boolean needed = roots.isEmpty() && (inside == null || !finder.holds(inside));
         return needed ? SourceState.NO_STICK : SourceState.NOT_RECORDING;
     }
 
     /** Where the recorder may write: on each stick or card, and inside of the player. */
     private List<File> folders(List<File> roots) {
         List<File> out = new ArrayList<>(roots.size() + 1);
-        for (File r : roots) out.add(new File(r, FOLDER));
+        out.addAll(roots);
         File inside = sticks.inside();
-        if (inside != null && !roots.contains(inside)) out.add(new File(inside, FOLDER));
-        return out;
+        if (inside != null && !roots.contains(inside)) out.add(inside);
+        return walk.next(out);
     }
 
     /** Sleeps in short pieces, so that closing does not have to wait. */
@@ -267,7 +288,7 @@ final class RecorderLoop implements Runnable {
     /** Reads until the video ends. @return the next one when it is known already, else null */
     private File follow(File f) throws InterruptedException {
         try {
-            clock.restart(VideoName.startMs(f.getName()));
+            clock.restart(AnyName.startMs(f.getName()));
             oldNumber = number;
             if (!open(f)) return null;
             long grewMs = time.now();
@@ -293,7 +314,7 @@ final class RecorderLoop implements Runnable {
                 if (pause > MAX_AGE_MS) lost("no_new_pictures");
                 if (pause >= PAUSE_MS && now - lookedMs >= LOOK_MS) {
                     lookedMs = now;
-                    File next = finder.scan(folders(sticks.roots()), f);
+                    File next = finder.scan(folders(sticks.roots()), f, time.now());
                     if (next != null) {
                         while (!closed && reader.read() > 0) check(); // The last pictures of the old one.
                         pump(0);
@@ -327,14 +348,18 @@ final class RecorderLoop implements Runnable {
         while (!closed && !letGo) {
             opening = true;
             try {
-                if (reader.open(f)) return true;
+                if (reader.open(f)) {
+                    refused = null;
+                    return true;
+                }
             } finally {
                 opening = false;
             }
-            if (parser.otherVideo()) {
+            if (reader.otherVideo()) {
                 listener.event("unknown_video");
+                refused = reader.kind();
+                finder.refuse(f);
                 tell(SourceState.UNAVAILABLE);
-                nap(LONGEST_REST_MS);
                 return false;
             }
             if (time.now() > end) return false;
@@ -394,16 +419,16 @@ final class RecorderLoop implements Runnable {
     }
 
     private void decode(byte[] data, int length, long pts, boolean key) throws IOException {
-        if (key && !Arrays.equals(usedSps, parser.sps())) closeDecoder(); // Another size.
+        if (key && !Arrays.equals(usedSps, reader.sps())) closeDecoder(); // Another size.
         if (key && plain && decoder != null && time.now() >= plainUntil) closeDecoder();
         if (decoder == null) {
-            if (!key || parser.sps() == null || parser.pps() == null) return;
-            size = Sps.read(parser.sps());
+            if (!key || reader.sps() == null || reader.pps() == null) return;
+            size = reader.size();
             if (size == null) throw new IOException("video settings");
             decoderMs = time.now();
             plain = faults >= PLAIN_AFTER && decoderMs < plainUntil;
-            decoder = decoders.open(size, parser.sps(), parser.pps(), plain);
-            usedSps = parser.sps();
+            decoder = decoders.open(size, reader.sps(), reader.pps(), plain);
+            usedSps = reader.sps();
             number = answered = 0;
             waiting = WAITING;
             fedSince = 0;

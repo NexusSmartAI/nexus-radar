@@ -7,6 +7,7 @@ package com.hadesvault.radar.core.recorder;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -88,6 +89,34 @@ public class TsParserTest {
     }
 
     @Test
+    public void readsTheNewerKindOfVideoToo() {
+        FakeVideo v = new FakeVideo();
+        v.newer = true;
+        v.tables().settings(1920, 1080, 0);
+        byte[] a = v.picture(true, 0, 5000);
+        byte[] b = v.picture(false, 4050, 700);
+        byte[] all = v.bytes();
+        for (int i = 0; i < all.length; i += 1000) parser.feed(all, i, Math.min(1000, all.length - i));
+        assertEquals("Kp", kinds.toString());
+        assertTrue(endsWith(units.get(0), a));
+        assertArrayEquals(b, units.get(1));
+        assertEquals(Codec.H265, parser.codec());
+        assertEquals(1080, parser.size().height);
+        // The decoder wants all three settings in one piece.
+        assertEquals(0, parser.pps().length);
+        assertArrayEquals(TsParser.join(FakeVideo.VPS265, FakeVideo.sps265(1920, 1080), FakeVideo.PPS265), parser.sps());
+        assertFalse(parser.otherVideo());
+
+        // The next file is of the older kind again, so nothing of these settings may stay.
+        byte[] older = new FakeVideo().tables().bytes();
+        parser.reset();
+        parser.feed(older, 0, older.length);
+        assertEquals(Codec.H264, parser.codec());
+        assertNull(parser.sps());
+        assertNull(parser.pps());
+    }
+
+    @Test
     public void afterALossItWaitsForAKeyPicture() {
         FakeVideo v = new FakeVideo().tables().settings(640, 480, 0);
         v.picture(true, 0, 3000);
@@ -132,7 +161,7 @@ public class TsParserTest {
 
     @Test
     public void saysWhenTheVideoHasAnotherForm() {
-        byte[] all = new FakeVideo().tables(0x24).bytes();
+        byte[] all = new FakeVideo().tables(0x02).bytes();
         parser.feed(all, 0, all.length);
         assertFalse(parser.ready());
         assertTrue(parser.otherVideo());

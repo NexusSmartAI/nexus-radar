@@ -169,10 +169,14 @@ public class RecorderLoopTest {
         return record(name, from, pictures, size, 0);
     }
 
+    private boolean newer;
+
     /** @param pause after 20 pictures the recorder takes and writes nothing for so long */
     private long record(String name, long from, int pictures, int size, long pause) {
         File f = new File(camera, name);
-        FakeVideo v = new FakeVideo().tables();
+        FakeVideo v = new FakeVideo();
+        v.newer = newer;
+        v.tables();
         int done = 0;
         for (int i = 0; i < pictures; i++) {
             boolean key = i % KEY_EACH == 0;
@@ -288,6 +292,45 @@ public class RecorderLoopTest {
         assertEquals("[OPENING, RUNNING, NOT_RECORDING]", states.toString());
         assertTrue(gap(102_000, end) < 450);
         assertTrue(stick.isDirectory());
+    }
+
+    /** An mp4 with its index at the end: said once, and it never hides a video that can be read. */
+    @Test
+    public void aVideoThatCannotBeFollowedIsNamedAndLeftOut() {
+        File film = new File(camera, "20260101_000000.mp4");
+        byte[] head = "\0\0\0\bfree\0\0\0\0mdatxxxxxxxxxxxx".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        for (int i = 0; i < 300; i++) at(100_000 + i * 100L, () -> write(film, head, 0, head.length));
+        VideoKind[] seen = new VideoKind[1];
+        at(109_000, () -> seen[0] = loop.refused());
+        long end = record(name(1), 110_000, 200, 2000);
+        runUntil(end);
+        assertEquals(VideoKind.MP4_INDEX_AT_END, seen[0]);
+        assertEquals(null, loop.refused());
+        assertEquals("[OPENING, UNAVAILABLE, RUNNING]", states.toString());
+        assertEquals(1, Collections.frequency(events, "unknown_video"));
+        assertTrue(gap(112_500, end) < 450);
+    }
+
+    /** Recorders name their folders as they like. */
+    @Test
+    public void findsTheVideoInAnyFolder() {
+        camera = new File(roots.get(0), "My DVR/front cam/2026-01-01");
+        assertTrue(camera.mkdirs());
+        long end = record("REC_0001.ts", 100_000, 200, 2000);
+        end = record("REC_0002.ts", end + 60, 200, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, RUNNING]", states.toString());
+        assertTrue(gap(102_500, end) < 450);
+    }
+
+    /** The newer kind of video goes through all parts in the same way. */
+    @Test
+    public void followsH265Too() {
+        newer = true;
+        long end = record(name(1), 100_000, 200, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, RUNNING]", states.toString());
+        assertTrue(gap(102_000, end) < 450);
     }
 
     @Test

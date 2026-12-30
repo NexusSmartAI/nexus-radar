@@ -1,0 +1,190 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.hadesvault.radar.core.recorder;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+public class VideoSearchTest {
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
+    private final VideoSearch finder = new VideoSearch("");
+    private long now = 1_000_000;
+    private List<File> all;
+
+    @Before
+    public void setUp() {
+        all = Collections.singletonList(folder.getRoot());
+    }
+
+    private File write(String name, int bytes) throws IOException {
+        File f = new File(folder.getRoot(), name);
+        try (FileOutputStream o = new FileOutputStream(f, true)) {
+            o.write(new byte[bytes]);
+        }
+        return f;
+    }
+
+    @Test
+    public void onlyGrowingCounts() throws IOException {
+        // The clock was wrong before, so the finished one has the later name.
+        write("N0000009_20300101_000000_3min.ts", 500);
+        File begun = write("N0000001_20200101_000000_3min.ts", 100);
+        write("other.ts", 5);
+        assertNull(finder.scan(all, null, now += 300));
+        assertNull(finder.scan(all, null, now += 300));
+        write(begun.getName(), 1);
+        write("other.ts", 5);
+        assertEquals("a name with a time comes first", begun, finder.scan(all, null, now += 300));
+        assertEquals(3, finder.videos());
+    }
+
+    @Test
+    public void growthFromBeforeTheNightDoesNotCount() throws IOException {
+        File f = write("N0000001_20260101_000000_3min.ts", 100);
+        finder.scan(all, null, now += 300);
+        write(f.getName(), 100);
+        finder.forget();
+        assertNull(finder.scan(all, null, now += 300));
+        write(f.getName(), 100);
+        assertEquals(f, finder.scan(all, null, now += 300));
+    }
+
+    @Test
+    public void emptyOnesAreLeftOutUntilTheyGrow() throws IOException {
+        File old = write("N0000001_20260101_000000_3min.ts", 100);
+        finder.scan(all, null, now += 300);
+        for (int i = 0; i < 50; i++) write("N00000" + (10 + i) + "_20260101_0000" + (10 + i) + "_3min.ts", 0);
+        assertNull(finder.scan(all, old, now += 300));
+        File next = write("N0000030_20260101_000030_3min.ts", 188);
+        assertEquals(next, finder.scan(all, old, now += 300));
+    }
+
+    @Test
+    public void theCounterCanStartAgain() throws IOException {
+        File old = write("N0009999_20260101_000000_3min.ts", 100);
+        finder.scan(all, null, now += 300);
+        write(old.getName(), 100);
+        File next = write("N0000001_20260101_000300_3min.ts", 100);
+        assertEquals(next, finder.scan(all, old, now += 300));
+    }
+
+    /** While a video is read, only one that begins now can be the next one. */
+    @Test
+    public void theLastPieceOfAFinishedVideoMakesItNotTheNextOne() throws IOException {
+        File one = write("N0000001_20260101_000300_3min.ts", 100);
+        finder.scan(all, null, now += 300);
+        write(one.getName(), 100);
+        assertEquals(one, finder.scan(all, null, now += 300));
+        // The clock of the player was set back, so the next one looks older.
+        File two = write("N0000002_20250101_000000_3min.ts", 0);
+        assertNull(finder.scan(all, one, now += 300));
+        write(two.getName(), 100);
+        assertEquals(two, finder.scan(all, one, now += 300));
+        write(one.getName(), 100);
+        assertNull("just left", finder.scan(all, two, now += 300));
+        File three = write("N0000003_20260101_000600_3min.ts", 100);
+        assertEquals(three, finder.scan(all, two, now += 300));
+        write(two.getName(), 100);
+        write(one.getName(), 100);
+        assertNull("older", finder.scan(all, three, now += 300));
+        // When the present one has stopped, whatever grows is read.
+        assertNull(finder.scan(all, null, now += 300));
+        write(one.getName(), 100);
+        assertEquals(one, finder.scan(all, null, now += 300));
+    }
+
+    @Test
+    public void aStickThatComesBackIsNotNew() throws IOException {
+        write("N0000001_20260101_000000_3min.ts", 100);
+        finder.scan(all, null, now += 300);
+        assertNull(finder.scan(Collections.emptyList(), null, now += 300));
+        assertNull(finder.scan(all, null, now += 300));
+    }
+
+    @Test
+    public void anyNameAndKindCountsWhenItGrows() throws IOException {
+        for (String name : new String[]{"REC_0012.mp4", "holiday.ts", "2026-01-28 06-18-40.avi", "ch01.ts.tmp"}) {
+            write(name, 100);
+            finder.scan(all, null, now += 300);
+            File f = write(name, 100);
+            assertEquals(f, finder.scan(all, null, now += 300));
+            assertNull(finder.scan(all, null, now += 300));
+        }
+        write("notes.txt", 10);
+        finder.scan(all, null, now += 300);
+        write("notes.txt", 10);
+        assertNull(finder.scan(all, null, now += 300));
+    }
+
+    @Test
+    public void oneVideoForEachCameraIsKeptApart() throws IOException {
+        String[] names = {"20260101_000000_B.ts", "20260101_000000_F.ts"};
+        for (String n : names) write(n, 100);
+        finder.scan(all, null, now += 300);
+        File back = write(names[0], 50);
+        File front = write(names[1], 100);
+        assertEquals(front, finder.scan(all, null, now += 300));
+        assertEquals(Arrays.asList(back, front), finder.growing());
+
+        VideoSearch rear = new VideoSearch(AnyName.series(back));
+        rear.scan(all, null, now);
+        write(names[0], 10);
+        write(names[1], 100);
+        assertEquals(back, rear.scan(all, null, now += 300));
+        // The next one of the front begins first; it is not the next one of the rear.
+        write("20260101_000300_F.ts", 100);
+        assertNull(rear.scan(all, back, now += 300));
+        File next = write("20260101_000300_B.ts", 100);
+        assertEquals(next, rear.scan(all, back, now += 300));
+    }
+
+    @Test
+    public void whatCannotBeReadIsLeftOut() throws IOException {
+        write("20260101_000000.mp4", 100);
+        write("sub_20260101_000000.ts", 100);
+        finder.scan(all, null, now += 300);
+        File film = write("20260101_000000.mp4", 900);
+        assertEquals(film, finder.scan(all, null, now += 300));
+        finder.refuse(film);
+        write(film.getName(), 900);
+        assertNull(finder.scan(all, null, now += 300));
+        assertTrue(finder.onlyRefused());
+        write(film.getName(), 900);
+        File other = write("sub_20260101_000000.ts", 10);
+        assertEquals(other, finder.scan(all, null, now += 300));
+        assertFalse(finder.onlyRefused());
+    }
+
+    /** A thousand finished videos are asked for their size only now and then, but one of them that goes on is still found. */
+    @Test
+    public void aFinishedVideoThatGoesOnIsFoundLater() throws IOException {
+        for (int i = 0; i < 300; i++) write(String.format("REC_%04d.ts", i), 10);
+        finder.scan(all, null, now += 300);
+        now += VideoSearch.QUIET_MS;
+        for (int i = 0; i < 20; i++) assertNull(finder.scan(all, null, now += 300));
+        File f = null;
+        int looks = 0;
+        while (f == null && looks++ < 20) {
+            write("REC_0123.ts", 10);
+            f = finder.scan(all, null, now += 300);
+        }
+        assertEquals("REC_0123.ts", f.getName());
+    }
+}

@@ -21,7 +21,6 @@ import java.nio.ByteBuffer;
 final class HardDecoder implements Decoder {
     static final Factory FACTORY = HardDecoder::new;
 
-    private static final String VIDEO = "video/avc";
     /** Room for one coded picture. Key pictures of the first recorder have up to 450 KB. */
     private static final int ROOM = 1024 * 1024;
     /** Microseconds between two pictures. Only the order counts, but some decoders want believable times. */
@@ -45,15 +44,15 @@ final class HardDecoder implements Decoder {
     private HardDecoder(Sps size, byte[] sps, byte[] pps, boolean plain) throws IOException {
         this.size = size;
         yuv.fullRange = size.fullRange;
-        String name = name(plain);
+        String name = name(plain, size.codec.mime);
         if (name == null) throw new IOException("no decoder");
         MediaCodec c = null;
         boolean ok = false;
         try {
             c = MediaCodec.createByCodecName(name);
-            MediaFormat f = MediaFormat.createVideoFormat(VIDEO, size.width, size.height);
+            MediaFormat f = MediaFormat.createVideoFormat(size.codec.mime, size.width, size.height);
             f.setByteBuffer("csd-0", settings(sps));
-            f.setByteBuffer("csd-1", settings(pps));
+            if (pps.length > 0) f.setByteBuffer("csd-1", settings(pps));
             f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, ROOM);
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
             f.setInteger(MediaFormat.KEY_PRIORITY, 1); // Best effort: the recorder and the 360 app come first.
@@ -76,14 +75,14 @@ final class HardDecoder implements Decoder {
         return b;
     }
 
-    private static String name(boolean plain) {
+    private static String name(boolean plain, String mime) {
         for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
             if (i.isEncoder()) continue;
             String name = i.getName();
             boolean soft = name.startsWith("OMX.google.") || name.startsWith("c2.android.");
             // The ones for protected films give no picture to an app.
             if (soft != plain || name.endsWith(".secure")) continue;
-            for (String type : i.getSupportedTypes()) if (type.equalsIgnoreCase(VIDEO)) return name;
+            for (String type : i.getSupportedTypes()) if (type.equalsIgnoreCase(mime)) return name;
         }
         return null;
     }

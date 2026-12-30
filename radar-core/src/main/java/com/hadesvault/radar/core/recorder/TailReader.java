@@ -4,16 +4,14 @@
  */
 package com.hadesvault.radar.core.recorder;
 
-import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 
 /**
  * Reads a video that another app is still writing. A long one is not read from its begin: only the tables there, then it goes
  * on with the last key picture. It never writes. One thread only.
  */
-final class TailReader implements Closeable {
+final class TailReader implements Tail {
     /** A video up to this length is read whole; this is less than two seconds. */
     static final int NEAR = 1200 * 1024;
     /** So far back a key picture is looked for. */
@@ -22,19 +20,26 @@ final class TailReader implements Closeable {
 
     private final byte[] buffer = new byte[1024 * TsParser.PACKET];
     private final TsParser parser;
-    private RandomAccessFile file;
+    private boolean extra;
+    private PacketFile file;
     private long at;
 
     TailReader(TsParser parser) {
         this.parser = parser;
     }
 
+    /** Before {@link #open}: each packet has four more bytes before it. */
+    void extraBytes(boolean extra) {
+        this.extra = extra;
+    }
+
     /**
      * @return false when the file has no known video at its begin yet. Then nothing is open.
      */
-    boolean open(File f) throws IOException {
+    @Override
+    public boolean open(File f) throws IOException {
         close();
-        file = new RandomAccessFile(f, "r");
+        file = new PacketFile(f, extra);
         boolean ok = false;
         try {
             parser.reset();
@@ -57,7 +62,8 @@ final class TailReader implements Closeable {
     }
 
     /** Hands what is new to the parser. @return number of bytes, 0 when there is nothing new */
-    int read() throws IOException {
+    @Override
+    public int read() throws IOException {
         int n = file.read(buffer, 0, buffer.length);
         if (n <= 0) return 0;
         at += n;
@@ -66,12 +72,14 @@ final class TailReader implements Closeable {
     }
 
     /** Bytes that were written and not read yet; negative when the file became shorter. */
-    long behind() throws IOException {
+    @Override
+    public long behind() throws IOException {
         return file.length() - at;
     }
 
     /** Leaves out what is too old: goes on with the last key picture. @return false when there is no newer one */
-    boolean skip() throws IOException {
+    @Override
+    public boolean skip() throws IOException {
         long key = lastKey(file.length());
         if (key <= at) {
             file.seek(at);
@@ -109,7 +117,7 @@ final class TailReader implements Closeable {
                 i = TsParser.sync(buffer, i, n);
                 continue;
             }
-            int what = TsParser.begins(buffer, i, pid);
+            int what = TsParser.begins(buffer, i, pid, parser.codec());
             if (what == 7) settings = key = from + i;
             else if (what == 5) key = settings >= 0 && from + i - settings <= 3 * TsParser.PACKET ? settings : from + i;
             i += TsParser.PACKET;
@@ -129,8 +137,33 @@ final class TailReader implements Closeable {
     }
 
     @Override
+    public byte[] sps() {
+        return parser.sps();
+    }
+
+    @Override
+    public byte[] pps() {
+        return parser.pps();
+    }
+
+    @Override
+    public Sps size() {
+        return parser.size();
+    }
+
+    @Override
+    public boolean otherVideo() {
+        return parser.otherVideo();
+    }
+
+    @Override
+    public VideoKind kind() {
+        return extra ? VideoKind.STREAM_192 : VideoKind.STREAM;
+    }
+
+    @Override
     public void close() {
-        RandomAccessFile old = file;
+        PacketFile old = file;
         file = null;
         if (old == null) return;
         try {

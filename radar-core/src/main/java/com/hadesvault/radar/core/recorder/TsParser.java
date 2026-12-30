@@ -26,7 +26,8 @@ final class TsParser {
     static final int PACKET = 188;
     static final int NO = -1;
     private static final byte SYNC = 0x47;
-    private static final int H264 = 0x1b;
+    private static final int H264 = 0x1b, H265 = 0x24;
+    private static final byte[] NONE = {};
     private static final int FIRST_ROOM = 512 * 1024;
     /** A picture of this size does not come from a recorder. */
     private static final int MAX_ROOM = 4 * 1024 * 1024;
@@ -51,8 +52,12 @@ final class TsParser {
     /** A stream without a length ends with a filled up packet. Taken back when this writer does it in another way. */
     private boolean paddingEnds = true;
     private boolean endedByPadding;
+    private Codec codec = Codec.H264;
+    /** Only H.265 has it. */
+    private byte[] vps;
     private byte[] sps;
     private byte[] pps;
+    private byte[] joined;
     private int losses;
 
     TsParser(Units units) {
@@ -64,6 +69,7 @@ final class TsParser {
         jump();
         tablePid = videoPid = NO;
         otherVideo = false;
+        vps = joined = null;
         paddingEnds = true;
     }
 
@@ -90,13 +96,38 @@ final class TsParser {
         return otherVideo && videoPid == NO;
     }
 
-    /** The newest settings of the video, without start code; null before the first. */
+    /** The newest settings of the video, without the first start code; null before the first. For H.265 all three kinds of them. */
     byte[] sps() {
-        return sps;
+        if (codec == Codec.H264) return sps;
+        if (joined == null) joined = join(vps, sps, pps);
+        return joined;
     }
 
+    /** Empty for H.265. */
     byte[] pps() {
-        return pps;
+        return codec == Codec.H264 ? pps : NONE;
+    }
+
+    /** From the newest settings, or null. */
+    Sps size() {
+        return codec == Codec.H264 ? Sps.read(sps) : HevcSps.read(sps);
+    }
+
+    Codec codec() {
+        return codec;
+    }
+
+    /** All settings of H.265 in one piece, with start codes between them; null while one is missing. */
+    static byte[] join(byte[] vps, byte[] sps, byte[] pps) {
+        if (vps == null || sps == null || pps == null) return null;
+        byte[] out = Arrays.copyOf(vps, vps.length + sps.length + pps.length + 8);
+        int at = vps.length;
+        for (byte[] next : new byte[][]{sps, pps}) {
+            out[at + 3] = 1;
+            System.arraycopy(next, 0, out, at + 4, next.length);
+            at += 4 + next.length;
+        }
+        return out;
     }
 
     /** How often something was missing. */
@@ -192,11 +223,14 @@ final class TsParser {
         int i = at + 12 + ((in[at + 10] & 0x0F) << 8 | in[at + 11] & 0xFF);
         while (i + 5 <= last) {
             int type = in[i] & 0xFF;
-            if (type == H264) {
+            if (type == H264 || type == H265) {
+                Codec now = type == H264 ? Codec.H264 : Codec.H265;
+                if (now != codec) vps = sps = pps = joined = null; // From another file.
+                codec = now;
                 videoPid = (in[i + 1] & 0x1F) << 8 | in[i + 2] & 0xFF;
                 return;
             }
-            otherVideo |= type == 0x01 || type == 0x02 || type == 0x10 || type == 0x24;
+            otherVideo |= type == 0x01 || type == 0x02 || type == 0x10;
             i += 5 + ((in[i + 3] & 0x0F) << 8 | in[i + 4] & 0xFF);
         }
     }
@@ -267,10 +301,11 @@ final class TsParser {
         int kind = 0;
         int at = pesAt;
         while (kind == 0 && (at = nal(unit, at, length)) < length) {
-            int type = unit[at] & 0x1F;
+            int type = codec.what(unit[at]);
             if (type == 5 || type == 1) kind = type;
             else if (type == 7) sps = keep(sps, at);
             else if (type == 8) pps = keep(pps, at);
+            else if (type == 9) vps = keep(vps, at);
         }
         if (kind == 0) return;
         int size = length;
@@ -289,6 +324,7 @@ final class TsParser {
             while (i < old.length && old[i] == unit[at + i]) i++;
             if (i == old.length) return old;
         }
+        joined = null;
         return Arrays.copyOfRange(unit, at, end);
     }
 
@@ -305,7 +341,7 @@ final class TsParser {
      * What begins in a packet of the video: 7 for the settings before a key picture, 5 for a key picture, 1 for another
      * picture, 0 when nothing begins here or it is not known.
      */
-    static int begins(byte[] in, int at, int pid) {
+    static int begins(byte[] in, int at, int pid, Codec codec) {
         if (in[at] != SYNC || (in[at + 1] & 0x40) == 0) return 0;
         if (((in[at + 1] & 0x1F) << 8 | in[at + 2] & 0xFF) != pid) return 0;
         int body = body(in, at);
@@ -313,7 +349,8 @@ final class TsParser {
         if (body + 9 > end) return 0;
         int i = body + 9 + (in[body + 8] & 0xFF);
         while (i < end && (i = nal(in, i, end)) < end) {
-            int type = in[i] & 0x1F;
+            int type = codec.what(in[i]);
+            if (type == 9) return 7;
             if (type == 7 || type == 5 || type == 1) return type;
         }
         return 0;

@@ -4,8 +4,9 @@
  */
 package com.hadesvault.radar.core.recorder;
 
-/** The size of the video, read from its settings (H.264 sequence parameter set). Does not change. */
+/** The size of the video, read from its settings (H.264 sequence parameter set; {@link HevcSps} for H.265). Does not change. */
 final class Sps {
+    final Codec codec;
     /** Of the coded picture; always whole blocks. */
     final int codedWidth;
     final int codedHeight;
@@ -19,7 +20,8 @@ final class Sps {
     /** The most pictures that must wait for a later one, or -1: not said. */
     final int reorder;
 
-    private Sps(int codedWidth, int codedHeight, int left, int top, int width, int height, boolean fullRange, int reorder) {
+    Sps(Codec codec, int codedWidth, int codedHeight, int left, int top, int width, int height, boolean fullRange, int reorder) {
+        this.codec = codec;
         this.codedWidth = codedWidth;
         this.codedHeight = codedHeight;
         this.left = left;
@@ -168,7 +170,7 @@ final class Sps {
                     // The size is known; the rest is only a help.
                 }
             }
-            return new Sps(w, h, l, t, w - l - r, h - t - b, full, reorder);
+            return new Sps(Codec.H264, w, h, l, t, w - l - r, h - t - b, full, reorder);
         }
 
         private boolean rates() {
