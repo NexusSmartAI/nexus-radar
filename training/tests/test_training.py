@@ -121,12 +121,14 @@ class MeasureTest(FolderTest):
         lots = {n: measure.chance(truth, models["today"], models[n]) for n in ("better", "good")}
         self.assertTrue(0 < lots["better"]["mean"][0] < 40 < lots["better"]["mean"][1] <= 100)
         self.assertEqual([0, 0], lots["good"]["wrong boxes"])
-        few = {"better": {"mean": [-1, 30]}, "good": {"mean": [1, 30]}}
-        self.assertEqual("the gain may be chance", measure.choose(["today", "better", "good"], new, same, few)["not_taken"]["better"])
-        for t in list(truth.values())[:12]:
-            t["light"] = "day"  # What "good" sees more is all by day; by night there is nothing more.
-        lit = {n: measure.count(truth, model(*a), "new") for n, a in (("today", (8, 4)), ("good", (8, 4)))}
-        self.assertIn("does not see more", measure.choose(["today", "good"], lit, same)["not_taken"]["good"])
+        lit = {n: measure.count(truth, model(*a), "new") for n, a in (("today", (8, 4)), ("same", (8, 4)), ("wilder", (9, 5)))}
+        self.assertEqual({"wilder": "more wrong boxes: night"}, measure.choose(["today", "same", "wilder"], lit, {"same": same["good"]})["not_taken"])
+        cars = {k: {**t, "boxes": [["car", 0.4, 0.2, 0.5, 0.8]]} for k, t in truth.items()}
+        seen = {n: {k: ([], [("CAR", 0.6, 0.4, box)] * (i < s)) for i, k in enumerate(cars)} for n, s in (("today", 8), ("new", 12))}
+        counts = {n: measure.count(cars, a, "new") for n, a in seen.items()}
+        self.assertEqual("new", measure.choose(["today", "new"], counts, {"new": same["good"]}, {"new": {"vehicle": [1, 30]}})["best"])
+        self.assertEqual({"new": "not surely more: vehicle"},
+                         measure.choose(["today", "new"], counts, {"new": same["good"]}, {"new": {"vehicle": [-1, 30]}})["not_taken"])
         self.assertEqual([("car1-20260101-120000", 2), "p1"], [measure._block(k) for k in ("car1-20260101-120000-179000-rear", "p1")])
         self.assertIn("| person | 40 % of 20 |", measure.report(list(models), {k: new for k in measure.LIMITS}, same))
 

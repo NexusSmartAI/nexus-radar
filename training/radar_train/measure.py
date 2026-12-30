@@ -35,10 +35,9 @@ LIMITS = ("held", "new", "clear")
 ROLLS = ("cycle", "vehicle")
 # What a warning is about. An "object" and an animal are too rare in this material to choose a model by.
 MAIN = ("person", "rider", "cycle", "vehicle")
-MOST_WORSE = 0.03
 LIGHTS = ("day", "dusk", "night")
-# In one light alone there are few strips, so a little more is still chance.
-MOST_WRONG_MORE = 5
+# With fewer near people on foot in a light the number cannot judge it.
+FEWEST_PEOPLE = 20
 FEWEST = 10
 NAMED = "vehicle with a name"
 
@@ -312,30 +311,36 @@ def report(names, counts, sames, chances=None):
     return "\n\n".join(parts) + "\n"
 
 
+def more_wrong(new, old):
+    """@return the most that new has more than old in one of the lights, in wrong boxes for 100 strips"""
+    return max(wrong_rate(new, ("light", w)) - wrong_rate(old, ("light", w)) for w in LIGHTS if old["strips", ("light", w)])
+
+
 def choose(names, new, sames, chances=None):
     """
-    The rule, written before the first real training. The first model is the present one. A new one is only taken when, with the limits
-    of the app: it sees none of persons, riders, two-wheelers and vehicles clearly less often; it sees more in each light; it has no
-    more wrong boxes, and in no light clearly more; and the gain is hardly chance. The best of them has the best mean at as many wrong
-    boxes as the present one.
+    The rule, written before the results that it judged. The first model is the present one. A new one is only taken when, with the
+    limits of the app: people on foot who are near are not seen less often in any light that has enough of them; riders, two-wheelers and
+    vehicles are seen more often, and hardly by chance; and there are no more wrong boxes in any light. The best of them has the best
+    mean at as many wrong boxes as the present one.
     """
     old = new[names[0]]
     good, why = [], {}
     for n in names[1:]:
-        worse = [g for g in MAIN if old["true", ("all", "all"), g, "near"] and recall(new[n], g) < recall(old, g) - MOST_WORSE]
-        if worse:
-            why[n] = "sees less near: " + ", ".join(worse)
-            continue
-        dark = [w for w in LIGHTS if middle(old, lights=(w,)) and middle(new[n], lights=(w,)) <= middle(old, lights=(w,))]
-        more = [w for w in LIGHTS if wrong_rate(new[n], ("light", w)) > wrong_rate(old, ("light", w)) + MOST_WRONG_MORE]
-        if dark:
-            why[n] = "does not see more: " + ", ".join(dark)
-        elif wrong_rate(new[n]) > wrong_rate(old):
-            why[n] = f"more wrong boxes: {wrong_rate(new[n]):.0f} instead of {wrong_rate(old):.0f}"
-        elif more:
-            why[n] = "more wrong boxes: " + ", ".join(more)
-        elif chances and chances[n].get("mean", [1])[0] <= 0:
-            why[n] = "the gain may be chance"
+        c, faults = new[n], []
+        less = [w for w in LIGHTS if old["true", ("light", w), "person", "near"] >= FEWEST_PEOPLE
+                and recall(c, "person", place=("light", w)) < recall(old, "person", place=("light", w))]
+        if less:
+            faults.append("sees fewer near people: " + ", ".join(less))
+        for g in MAIN[1:]:
+            if not old["true", ("all", "all"), g, "near"]:
+                continue
+            if recall(c, g) <= recall(old, g) or chances and chances[n][g][0] <= 0:
+                faults.append(f"not surely more: {g}")
+        if more_wrong(c, old) > 0:
+            faults.append("more wrong boxes: " + ", ".join(
+                w for w in LIGHTS if old["strips", ("light", w)] and wrong_rate(c, ("light", w)) > wrong_rate(old, ("light", w))))
+        if faults:
+            why[n] = "; ".join(faults)
         else:
             good.append(n)
     best = max(good, key=lambda n: middle(sames[n][1]), default=None)
@@ -365,7 +370,7 @@ def least(rate, most, low=-2.0, high=2.0):
 def calibrate(data, radar, models, weights, target):
     """
     A model that is always surer than the present one would only look better, because the limits of the app are fixed. This makes
-    it as sure as fits: with the limits of the app it has no more wrong boxes on the validation part than the present model.
+    it as sure as fits: with the limits of the app it has no more wrong boxes than the present model, in no light of the validation part.
     @param models the present file and the new one  @param weights what the new file was made of  @param target gets the changed weights
     """
     from .weights import run_surer
@@ -378,17 +383,17 @@ def calibrate(data, radar, models, weights, target):
     with tempfile.TemporaryDirectory() as classes:
         compile_java(radar, classes)
 
-        def wrong(model, path):
-            return wrong_rate(count(truth, ask_app(classes, model, Path(path).parent / "labels.txt", truth, pictures, size), "new"))
-        most = wrong(OnnxModel(models[0], size), models[0])
+        def ask(model, path):
+            return count(truth, ask_app(classes, model, Path(path).parent / "labels.txt", truth, pictures, size), "new")
+        old = ask(OnnxModel(models[0], size), models[0])
         new = OnnxModel(models[1], size)
         raws = [new(to_input(load_picture(pictures / f"{k}.jpg"), size, keep_shape=False)[0]) for k in truth]
 
-        def rate(by):
+        def after(by):
             answers = iter(raws)
-            return wrong(lambda _: moved(next(answers), by), models[1])
-        by = least(rate, most)
-        result = {"wrong_for_100": {"present": round(most, 1), "before": round(rate(0), 1), "now": round(rate(by), 1)}}
+            return ask(lambda _: moved(next(answers), by), models[1])
+        by = least(lambda by: more_wrong(after(by), old), 0)
+        result = {"wrong_for_100": {n: round(wrong_rate(c), 1) for n, c in (("present", old), ("before", after(0)), ("now", after(by)))}}
     return {**result, **run_surer(weights, round(by, 4), target)}
 
 
