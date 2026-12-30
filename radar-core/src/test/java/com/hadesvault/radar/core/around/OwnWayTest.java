@@ -54,4 +54,33 @@ public class OwnWayTest {
         for (int i = 2; i < 300; i++) own.speed(i * 1000, 36);
         assertEquals(10, own.way(299_000) - own.way(298_000), 1e-3);
     }
+
+    /** Speed and turning come from two places, each with its own delay. */
+    @Test
+    public void newsInMixedOrderKeepTheWay() {
+        for (int i = 0; i < 10; i++) {
+            own.turn(i * 1000 + 700, 0);
+            own.speed(i * 1000, 36);
+        }
+        assertEquals(80, own.way(9000) - own.way(1000), 1e-3);
+        double before = own.way(1000);
+        for (long ms = 1000; ms < 9000; ms += 50) {
+            assertTrue("back at " + ms, own.way(ms) >= before);
+            before = own.way(ms);
+        }
+    }
+
+    /** News about the turning say nothing about the speed, and the other way round. */
+    @Test
+    public void oneDoesNotKeepTheOtherAlive() {
+        own.speed(0, 36);
+        own.turn(0, 10);
+        for (int i = 1; i <= 8; i++) own.turn(i * 1000, 0);
+        assertFalse(own.known(8000));
+        assertEquals("no farther than it was believed", 30, own.way(8000) - own.way(0), 1e-3);
+        own.turn(9000, 10);
+        for (int i = 9; i <= 12; i++) own.speed(i * 1000, 36);
+        assertEquals(0, own.turning(12_000), 0);
+        assertEquals(20, Math.toDegrees(own.turned(12_000) - own.turned(9000)), 1e-3);
+    }
 }
