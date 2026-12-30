@@ -11,6 +11,9 @@ launcher needs those for maps and weather, and radar-app removes them in its own
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- The newest video of the player's own recorder, on its USB stick. Radar only reads it. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- The same from Android 13 on. The second one makes Android 14 say honestly when only some videos were picked. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <!-- Speed. Only while Radar runs; there is no background location. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -19,6 +22,8 @@ launcher needs those for maps and weather, and radar-app removes them in its own
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Android 14 and newer: Radar reads only the recorder's video, and the location was refused. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Small floating window; off until the user allows it in the Android settings. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -28,6 +33,11 @@ launcher needs those for maps and weather, and radar-app removes them in its own
     <queries>
         <!-- 360 apps of makers. Where one is, Radar never opens a camera; see MakerApp. -->
         <package android:name="com.baony.avm360" />
+        <!-- Apps with an icon, only to look for a 360 app that is not known, when the owner wants to use cameras; see LooksLike360. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application>

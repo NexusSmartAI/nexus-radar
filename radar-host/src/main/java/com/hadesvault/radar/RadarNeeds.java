@@ -11,10 +11,14 @@ import android.os.Build;
 
 import com.hadesvault.radar.core.RadarSettings;
 import com.hadesvault.radar.core.SettingsStore;
+import com.hadesvault.radar.core.recorder.FolderAccess;
+import com.hadesvault.radar.core.recorder.VideoAccess;
+import com.hadesvault.radar.core.source.CameraGuard;
 import com.hadesvault.radar.core.source.MakerApp;
 import com.hadesvault.radar.core.source.SourceConfig;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -22,8 +26,8 @@ import java.util.List;
  * It reads the settings, so not in a tight loop. Any thread.
  */
 public final class RadarNeeds {
-    /** From Android 13 on it does not exist any more. */
-    public static final String FILES = Manifest.permission.READ_EXTERNAL_STORAGE;
+    /** The permission that decides about the video of the recorder on this Android. Ask for {@link #fileQuestion} instead. */
+    public static final String FILES = VideoAccess.needed(Build.VERSION.SDK_INT);
 
     private RadarNeeds() {
     }
@@ -32,7 +36,8 @@ public final class RadarNeeds {
     public static boolean readsRecorder(Context c) {
         // Also in a process of a launcher that never reads the settings of Radar.
         if (MakerApp.find(c) != null) return true;
-        return recorder(SettingsStore.read(c)) && !cameras(SettingsStore.read(c));
+        RadarSettings s = SettingsStore.read(c);
+        return recorder(s) && !cameras(c, s);
     }
 
     /**
@@ -43,9 +48,12 @@ public final class RadarNeeds {
         List<String> out = new ArrayList<>();
         out.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         out.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        boolean recorder = readsRecorder(c);
-        if (!recorder) out.add(Manifest.permission.CAMERA);
-        else if (Build.VERSION.SDK_INT < 33) out.add(FILES);
+        // Each of these only when the owner has chosen something that needs it.
+        if (readsRecorder(c)) {
+            if (files(c)) out.addAll(Arrays.asList(fileQuestion()));
+        } else if (cameras(c, SettingsStore.read(c))) {
+            out.add(Manifest.permission.CAMERA);
+        }
         out.removeIf(p -> granted(c, p));
         return out.toArray(new String[0]);
     }
@@ -63,13 +71,23 @@ public final class RadarNeeds {
         List<String> out = new ArrayList<>();
         out.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         out.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        if (makerApp && sdk < 33) out.add(FILES);
+        if (makerApp) out.addAll(Arrays.asList(VideoAccess.question(sdk)));
         return out;
     }
 
-    /** The files of the recorder may not be read yet. */
+    /** The files of the recorder may not be read yet: not all videos are allowed, and no folder is chosen. */
     public static boolean files(Context c) {
-        return Build.VERSION.SDK_INT < 33 && !granted(c, FILES);
+        return VideoAccess.of(c) != VideoAccess.ALL && !FolderAccess.chosen(c);
+    }
+
+    /** Android 14 and newer: the user has allowed only videos that he has picked, and the newest one is never among them. */
+    public static boolean onlySomeFiles(Context c) {
+        return VideoAccess.of(c) == VideoAccess.SOME && !FolderAccess.chosen(c);
+    }
+
+    /** What to ask Android for to read the video of the recorder; {@link #FILES} is the last one. */
+    public static String[] fileQuestion() {
+        return VideoAccess.question(Build.VERSION.SDK_INT);
     }
 
     /** Main process of Radar only: a confirmed view of the recorder. */
@@ -78,7 +96,13 @@ public final class RadarNeeds {
         return false;
     }
 
-    public static boolean cameras(RadarSettings s) {
+    /** A camera is confirmed, and Radar may open cameras on this player, see CameraRule. */
+    public static boolean cameras(Context c, RadarSettings s) {
+        return camera(s) && !CameraGuard.forbidden(c);
+    }
+
+    /** A camera is confirmed. It says nothing about whether it may be opened, so it is only the first half of the answer. */
+    private static boolean camera(RadarSettings s) {
         for (SourceConfig x : s.confirmed()) if (x.isCamera()) return true;
         return false;
     }

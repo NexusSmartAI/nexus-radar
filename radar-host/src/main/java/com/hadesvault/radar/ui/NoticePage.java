@@ -10,6 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.hadesvault.radar.RadarNeeds;
+import com.hadesvault.radar.core.source.CameraGuard;
 import com.hadesvault.radar.host.R;
 
 /** First start: says what the app can not do, before anything else. The button is always in sight. */
@@ -25,7 +26,8 @@ final class NoticePage extends Page {
         point(text, R.drawable.ui_ic_about, R.string.notice_text, R.color.text);
         // With the recorder Radar opens no camera, so there is nothing that the reversing picture could suffer from.
         boolean recorder = RadarNeeds.readsRecorder(a);
-        if (!recorder) point(text, R.drawable.ui_ic_reversing, R.string.reverse_warning, R.color.warning);
+        if (!recorder) point(text, R.drawable.ui_ic_reversing, CameraGuard.forbidden(a) ? R.string.notice_unknown
+                : R.string.reverse_warning, R.color.warning);
         point(text, R.drawable.ui_ic_cameras, recorder ? R.string.notice_recorder : R.string.notice_privacy, R.color.text);
 
         LinearLayout all = new LinearLayout(a);

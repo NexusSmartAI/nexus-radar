@@ -30,7 +30,10 @@ import com.hadesvault.radar.core.Radar;
 import com.hadesvault.radar.core.RadarSettings;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.feature.AlertLevel;
+import com.hadesvault.radar.core.recorder.FolderAccess;
+import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.ScreenLink;
+import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.outside.RadarService;
 
 import java.util.ArrayList;
@@ -48,6 +51,7 @@ public final class MainActivity extends Activity {
     private static final int ASK_PERMISSION = 1;
     private static final int ASK_SCREEN = 2;
     private static final int SAVE_REPORT = 3;
+    private static final int ASK_FOLDER = 4;
     /** Saved while the one tap on the notice is not carried out yet: ask Android and start. It survives the end of the process. */
     private static final String BEGIN = "begin";
 
@@ -196,13 +200,9 @@ public final class MainActivity extends Activity {
     /** Goes on after the notice: Android's questions, all in one go, then Radar starts if it has something to look at. */
     private void begin() {
         if (!visible || pageId == NOTICE || !beginning()) return;
-        if (page instanceof LivePage) {
-            ((LivePage) page).begin();
-            return;
-        }
-        begun();
-        String[] missing = RadarNeeds.missing(this);
-        if (page instanceof CamerasPage && missing.length > 0) ask(missing);
+        if (page instanceof LivePage) ((LivePage) page).begin();
+        // On the page of the cameras nothing is chosen yet, so there is nothing to ask for. It goes on when the owner comes back.
+        else if (!(page instanceof CamerasPage)) begun();
     }
 
     boolean beginning() {
@@ -362,9 +362,29 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         if (code == ASK_SCREEN && page != null) page.onScreen(result == RESULT_OK ? data : null);
+        if (code == ASK_FOLDER && result == RESULT_OK && data != null) useFolder(data.getData());
         if (code == SAVE_REPORT && result == RESULT_OK && data != null && data.getData() != null) {
             ReportFile.write(this, data.getData());
         }
+    }
+
+    /** Android's own page to choose the folder of the recorder; only for reading. */
+    void askFolder() {
+        try {
+            startActivityForResult(FolderAccess.question(), ASK_FOLDER);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            say(getText(R.string.access_folder_none));
+        }
+    }
+
+    private void useFolder(Uri folder) {
+        if (!FolderAccess.keep(this, folder)) {
+            say(getText(R.string.access_folder_wrong));
+            return;
+        }
+        // The storage is looked at anew.
+        radar.retry(SourceConfig.recorder(Place.FRONT).id);
+        if (visible && page != null) page.onPermission();
     }
 
     void saveReport() {
