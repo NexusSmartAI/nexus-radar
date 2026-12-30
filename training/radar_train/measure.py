@@ -14,6 +14,8 @@ import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import numpy as np
+
 from .classes import GROUPS
 from .common import TRAINING, Problem, by_id, load_picture, read_lines, sha256, write_json, write_text
 from .detect import OnnxModel, overlap, to_input
@@ -277,6 +279,56 @@ def choose(names, new, sames):
             good.append(n)
     best = max(good, key=lambda n: middle(sames[n][1]), default=None)
     return {"best": best, "not_taken": why}
+
+
+def moved(raw, by):
+    """What the file will answer after weights.surer."""
+    out = np.array(raw)
+    p = np.clip(out[:, 4], 1e-7, 1 - 1e-7)
+    out[:, 4] = 1 / (1 + (1 - p) / p * math.exp(-by))
+    return out
+
+
+def least(rate, most, low=-2.0, high=2.0):
+    """@param rate gives the wrong boxes for a change of the logit  @return the highest change with at most so many"""
+    if rate(low) > most:
+        raise Problem("This model has too many wrong boxes however unsure it is made")
+    if rate(high) <= most:
+        return high
+    while high - low > 0.03:
+        at = (low + high) / 2
+        low, high = (at, high) if rate(at) <= most else (low, at)
+    return low
+
+
+def calibrate(data, radar, models, weights, target):
+    """
+    A model that is always surer than the present one would only look better, because the limits of the app are fixed. This makes
+    it as sure as fits: with the limits of the app it has no more wrong boxes on the validation part than the present model.
+    @param models the present file and the new one  @param weights what the new file was made of  @param target gets the changed weights
+    """
+    from .weights import run_surer
+    if len(models) != 2:
+        raise Problem("--models needs the present file and the new one")
+    size = tuple(read_form(data)["size"])
+    pictures = data / "coco" / "val"
+    truth = by_id(read_lines(data / "coco" / "val.jsonl"), "val.jsonl")
+    truth = {k: t for k, t in truth.items() if t["view"] in PLACES}
+    with tempfile.TemporaryDirectory() as classes:
+        compile_java(radar, classes)
+
+        def wrong(model, path):
+            return wrong_rate(count(truth, ask_app(classes, model, Path(path).parent / "labels.txt", truth, pictures, size), "new"))
+        most = wrong(OnnxModel(models[0], size), models[0])
+        new = OnnxModel(models[1], size)
+        raws = [new(to_input(load_picture(pictures / f"{k}.jpg"), size, keep_shape=False)[0]) for k in truth]
+
+        def rate(by):
+            answers = iter(raws)
+            return wrong(lambda _: moved(next(answers), by), models[1])
+        by = least(rate, most)
+        result = {"wrong_for_100": {"present": round(most, 1), "before": round(rate(0), 1), "now": round(rate(by), 1)}}
+    return {**result, **run_surer(weights, round(by, 4), target)}
 
 
 def run(data, runs, radar, models, parts=("val",), final=False):

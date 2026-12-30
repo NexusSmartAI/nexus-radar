@@ -272,15 +272,19 @@ With `--scratch --freeze none` instead of `--weights` nothing published is used 
 ## 8. Export, compare and test [PC for training]
 ```
 python -m radar_train to-onnx --weights runs/first/last.pth --name first
-python -m radar_train measure --radar .. --models present/yolox_nano.onnx runs/onnx/first/radar.onnx
+python -m radar_train calibrate --radar .. --models present/yolox_nano.onnx runs/onnx/first/radar.onnx --weights runs/first/last.pth --out runs/first-even/last.pth
+python -m radar_train to-onnx --weights runs/first-even/last.pth --name first-even
+python -m radar_train measure --radar .. --models present/yolox_nano.onnx runs/onnx/first-even/radar.onnx
 python -m radar_train prepare ...                                              (now with the test parts)
-python -m radar_train measure --radar .. --models present/yolox_nano.onnx runs/onnx/first/radar.onnx --parts test day_test --final
-python -m radar_train predict --model runs/onnx/first/radar.onnx
+python -m radar_train measure --radar .. --models present/yolox_nano.onnx runs/onnx/first-even/radar.onnx --parts test day_test --final
+python -m radar_train predict --model runs/onnx/first-even/radar.onnx
 python -m radar_train report
 ```
 - `to-onnx` writes `radar.onnx` and `labels.txt`. The file has the same steps inside as the published one. It also makes the sizes free, as the app needs it, and compares the answers
   of both forms on validation pictures and stops if they differ.
 - `start-weights` and `to-onnx` need torch 2.5 or later.
+- `calibrate`: the limits of the app are fixed, so a model that is always surer sees more and also has more wrong boxes. This moves one number of the new model until it has no more
+  wrong boxes on the validation part than the present one. Only then the numbers of things seen can be compared.
 - `measure` compares models by what **the app** makes of their answers. It compiles the Java classes of the folder `--radar` and asks them: names, riders, own car, doubles, objects that are
   in the way, and the real limits. So a model with 80 classes and one with 11 can be compared. The first model is the present one; copy it with its `labels.txt` into a folder of its own.
   It prints which one is the best by a fixed rule, see `choose` in `measure.py`, and writes `runs/measured/val.md`.
@@ -345,5 +349,7 @@ leave out `prelabel`, and write "none" for the start weights in the model card.
 - Run with torch 2.11, onnx 1.24, onnxruntime 1.32 and a laptop card with 6 GB: `start-weights`, `train`, `blend`, `to-onnx`, `measure` with the training and validation parts of the first round.
   An epoch of 2000 strips took 26 seconds with two trainings side by side, each with 0.7 GB on the card and a batch of 16.
 - Windows 11 slows programs without a window down. The steps switch this off for themselves (`full_speed`); else a training takes about eight times as long.
+- A trained model gives many people on foot a small score for a two-wheeler. With `YoloxOutput.WEAK` = 0.05 the app then calls half of the surely seen ones BICYCLE or MOTORCYCLE. With 0.3 for
+  a model of ours it does not, and riders are seen as often as before. The published model needs its 0.05.
 - **Never run:** the window of `lanes`; labelImg; the import of an export from a car; `prelabel`; `predict`, `report` and `package` with a model of our own.
 - The numbers for training length, learning rate and amount of pictures are estimates.

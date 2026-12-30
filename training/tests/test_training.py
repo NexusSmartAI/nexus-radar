@@ -11,7 +11,7 @@ import unittest
 
 import numpy as np
 
-from radar_train import classes, measure, train
+from radar_train import classes, measure, train, weights
 from radar_train.common import REPO, full_speed, write_text
 
 from .helper import FolderTest
@@ -124,6 +124,18 @@ class MeasureTest(FolderTest):
         self.stops("one single measurement", measure.run, self.data, self.dir / "runs", REPO, [], ("val", "test"))
         write_text(self.dir / "runs" / "final" / "tested.json", "{}")
         self.stops("measured already", measure.run, self.data, self.dir / "runs", REPO, [], ("day_test",), True)
+
+    def test_calibrate(self):
+        # Fewer wrong boxes the less sure it is made: the highest change that is allowed is taken.
+        self.assertAlmostEqual(0.5, measure.least(lambda by: 20 + 10 * by, 25), delta=0.03)
+        self.assertLessEqual(measure.least(lambda by: 20 + 10 * by, 25), 0.5)
+        self.assertEqual(2, measure.least(lambda by: 0, 25))
+        self.stops("too many wrong boxes", measure.least, lambda by: 90, 25)
+        raw = np.array([[0, 0, 0, 0, 0.5, 0.9]], np.float32)
+        self.assertAlmostEqual(1 / (1 + np.e), measure.moved(raw, -1)[0, 4], 5)
+        self.assertEqual(0.5, raw[0, 4])
+        state = weights.surer({"head.obj_preds.0.bias": np.zeros(1, np.float32), "head.cls_preds.0.bias": np.zeros(1, np.float32)}, -1)
+        self.assertEqual([-1, 0], [float(v[0]) for v in state.values()])
 
     @unittest.skipUnless(shutil.which("javac"), "no JDK")
     def test_the_classes_of_the_app_answer(self):

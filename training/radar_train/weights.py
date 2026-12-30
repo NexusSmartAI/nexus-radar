@@ -58,6 +58,11 @@ def blend(first, second, share):
             for k, v in first.items()}
 
 
+def surer(state, by):
+    """The same network, but the logit of "there is a thing" is moved by so much for every cell. @return a new state"""
+    return {k: v + np.asarray(by, v.dtype) if k.startswith("head.obj_preds.") and k.endswith(".bias") else v for k, v in state.items()}
+
+
 def plain(value):
     """Numbers of numpy as numbers of Python, also inside tuples and lists."""
     if isinstance(value, np.generic):
@@ -107,6 +112,12 @@ def run(source, target, names):
     torch = _torch()
     _save(torch, convert(_numbers(torch, source), names), target)
     return {"source_sha256": sha256(source), "written": str(target)}
+
+
+def run_surer(source, by, target):
+    torch = _torch()
+    _save(torch, surer(_numbers(torch, source), by), target)
+    return {"surer_by": by, "written": str(target)}
 
 
 def run_blend(start, trained, share, target):

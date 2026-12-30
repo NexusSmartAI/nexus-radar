@@ -97,6 +97,11 @@ def parser():
                    help="*.onnx, each in a folder of its own with its labels.txt; first the present one")
     c.add_argument("--parts", nargs="+", choices=("val", "train", "test", split.LATE), default=["val"])
     c.add_argument("--final", action="store_true", help="the test parts, once, when everything is decided")
+    c = s.add_parser("calibrate", help="make a model as sure as the present one: no more wrong boxes with the limits of the app")
+    c.add_argument("--radar", type=Path, default=REPO, help="folder of nexus-radar whose Java classes are asked")
+    c.add_argument("--models", type=Path, nargs=2, required=True, help="the present file and the exported new one")
+    c.add_argument("--weights", type=Path, required=True, help="the weights that the new file was made of")
+    c.add_argument("--out", type=Path, required=True, help="gets the changed weights; export them again")
     c = s.add_parser("report", help="misses for each class, view, light and speed")
     c.add_argument("--min-score", type=float, default=report.SCORE)
     c = s.add_parser("free-shape", help="let a YOLOX file take pictures of each size, a multiple of 32")
@@ -165,6 +170,8 @@ def do(a):
     if a.step == "predict":
         form = prepare.read_form(data)
         return detect.predict(data, detect.OnnxModel(a.model, tuple(form["size"])), export.model_mark(a.model), form["classes"])
+    if a.step == "calibrate":
+        return measure.calibrate(data, a.radar, a.models, a.weights, a.out)
     if a.step == "measure":
         return measure.run(data, runs, a.radar, a.models, a.parts, a.final)
     if a.step == "report":

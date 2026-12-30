@@ -96,7 +96,8 @@ def compare(data, checkpoint, exported, pictures=20):
     """The exported model must give the same answers as the trained one."""
     form = read_form(data)
     size = tuple(form["size"])
-    first, second = TorchModel(checkpoint, len(form["classes"])), OnnxModel(exported, size)
+    # On the processor: a graphics card counts a little less exactly by itself, up to 0.01 in a score.
+    first, second = TorchModel(checkpoint, len(form["classes"]), device="cpu"), OnnxModel(exported, size)
     files = sorted((data / "coco" / "val").glob("*.jpg"))[:pictures]
     if not files:
         raise Problem("There are no validation pictures")
@@ -105,7 +106,7 @@ def compare(data, checkpoint, exported, pictures=20):
         x, _ = to_input(load_picture(f), size, keep_shape=False)
         d = largest_difference(first(x), second(x))
         worst = [max(w, v) for w, v in zip(worst, d)]
-    if worst[0] > 0.1 or worst[1] > 0.05:
+    if worst[0] > 0.01 or worst[1] > 0.001:
         raise Problem(f"The exported model answers differently: box {worst[0]:.3f}, score {worst[1]:.3f}")
     return {"pictures": len(files), "largest_box_difference": worst[0], "largest_score_difference": worst[1]}
 

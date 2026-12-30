@@ -117,9 +117,9 @@ COCO_NAMES = {**{number: name for name, number in COCO80.items()}, **COCO_PLAIN}
 class TorchModel:
     """A YOLOX model in PyTorch: one of ours with so many classes, or a published one by its name."""
 
-    def __init__(self, checkpoint, classes=None, exp_name=None, size=None):
+    def __init__(self, checkpoint, classes=None, exp_name=None, size=None, device=None):
         self.torch = torch = need()[0]
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         if exp_name is None:
             self.size, model = size, build(classes)
         else:
