@@ -97,6 +97,20 @@ public class GroundTest {
         assertEquals(low + 1.85 + 0.85, s.y, 0.6);
     }
 
+    /** Real boxes of buses that drove beside the car, right and left. Their front ends were drawn before the own car, at 4 m. */
+    @Test
+    public void aBusBesideIsNotAhead() {
+        for (float end = 0.8f; end <= 1; end += 0.02f) {
+            for (float low = 0.83f; low < 0.99f; low += 0.05f) {
+                Spot left = place(Place.LEFT, Kind.VEHICLE, 0, 0.01f, end, low);
+                Spot right = place(Place.RIGHT, Kind.VEHICLE, 1 - end, 0.01f, 1, low);
+                String what = end + " " + low + " -> " + left.x + " " + left.y + ", " + right.x + " " + right.y;
+                assertTrue(what, left.x < -2.2 && Math.abs(left.y) < 3);
+                assertTrue(what, right.x > 2.2 && Math.abs(right.y) < 3);
+            }
+        }
+    }
+
     /** Boxes that no usual thing can have still say where something is. */
     @Test
     public void whatDoesNotFitStillHasADirection() {

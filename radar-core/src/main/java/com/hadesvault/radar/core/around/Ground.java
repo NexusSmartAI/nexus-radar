@@ -22,6 +22,8 @@ final class Ground {
     private static final float CUT = 0.03f;
     /** Usual error of a side and of the lower edge in degrees; the second one grows with the angle. */
     private static final double SIDE_ERROR = 1.5, LOW_ERROR = 0.6, LOW_GROWS = 0.03;
+    /** A box over so many degrees is around something long that stands beside the camera. Its ends say less, and its length is not known. */
+    private static final double LONG = 110, LONG_ERROR = 20;
     /** Error of what says nothing. */
     private static final double NOTHING = 40;
     /** Less below the horizon a lower edge gives no distance, in degrees. */
@@ -141,8 +143,9 @@ final class Ground {
         seenLeft = s.left;
         seenRight = s.right;
         seenLow = s.low;
-        errorLeft = s.cutLeft ? NOTHING : SIDE_ERROR;
-        errorRight = s.cutRight ? NOTHING : SIDE_ERROR;
+        double side = s.right - s.left > LONG ? LONG_ERROR : SIDE_ERROR;
+        errorLeft = s.cutLeft ? NOTHING : side;
+        errorRight = s.cutRight ? NOTHING : side;
         // Too near to the horizon: only its width says how far away it is.
         errorLow = s.low < LEAST_LOW ? NOTHING : LOW_ERROR + LOW_GROWS * s.low;
         double w = Sizes.wide(s.kind);
