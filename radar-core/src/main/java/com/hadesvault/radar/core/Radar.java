@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.hardware.camera2.CameraAccessException;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
 
@@ -51,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,7 +98,7 @@ public final class Radar {
     private final Runnable tick = this::onTick;
     private final Runnable publish = this::publish;
 
-    private boolean running;
+    private volatile boolean running;
     /** Only for the set-up; null while nothing is set up. */
     private List<SourceConfig> trial;
     private List<SourceConfig> open = Collections.emptyList();
@@ -114,11 +116,16 @@ public final class Radar {
     private Attention attention = Attention.NONE;
     private String watched;
     private volatile long publishedMs;
+    private final Outage outage = new Outage();
+    private final PowerManager power;
+    /** Time of the newest picture of any source. */
+    private volatile long pictureMs = Long.MIN_VALUE / 2;
 
     private Radar(Context app) {
         context = app;
         base = Base.of(app);
         settings = SettingsStore.read(app);
+        power = app.getSystemService(PowerManager.class);
         numbers = new StatsWriter(app);
         unsureFile = app.getResources().getBoolean(R.bool.radar_notes_unsure)
                 ? new StatsFile(new File(app.getFilesDir(), "radar"), "unsure.jsonl", StatsFile.MAX_BYTES, "unsure.on") : null;
@@ -167,6 +174,7 @@ public final class Radar {
         if (!tapped) hub.startsAlone();
         speed.start();
         numbers.begin();
+        outage.begin(SystemClock.elapsedRealtime(), tapped);
         restart();
     }
 
@@ -174,6 +182,7 @@ public final class Radar {
     public void stop() {
         if (!running) return;
         running = false;
+        outage.end();
         numbers.end(hub.hiddenAgeMs());
         speed.stop();
         signal.stop();
@@ -302,13 +311,16 @@ public final class Radar {
     public RadarState state() {
         Engine e = engine;
         Alert alert = e == null ? Alert.NONE : e.alert();
-        Engine.State detector = e == null ? null : e.state();
+        // As long as nobody has looked at the model, the detection is not missing. It is starting.
+        Engine.State detector = e == null ? null : model == null && trial == null ? Engine.State.LOADING : e.state();
         List<SourceView> views = new ArrayList<>(open.size());
         List<String> live = new ArrayList<>(open.size());
         boolean tooSlow = false;
         for (SourceConfig c : open) {
             if (e == null) break;
             SourceState s = e.sourceState(c.id);
+            boolean waits = s == SourceState.NOT_RECORDING || s == SourceState.NO_STICK;
+            if (waits && running && outage.early()) s = SourceState.OPENING;
             StallWatch.State flow = e.flow(c.id);
             Banner banner = Banner.of(s, detector, flow, c.id.equals(alert.sourceId) ? alert.level : Alert.NONE.level);
             SourceView v = new SourceView(c, s, flow, banner, e.scene(c.id), e.road(c.id));
@@ -318,7 +330,8 @@ public final class Radar {
         }
         return new RadarState(running, trial != null, views, model, alert, statuses(e, detector, live, tooSlow), motion,
                 running ? signal.turn() : Turn.NONE,
-                hub.otherApp() || running && hub.reversing(), !settings.muted && sounder.failed(), settings.confirmed().isEmpty());
+                hub.otherApp() || running && hub.reversing(), !settings.muted && sounder.failed(), settings.confirmed().isEmpty(),
+                outage.state());
     }
 
     private Map<FeatureId, FeatureStatus> statuses(Engine e, Engine.State detector, List<String> live,
@@ -395,8 +408,13 @@ public final class Radar {
                 Stats.get().event("fault: " + tag);
             }
 
+            /** Views that have had their first answer. Worker thread. */
+            private final Set<String> answered = new HashSet<>();
+
             @Override
             public void onLook(SourceConfig view, String way, long runMs, long takenMs, long now) {
+                // Milliseconds since the start of the player: how long the driver was without this side.
+                if (running && answered.add(view.id)) Stats.get().event("first_answer_" + view.id + "_" + now);
                 Stats.get().way(way);
                 Stats.get().answer(view.id, runMs, takenMs, now);
             }
@@ -515,6 +533,7 @@ public final class Radar {
 
     /** Source threads. */
     private void onFrame(String id, RawFrame frame) {
+        pictureMs = SystemClock.elapsedRealtime();
         Engine e = engine;
         // Small live pictures come first, then the detection, then the big ones.
         for (PictureSink s : sinks) if (!s.last()) hand(s, id, frame);
@@ -535,6 +554,7 @@ public final class Radar {
         main.removeCallbacks(tick);
         if (engine == null) return;
         if (running) lookAtCar();
+        if (running) lookForOutage();
         engine.attention(attention);
         engine.reversing(running && hub.reversing());
         engine.tick();
@@ -547,6 +567,25 @@ public final class Radar {
     private void lookAtCar() {
         Attention now = Attention.of(signal.look(SystemClock.elapsedRealtime()), backwards());
         if (!now.equals(attention)) attention = now;
+    }
+
+    /** Only for the video of the recorder: cameras close for good reasons too, for example for a reversing view. */
+    private void lookForOutage() {
+        long now = SystemClock.elapsedRealtime();
+        boolean recorder = trial == null && !open.isEmpty();
+        for (SourceConfig c : open) recorder &= c.isRecorder();
+        if (!recorder) {
+            outage.end();
+            return;
+        }
+        // The sources have changed while Radar runs. That is a tap in the settings.
+        if (!outage.watches()) outage.begin(now, true);
+        long lasted = outage.lasts(now);
+        boolean sound = outage.look(now, pictureMs, motion.moving(), power == null || power.isInteractive());
+        long lasts = outage.lasts(now);
+        if (lasted == 0 && lasts > 0) Stats.get().event("no_pictures");
+        else if (lasted > 0 && outage.state() == Outage.State.NONE) Stats.get().event("pictures_again_after_" + lasted / 1000 + "_s");
+        if (sound && !settings.muted) sounder.outage();
     }
 
     /** Said by the player or by the driver. */

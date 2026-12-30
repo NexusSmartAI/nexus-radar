@@ -91,9 +91,11 @@ final class VideoFinder {
         return unreadable;
     }
 
-    /** The last look has found videos of the recorder in this folder, finished ones too. */
+    /** The last look has found videos of the recorder in this folder, finished ones too. Empty files hold nothing. */
     boolean holds(File folder) {
-        for (String path : sizes.keySet()) if (folder.equals(new File(path).getParentFile())) return true;
+        for (Map.Entry<String, Long> e : sizes.entrySet()) {
+            if (e.getValue() > 0 && folder.equals(new File(e.getKey()).getParentFile())) return true;
+        }
         return false;
     }
 

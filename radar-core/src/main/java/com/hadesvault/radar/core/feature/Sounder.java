@@ -51,7 +51,15 @@ public final class Sounder {
     }
 
     public void play(AlertLevel level) {
-        if (level.compareTo(AlertLevel.WARNING) < 0) return;
+        if (level.compareTo(AlertLevel.WARNING) >= 0) sound(level);
+    }
+
+    /** Radar has no pictures any more. Not the tone of a warning, because nothing is known to be near the car. */
+    public void outage() {
+        sound(AlertLevel.NOTICE);
+    }
+
+    private void sound(AlertLevel level) {
         if (failed && clock.getAsLong() - failedMs < PAUSE_MS) return;
         RuntimeException why = null;
         try {
@@ -91,6 +99,7 @@ public final class Sounder {
 
         @Override
         public boolean play(AlertLevel level) {
+            if (level == AlertLevel.NOTICE) return generator.startTone(ToneGenerator.TONE_PROP_NACK, 400);
             return level == AlertLevel.DANGER ? generator.startTone(ToneGenerator.TONE_CDMA_HIGH_PBX_SLS, 350)
                     : generator.startTone(ToneGenerator.TONE_PROP_BEEP, 120);
         }

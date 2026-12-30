@@ -89,6 +89,17 @@ public class VideoFinderTest {
         assertEquals(next, finder.scan(all, old));
     }
 
+    /** A recorder that saves nothing leaves hundreds of them. They are no proof that it can write there. */
+    @Test
+    public void aFolderWithEmptyFilesHoldsNothing() throws IOException {
+        for (int i = 10; i < 60; i++) write("N00000" + i + "_20260101_0000" + i + "_3min.ts", 0);
+        finder.scan(all, null);
+        assertFalse(finder.holds(all.get(0)));
+        write("N0000061_20260101_000100_3min.ts", 188);
+        finder.scan(all, null);
+        assertTrue(finder.holds(all.get(0)));
+    }
+
     @Test
     public void theCounterCanStartAgain() throws IOException {
         File old = write("N0009999_20260101_000000_3min.ts", 100);

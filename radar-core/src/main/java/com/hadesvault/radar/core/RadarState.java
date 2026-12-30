@@ -39,10 +39,12 @@ public final class RadarState {
     public final boolean soundFailed;
     /** No camera is set up, so there is nothing to start. */
     public final boolean nothingSetUp;
+    /** NO_PICTURES: the recorder gives no picture, so no side of the car is watched now. */
+    public final Outage.State outage;
 
     RadarState(boolean running, boolean settingUp, List<SourceView> sources, ModelFile.Status model, Alert alert,
             Map<FeatureId, FeatureStatus> features, Motion motion, Turn turn, boolean otherApp, boolean soundFailed,
-            boolean nothingSetUp) {
+            boolean nothingSetUp, Outage.State outage) {
         this.running = running;
         this.settingUp = settingUp;
         this.sources = Collections.unmodifiableList(sources);
@@ -54,6 +56,16 @@ public final class RadarState {
         this.otherApp = otherApp;
         this.soundFailed = soundFailed;
         this.nothingSetUp = nothingSetUp;
+        this.outage = outage;
+    }
+
+    /** Not every side has had its first answer since the start, so nobody may say that Radar is running. */
+    public boolean starting() {
+        if (!running || settingUp || outage == Outage.State.NO_PICTURES) return false;
+        for (SourceView s : sources) {
+            if (s.banner == Banner.OPENING || s.banner == Banner.STARTING) return true;
+        }
+        return sources.isEmpty();
     }
 
     /** @return null when it is not open */

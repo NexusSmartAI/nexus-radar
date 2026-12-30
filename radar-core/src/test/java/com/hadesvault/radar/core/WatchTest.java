@@ -38,12 +38,14 @@ public class WatchTest {
         assertEquals("model still loads", StallWatch.State.STARTING, w.check(9000, true));
         w.ready(9000);
         assertEquals(StallWatch.State.STARTING, w.check(9500, true));
-        w.frame(12_100);
-        assertEquals(StallWatch.State.NO_RESULTS, w.check(12_100, true));
-        w.result(12_200);
-        assertEquals(StallWatch.State.RUNNING, w.check(12_300, true));
-        w.frame(13_300);
-        assertEquals(StallWatch.State.NO_RESULTS, w.check(13_300, true));
+        w.frame(28_900);
+        assertEquals("a busy player: still the first answer", StallWatch.State.STARTING, w.check(28_900, true));
+        w.frame(29_100);
+        assertEquals(StallWatch.State.NO_RESULTS, w.check(29_100, true));
+        w.result(29_200);
+        assertEquals(StallWatch.State.RUNNING, w.check(29_300, true));
+        w.frame(30_300);
+        assertEquals(StallWatch.State.NO_RESULTS, w.check(30_300, true));
     }
 
     @Test

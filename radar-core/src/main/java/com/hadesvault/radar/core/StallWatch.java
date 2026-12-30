@@ -7,8 +7,13 @@ package com.hadesvault.radar.core;
 /** Notices within about a second that pictures or answers stopped coming. Any thread. */
 public final class StallWatch {
     public static final long LIMIT_MS = 1000;
-    /** Time for the first picture and the first answer. The app shows "starting" meanwhile. */
+    /** Time for the first picture. The app shows "starting" meanwhile. */
     public static final long START_MS = 3000;
+    /**
+     * The same for the first answer, once pictures come. Just after a start the player is busy, all sides wait for the same
+     * detector, and "stopped" would be wrong. A detector that hangs is found by the engine after the same time.
+     */
+    static final long FIRST_ANSWER_MS = 20_000;
     private static final long NEVER = Long.MIN_VALUE;
 
     /**
@@ -57,7 +62,7 @@ public final class StallWatch {
         if (!detection) return State.RUNNING;
         if (readyMs == NEVER) return State.STARTING;
         if (resultMs == NEVER) {
-            return now - Math.max(startMs, readyMs) > Math.max(START_MS, resultLimitMs) ? State.NO_RESULTS : State.STARTING;
+            return now - Math.max(startMs, readyMs) > Math.max(FIRST_ANSWER_MS, resultLimitMs) ? State.NO_RESULTS : State.STARTING;
         }
         return now - resultMs > resultLimitMs ? State.NO_RESULTS : State.RUNNING;
     }
