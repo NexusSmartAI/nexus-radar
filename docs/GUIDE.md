@@ -152,7 +152,7 @@ All of them share one engine, so Radar never opens a camera twice.
   tap. Your cameras go on. End the recorder first, then tap **Allow screen**.
 - Many players can open only one or two cameras at once. The cameras then take turns, and a resting camera sees nothing.
 - All thresholds are first estimates. On the one player that was measured, with the version before 0.5.0, each of four views was looked at about every 2 seconds, one look at a picture took 0.2 to 0.3 seconds,
-  and Radar needed about one of eight processor cores and up to 170 MB of memory. Heat was not measured. Other players are unknown.
+  and Radar needed about one of eight processor cores and up to 170 MB of memory. Version 0.5.0 looks more often and may use up to a quarter of the processor; that was not measured in the car yet. Heat was not measured. Other players are unknown.
 - A picture that stands completely still is treated as stopped.
 - A message or window that covers only the chosen part of the screen, and not the marked fixed place, can be taken for the 360 picture.
 - Texts are in English only so far.
