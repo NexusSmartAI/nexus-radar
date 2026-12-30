@@ -29,6 +29,7 @@ final class Tile extends LinearLayout {
     /** Null for a button. */
     private SwitchMark mark;
     private int shown;
+    private int area;
 
     Tile(Context c, int image, int text, int areaColor, int color, Runnable tap) {
         super(c);
@@ -39,6 +40,7 @@ final class Tile extends LinearLayout {
         setPadding(pad, pad, pad, pad);
         icon = Look.icon(c, image, color);
         shown = image;
+        area = areaColor;
         label = Look.text(c, c.getText(text), Look.SMALL, color);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(2);
@@ -76,6 +78,8 @@ final class Tile extends LinearLayout {
 
     /** Another kind of button. */
     void look(int areaColor, int color) {
+        if (area == areaColor) return;
+        area = areaColor;
         Context c = getContext();
         icon.setImageTintList(ColorStateList.valueOf(c.getColor(color)));
         label.setTextColor(c.getColor(color));

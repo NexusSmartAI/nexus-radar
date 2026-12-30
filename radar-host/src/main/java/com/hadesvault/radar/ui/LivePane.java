@@ -58,6 +58,7 @@ final class LivePane extends FrameLayout implements PictureSink {
     private final Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint border = new Paint();
     private final Paint plate = new Paint();
+    private final Paint dim = new Paint();
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect target = new Rect();
     /** Called with 1 or -1. */
@@ -116,6 +117,7 @@ final class LivePane extends FrameLayout implements PictureSink {
         addView(cover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         border.setStyle(Paint.Style.STROKE);
         plate.setColor(Marks.PLATE);
+        dim.setColor(0xA6101416);
         text.setTextSize(Look.sp(c, large ? Look.TEXT : Look.SMALL));
         text.setColor(Marks.color(AlertLevel.NONE));
     }
@@ -287,6 +289,8 @@ final class LivePane extends FrameLayout implements PictureSink {
         int y = (getHeight() - h) / 2;
         target.set(x, y, x + w, y + h);
         c.drawBitmap(front, null, target, smooth);
+        // Among the small ones it is seen at a glance which picture nobody looks at. The large one the driver may still want to see.
+        if (!large && watch == Watch.NOT) c.drawRect(target, dim);
         boolean late = saysLate = late(age);
         float pad = text.getTextSize() * 0.4f;
         // Inside of the widest border, so that it does not jump when an alert comes.

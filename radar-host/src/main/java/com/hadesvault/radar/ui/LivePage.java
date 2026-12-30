@@ -16,7 +16,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -24,7 +23,6 @@ import android.widget.TextView;
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.RadarNeeds;
 import com.hadesvault.radar.host.R;
-import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.Watched;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
@@ -70,8 +68,6 @@ final class LivePage extends Page {
     private LinearLayout strip;
     private CarSign sign;
     /** What was seen. */
-    private ImageView symbol;
-    private int shownSymbol;
     private TextView title;
     private TextView detail;
     private TextView help;
@@ -253,12 +249,6 @@ final class LivePage extends Page {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
         lp.rightMargin = gap;
         strip.addView(sign, lp);
-        symbol = new ImageView(a);
-        symbol.setBackgroundResource(R.drawable.kind_plate);
-        symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); // The words are beside it.
-        symbol.setVisibility(View.GONE);
-        shownSymbol = Symbols.NONE;
-        strip.addView(symbol, new LinearLayout.LayoutParams(lp));
         LinearLayout texts = new LinearLayout(a);
         texts.setOrientation(LinearLayout.VERTICAL);
         title = Look.text(a, "", Look.TITLE, R.color.text);
@@ -570,12 +560,6 @@ final class LivePage extends Page {
             Look.set(lost, what.isEmpty() ? Names.title(a, watched) : Names.title(a, watched) + '\n' + what);
         }
         Look.visible(lost, none && shown != Shown.CAR);
-        int now = Symbols.of(s.alert);
-        if (now != shownSymbol) {
-            shownSymbol = now;
-            symbol.setImageResource(Symbols.drawable(now));
-            Look.visible(symbol, now != Symbols.NONE);
-        }
         int textColor = a.getColor(alert ? color : R.color.text);
         if (title.getCurrentTextColor() != textColor) title.setTextColor(textColor);
         Look.set(detail, detail(s));
