@@ -21,13 +21,14 @@ ALONE = 0.6       # with one run
 APP_ALONE = 0.7   # what only the present way has found
 KEPT = 0.06       # what is not shown is kept from here on: its edges are better than those that somebody reads by eye
 NAMED = 0.6
-SURE_NAME = 0.8   # of names.py
+SURE_NAME = {"three_wheeler": 0.6}   # of names.py; with it nine of ten are right even among hard cases
+SURE_ELSE = 0.75
 LIKELY_NAME = 0.55
 NOTHING = 0.8     # names.py takes it for a wall or a shadow
 MAYBE = 0.15
 TINY = (0.01, 0.055)   # width and height; below, it is 5 x 9 pixels for the network
 WIDEST = 0.9      # a box over the whole strip is nearly always nothing
-BIGGEST_THING = 0.12   # nearly always a wall or glare
+BIGGEST_THING = 0.08   # nearly always a wall or glare
 INSIDE = 0.85
 FEWEST_OWN = 8
 BIGGEST_OWN = 0.12   # share of the strip that a part of the own car can take
@@ -69,6 +70,8 @@ def double(a, b):
     if surely(a) and surely(b) and surely(a) != surely(b):
         return False
     ratio = area(weak) / area(strong)
+    if a["kind"] == "person":  # Two riders on one motorcycle.
+        return ratio > 0.5 and share_inside(weak, strong) > 0.8
     return share_inside(weak, strong) > 0.8 and ratio > 0.25 or share_inside(strong, weak) > 0.8 and ratio < 4
 
 
@@ -140,7 +143,7 @@ def word(thing, app, names):
     if names:
         best = max(names, key=names.get)
         others = [n for n in sorted(names, key=names.get, reverse=True) if names[n] >= MAYBE]
-        if names[best] >= SURE_NAME:
+        if names[best] >= SURE_NAME.get(best, SURE_ELSE):
             return best, []
         # Less sure, but the large model says the same and the present way does not object.
         if names[best] >= LIKELY_NAME and best == exact and app in (None, exact, "vehicle"):
@@ -180,7 +183,8 @@ def join(runs, app, view, places=(), guess=None):
     things = []
     # What is not shown must not hide its neighbours, so it comes last.
     for t in sorted(clusters, key=lambda t: (not t["enough"], -t["score"])):
-        same = [o for o in things if overlap(o["box"], t["box"]) > 0.6]
+        # A rider and his motorcycle are nearly in the same place, and both count.
+        same = [o for o in things if overlap(o["box"], t["box"]) > 0.6 and (o["kind"] == "person") == (t["kind"] == "person")]
         # A three-wheeler is a car and a motorcycle at once to COCO. But a big motorcycle near by is a bit of a car, too.
         for o in same:
             if o["kind"] == "vehicle" and t["kind"] == "cycle" and t["score"] > 0.5 * o["score"]:
@@ -228,7 +232,7 @@ def inside_vehicle(person, others):
         if GROUPS.get(o["class"]) != "vehicle":
             continue
         b = o["box"]
-        if share_inside(p, b) > INSIDE and b[3] - p[3] > 0.15 * (b[3] - b[1]) and p[3] - p[1] < 0.75 * (b[3] - b[1]):
+        if share_inside(p, b) > INSIDE and b[3] - p[3] > 0.15 * (b[3] - b[1]) and p[3] - p[1] < 0.9 * (b[3] - b[1]):
             # On a two-wheeler of his own, in front of the vehicle.
             if not any(GROUPS.get(c["class"]) == "cycle" and overlap_across(p, c["box"]) > 0.5 and c["box"][3] > p[3] for c in others):
                 return True

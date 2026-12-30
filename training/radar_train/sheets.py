@@ -42,6 +42,12 @@ def crossing(spots, boxes):
             * np.clip(np.minimum(a[..., 3], b[..., 3]) - np.maximum(a[..., 1], b[..., 1]), 0, None))
 
 
+def apart(spots, boxes):
+    """Pixels between each spot and each box, 0 if they touch."""
+    a, b = np.asarray(spots, float).reshape(-1, 1, 4), np.asarray(boxes, float).reshape(1, -1, 4)
+    return np.maximum(np.maximum(b[..., 0] - a[..., 2], a[..., 0] - b[..., 2]), np.maximum(b[..., 1] - a[..., 3], a[..., 1] - b[..., 3])).clip(0)
+
+
 def place_labels(boxes, sizes):
     """
     @param boxes in pixels of the strip @param sizes width and height of each label
@@ -62,6 +68,9 @@ def place_labels(boxes, sizes):
         spots = np.stack([x, y, x + w, y + h], 1)
         # Inside of a big box a label hides little; over a small one it hides the thing.
         cost = 0.25 * places[:, 2] + (crossing(spots, boxes) / (w * h) * (5 + 40 * np.minimum(1, 20 * w * h / areas))).sum(1)
+        # A label at the edge of another box looks as if it belonged to that one.
+        far = apart(spots, boxes)
+        cost += 8 * (np.delete(far, i, 1) < np.minimum(5, far[:, [i]])).sum(1) + (np.delete(far, i, 1) < 4).sum(1)
         taken = [o for o in out if o]
         if taken:
             cost += 200 * crossing(spots, taken).sum(1) / (w * h)
@@ -86,7 +95,9 @@ def draw_boxes(cell, boxes):
         x, y = min(max((s[0] + s[2]) / 2, p[0]), p[2]), min(max((s[1] + s[3]) / 2, p[1]), p[3])
         fx, fy = min(max(x, s[0]), s[2]), min(max(y, s[1]), s[3])
         if abs(x - fx) + abs(y - fy) > 4:
+            d.line((LEFT + fx, TITLE + fy, LEFT + x, TITLE + y), fill=(0, 0, 0), width=3)
             d.line((LEFT + fx, TITLE + fy, LEFT + x, TITLE + y), fill=colour, width=1)
+            d.ellipse((LEFT + x - 2, TITLE + y - 2, LEFT + x + 2, TITLE + y + 2), fill=colour)
         d.rectangle((LEFT + s[0], TITLE + s[1], LEFT + s[2] - 1, TITLE + s[3] - 1), fill=(0, 0, 0))
         d.text((LEFT + s[0] + 2, TITLE + s[1] + 6), t, fill=colour, font=FONT, anchor="lm")
 

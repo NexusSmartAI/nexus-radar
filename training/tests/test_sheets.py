@@ -100,6 +100,9 @@ class JoinTest(unittest.TestCase):
     def test_rider_and_motorcycle_stay_two(self):
         shown, _ = self.join([("person", 0.9, (0.3, 0.3, 0.35, 0.6)), ("motorcycle", 0.8, (0.29, 0.45, 0.36, 0.75))])
         self.assertEqual({"person", "motorcycle"}, {s["class"] for s in shown})
+        # So near that both fill the same place, and somebody sits behind the rider.
+        near = [("person", 0.9, (0.1, 0.05, 0.7, 0.98)), ("person", 0.8, (0.1, 0.02, 0.36, 0.98)), ("motorcycle", 0.8, (0.12, 0.17, 0.73, 0.98))]
+        self.assertEqual(["motorcycle", "person", "person"], sorted(s["class"] for s in self.join(near)[0]))
 
     def test_people_inside_are_left_out_but_not_those_in_front(self):
         bus = ("bus", 0.9, (0.3, 0.2, 0.6, 0.8))
@@ -239,6 +242,13 @@ class SheetTest(FolderTest):
         self.assertEqual(0, np.triu(sheets.crossing(spots, spots), 1).sum())
         self.assertEqual(0, sheets.crossing(spots, boxes[:12]).sum())
         self.assertTrue(all(0 <= s[0] and s[2] <= sheets.STRIP[0] and 0 <= s[1] and s[3] <= sheets.STRIP[1] for s in spots))
+
+    def test_a_label_does_not_stand_at_a_strange_box(self):
+        small, big = (90, 125, 98, 140), (40, 100, 74, 165)
+        spots = sheets.place_labels([small, big], [(60, 13), (60, 13)])
+        far = sheets.apart(spots, [small, big])
+        self.assertLessEqual(far[0, 0], far[0, 1])
+        self.assertLessEqual(far[1, 1], far[1, 0])
 
     def test_letters_are_clear(self):
         self.assertEqual(len(ROUND_CLASSES), len(set(LETTERS.values())))

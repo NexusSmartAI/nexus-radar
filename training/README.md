@@ -316,7 +316,11 @@ leave out `prelabel`, and write "none" for the start weights in the model card.
   export of 4 GB with 15000 pictures in four parts, about 2 minutes.
 - Run with real videos of one car (about an hour, 26 files): `moments --each`, `suggest`, `start-labels`, `next`, `count`. The notes of Radar were not there yet, so `moments --log`
   has only run with made-up lines.
+- Run for the first round, with about six hours of video of one car on three days (126 files): `moments --each 3 --keep-still`, `suggest`, `look`, `names`, `join`, `sheets`, `apply`,
+  with torch 2.11 and a laptop card with 6 GB. `look` took about 0.7 s for each strip while other programs were running. 2887 strips were chosen from 28016, without near doubles except in the regular part.
+- `names`, learned from 811 things that were named by eye, mostly hard cases, and tested with other videos than it had learned from: 74 of 74 things that it surely called three-wheeler were some,
+  but it was that sure of less than half of them; at the limit that `join` uses about nine of ten are right. Vans stay hard: 34 of 66 found.
+- Two sheets (12 strips) were corrected as a trial: 46 changes for 92 suggested boxes. So the suggestions alone are not good enough for training.
 - **Never run:** the window of `lanes`; labelImg; the import of an export from a car; `prelabel`, `start-weights`, `train`, `to-onnx`, `predict` with a real model, and `radar_nano.py`.
-  torch, YOLOX and onnxruntime for Python were not installed. Only their plain mathematics is tested, and reading a checkpoint only with a stand-in for
-  torch. Expect small repairs at the first run.
+  Their plain mathematics is tested. Expect small repairs at the first run.
 - The numbers for training length, learning rate and amount of pictures are estimates.

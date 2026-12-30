@@ -20,7 +20,7 @@ def describe(inside, box):
     return np.r_[np.asarray(inside, np.float64), form * 4]
 
 
-def fit(vectors, names, steps=600, keep=0.06, fewest=FEWEST):
+def fit(vectors, names, steps=600, keep=0.02, fewest=FEWEST):
     """@param vectors one line for each thing @return a dict of arrays for guess(). Softmax regression, nothing deeper."""
     x, classes = np.asarray(vectors, np.float64), sorted(set(names))
     counts = {c: names.count(c) for c in classes}
