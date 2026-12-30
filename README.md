@@ -67,7 +67,7 @@ The debug APK is in `radar-app/build/outputs/apk/debug`. More: [build and sign](
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/pictures/live-screen.svg" alt="Drawing of the Live screen: four camera pictures, and a warning that something moved behind the car" />
+      <img src="docs/pictures/live-boxes.png" alt="Drawing of the Live screen: a large picture of the road with a box and a name around each thing, an amber warning about a vehicle in front, four small pictures and the tools" />
       <i><b>Live</b> with the camera pictures: one alert at a time, and the tools</i>
     </td>
     <td align="center" width="50%">

@@ -564,7 +564,8 @@ final class LivePage extends Page {
         if (title.getCurrentTextColor() != textColor) title.setTextColor(textColor);
         Look.set(detail, detail(s));
         boolean blocked = other != null && !s.running;
-        boolean faulty = s.running && watched.title() != Watched.Title.RUNNING && watched.title() != Watched.Title.STARTING;
+        // During an alert nothing else asks for a tap.
+        boolean faulty = s.running && !alert && watched.title() != Watched.Title.RUNNING && watched.title() != Watched.Title.STARTING;
         Look.visible(help, problem != null || blocked || faulty);
         if (problem != null) {
             Look.set(help, a.getText(problem.banner.asksScreen() ? R.string.screen_allow

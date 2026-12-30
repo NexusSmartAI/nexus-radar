@@ -102,7 +102,7 @@ Radar does not stitch single cameras into a top view, does not show distances in
 
 **Live** shows one large camera picture with a box around each found thing and its name above it: Car, Vehicle, Person and so on. In NexusDrive a tap on the card of Radar opens it.
 
-![Drawing of the live page: a large picture of a road with boxes around cars, a truck, a motorcycle and a person, and four small pictures beside it](pictures/live-boxes.png)
+![Drawing of the live page: a large picture of a road with boxes around vehicles, a motorcycle, an animal and a person, and four small pictures beside it](pictures/live-boxes.png)
 
 *A drawing, not a screenshot.*
 
