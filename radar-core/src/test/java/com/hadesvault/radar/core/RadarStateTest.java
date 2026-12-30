@@ -28,7 +28,7 @@ public class RadarStateTest {
                     StallWatch.State.RUNNING, b, new Scene()));
         }
         return new RadarState(true, false, views, null, Alert.NONE, Collections.emptyMap(), Motion.UNKNOWN, Turn.NONE, false,
-                false, false, outage);
+                false, false, outage, null);
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.Watched;
 import com.hadesvault.radar.core.Outage;
 import com.hadesvault.radar.core.Scene;
+import com.hadesvault.radar.core.around.Places;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
@@ -32,8 +33,15 @@ public final class CarState {
         final AlertLevel level;
         /** Something moved in its picture, and nobody knows what. */
         final boolean moved;
+        /** What it sees has a place in metres. */
+        final boolean measured;
 
         Camera(String id, Place place, boolean live, Watch watch, Scene scene, AlertLevel level, boolean moved) {
+            this(id, place, live, watch, scene, level, moved, false);
+        }
+
+        Camera(String id, Place place, boolean live, Watch watch, Scene scene, AlertLevel level, boolean moved, boolean measured) {
+            this.measured = measured;
             this.id = id;
             this.place = place;
             this.live = live;
@@ -101,6 +109,10 @@ public final class CarState {
     final Watched watched = new Watched();
     /** The view from above. */
     final Side around;
+    /** Everything in metres, or null. It goes on with the time. */
+    final Places places;
+    /** What it looked like when this state was made. */
+    private final long look;
     /** Radar does not run, so the sides are only drawn, and nothing is said about them. */
     final boolean still;
 
@@ -111,6 +123,12 @@ public final class CarState {
 
     /** @param outage how long there has been no picture at all, or null */
     CarState(List<Camera> all, Say say, Turn turn, Outage.State outage) {
+        this(all, say, turn, outage, null, 0);
+    }
+
+    /** @param now on the clock of the places */
+    CarState(List<Camera> all, Say say, Turn turn, Outage.State outage, Places places, long now) {
+        this.places = places;
         watched.outage(outage);
         List<Camera> outside = new ArrayList<>();
         for (Camera c : all) {
@@ -125,6 +143,7 @@ public final class CarState {
         for (Camera c : outside) if (c.scene != null) sum += c.scene.changes();
         changes = sum;
         still = outside.isEmpty();
+        look = placed() ? places.look(now) : 0;
         around = make(Place.TOP);
         for (Place p : SIDES) sides[p.ordinal()] = make(p);
     }
@@ -132,6 +151,12 @@ public final class CarState {
     /** The car alone with unlit cameras, for the time when Radar does not run. */
     static CarState still(Say say) {
         return new CarState(Collections.emptyList(), say);
+    }
+
+    /** There are places in metres, and something is recognised in at least one of those pictures now. */
+    boolean placed() {
+        if (places != null) for (Camera c : cameras) if (c.measured && c.scene != null) return true;
+        return false;
     }
 
     /** At least one picture is live. Without one there is room for the words that say why. */
@@ -174,7 +199,7 @@ public final class CarState {
     /** Whether the whole drawing would be the same again. Never while the turn signal blinks. */
     public boolean same(CarState o) {
         if (!looksLike(o) || turn != o.turn || turn == Turn.LEFT || turn == Turn.RIGHT || !say.same(o.say)
-                || changes != o.changes || cameras.size() != o.cameras.size()) return false;
+                || changes != o.changes || look != o.look || cameras.size() != o.cameras.size()) return false;
         for (int i = 0; i < cameras.size(); i++) {
             Camera a = cameras.get(i);
             Camera b = o.cameras.get(i);
@@ -185,7 +210,7 @@ public final class CarState {
 
     /** Whether the ground and the cones look the same, so that they need not be drawn again. */
     boolean looksLike(CarState o) {
-        if (o == null || still != o.still || silent() != o.silent() || lost() != o.lost() || !around.same(o.around)) return false;
+        if (o == null || still != o.still || (places == null) != (o.places == null) || silent() != o.silent() || lost() != o.lost() || !around.same(o.around)) return false;
         for (Place p : SIDES) if (!side(p).same(o.side(p))) return false;
         return true;
     }

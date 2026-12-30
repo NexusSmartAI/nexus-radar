@@ -4,6 +4,9 @@
  */
 package com.hadesvault.radar.core;
 
+import com.hadesvault.radar.core.around.Around;
+import com.hadesvault.radar.core.around.CarCameras;
+import com.hadesvault.radar.core.around.Traffic;
 import com.hadesvault.radar.core.car.Attention;
 import com.hadesvault.radar.core.car.Situation;
 import com.hadesvault.radar.core.car.SituationWatch;
@@ -296,6 +299,8 @@ public final class Engine {
     private final Runnable tick = this::onTick;
 
     private volatile Slot[] slots = {};
+    /** Everything around the car in metres. Only views of the first player are put into it, because only its cameras were measured. */
+    private final Around around = new Around(CarCameras.first(), Traffic.UNKNOWN);
     /** Null without a detector. */
     private volatile State state;
     private volatile LabelMap labels;
@@ -429,6 +434,20 @@ public final class Engine {
         moved();
     }
 
+    /** One answer of GPS, each one. Its speed comes in {@link #motion} too, but only when it has changed. @param kmh NaN when not known */
+    void gps(float kmh, float bearing) {
+        around.gps(kmh, backwards(), bearing, clock.getAsLong());
+    }
+
+    void traffic(Traffic side) {
+        around.traffic(side);
+    }
+
+    /** Null as long as no view gives places in metres. Any thread. */
+    Around around() {
+        return around.sees() ? around : null;
+    }
+
     private boolean backwards() {
         return reversing || motion.choice == Motion.Choice.REVERSING;
     }
@@ -473,6 +492,7 @@ public final class Engine {
         Slot[] all = new Slot[wanted.size()];
         List<Slot> gone = new ArrayList<>();
         Set<Slot> kept = new HashSet<>();
+        List<Slot> added = new ArrayList<>();
         for (int i = 0; i < all.length; i++) {
             SourceConfig c = wanted.get(i);
             Slot before = find(old, c.id);
@@ -482,6 +502,7 @@ public final class Engine {
                 continue;
             }
             Slot fresh = all[i] = new Slot(c.copy(), clock);
+            added.add(fresh);
             fresh.roadLook = () -> roadLook(fresh);
             if (before != null) {
                 all[i].state = before.state;
@@ -492,9 +513,11 @@ public final class Engine {
         for (Slot s : old) {
             if (kept.contains(s)) continue;
             s.gone = true;
-            s.scene.clear();
+            clear(s);
+            if (s.config.measured()) around.view(s.config.place, null, false);
             gone.add(s);
         }
+        for (Slot s : added) if (s.config.measured()) around.view(s.config.place, s.wide, s.config.mirror);
         slots = all;
         limits();
         if (state == State.READY) {
@@ -522,7 +545,13 @@ public final class Engine {
             s.frozen.restart();
         }
         s.state = now;
-        if (now != SourceState.RUNNING) s.scene.clear();
+        if (now != SourceState.RUNNING) clear(s);
+    }
+
+    /** Nothing is known any more of what this view has shown. Any thread. */
+    private void clear(Slot s) {
+        s.scene.clear();
+        if (s.config.measured()) around.clear(s.config.place);
     }
 
     SourceState sourceState(String id) {
@@ -794,7 +823,7 @@ public final class Engine {
     /** The detector is closed on its thread after its current picture. */
     void close() {
         closed = true;
-        for (Slot s : slots) s.scene.clear();
+        for (Slot s : slots) clear(s);
         looker.execute(() -> {
             Detector d = detector;
             detector = null;
@@ -901,6 +930,7 @@ public final class Engine {
             boolean was = s.frozen.frozen();
             boolean frozen = s.frozen.look(grey, start, motion);
             boolean changed = follow(s, start);
+            if (changed && !frozen && s.config.measured()) around.followed(s.config.place, s.tracker, s.greyTaken);
             if (s.stir.look(grey, start) && !motion.moving()) plan.moved(s.config.id, start);
             plan.still(s.config.id, s.stir.still());
             sight.objects = null;
@@ -914,7 +944,7 @@ public final class Engine {
                 else if (!f.id().model) look(f, s, start);
             }
             if (closed || s.gone) return;
-            if (frozen) s.scene.clear();
+            if (frozen) clear(s);
             else if (changed) s.scene.fill(s.tracker, s.greyTaken);
             Alert before = alert;
             alert(start);
@@ -950,6 +980,9 @@ public final class Engine {
             post.run(shot.raw, shot.count, labels, Math.max(LEAST_SCORE, start - KNOWN_BONUS), wide,
                     (float) shot.width / shot.height);
             if (post.has(Kind.OBJECT)) InTheWay.keep(post, wide, s.config.zone());
+            // While the boxes are still shares of the strip.
+            boolean metres = wide != null && s.config.measured();
+            if (metres) around.look(s.config.place, post, start, shot.taken > 0 ? shot.taken : shot.came);
             if (wide != null) straighten(wide);
             // The answer belongs to the picture of the look; meanwhile newer ones have come.
             boolean newer = shot.hasGrey && s.grey != null && s.greyMs >= now - FOLLOW_MS;
@@ -964,6 +997,7 @@ public final class Engine {
             long gap = s.answeredMs == 0 ? 0 : now - s.answeredMs;
             pace(s, shot, now);
             s.tracker.update(post, shot.came, s.keepMs, start);
+            if (metres) around.linked(s.config.place, post, s.tracker);
             boolean close = false;
             for (int i = 0; i < s.tracker.count; i++) {
                 Track t = s.tracker.tracks[i];
@@ -983,7 +1017,7 @@ public final class Engine {
                 else look(f, s, now);
             }
             if (closed || s.gone) return;
-            if (frozen) s.scene.clear();
+            if (frozen) clear(s);
             else s.scene.fill(s.tracker, newer ? s.greyTaken : shot.taken > 0 ? shot.taken : now);
             s.watch.result(now);
             used = true;
@@ -1043,7 +1077,7 @@ public final class Engine {
         tickedMs = now;
         if (hangs(passed) && state == State.READY) {
             state = State.FAILED;
-            for (Slot s : slots) s.scene.clear();
+            for (Slot s : slots) clear(s);
             listener.onFault("detector_hangs", null);
             listener.onChange();
         }
@@ -1141,7 +1175,7 @@ public final class Engine {
     /** No second try: a broken model would only cost time and hide the truth. */
     private void fail(Throwable t) {
         state = State.FAILED;
-        for (Slot s : slots) s.scene.clear();
+        for (Slot s : slots) clear(s);
         Detector d = detector;
         detector = null;
         closeQuietly(d);

@@ -9,6 +9,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.around.Traffic;
 import com.hadesvault.radar.core.feature.FeatureId;
 import com.hadesvault.radar.core.source.CameraInfo;
 import com.hadesvault.radar.core.source.Geometry;
@@ -46,6 +47,7 @@ public class SettingsTest {
         s.muted = s.noticeRead = s.startWithCar = s.reverseChecked = s.floating = true;
         s.theme = RadarSettings.THEME_NIGHT;
         s.display = RadarSettings.DISPLAY_PICTURES;
+        s.traffic = RadarSettings.TRAFFIC_RIGHT;
         s.setOn(FeatureId.LENS, false);
         s.setOn(FeatureId.LOW_OBSTACLE, true);
         RadarSettings back = RadarSettings.from(s.toMap());
@@ -72,6 +74,7 @@ public class SettingsTest {
         m.put("muted", 1);
         m.put("sensitivity", 99);
         m.put("display", 9);
+        m.put("traffic", 3);
         m.put("s0_id", "x".repeat(65));
         m.put("s1_id", "cam:" + "x".repeat(SourceConfig.MAX_ID));
         m.put("s2_id", "cam:");
@@ -180,5 +183,17 @@ public class SettingsTest {
         assertTrue(f.text().length() <= FaultFile.MAX_CHARS);
         String cut = FaultFile.shorten("# old\n" + "x".repeat(FaultFile.MAX_CHARS) + "\n# new\nend");
         assertEquals("# new\nend", cut);
+    }
+
+    /** The choice of the owner counts, else what the app around Radar has found out, else nobody knows. */
+    @Test
+    public void theSideOfTheRoadIsNeverGuessed() {
+        RadarSettings s = new RadarSettings();
+        assertEquals(Traffic.UNKNOWN, s.traffic(Traffic.UNKNOWN));
+        assertEquals(Traffic.LEFT_HAND, s.traffic(Traffic.LEFT_HAND));
+        s.traffic = RadarSettings.TRAFFIC_RIGHT;
+        assertEquals(Traffic.RIGHT_HAND, s.traffic(Traffic.LEFT_HAND));
+        s.traffic = RadarSettings.TRAFFIC_LEFT;
+        assertEquals(Traffic.LEFT_HAND, s.traffic(Traffic.UNKNOWN));
     }
 }

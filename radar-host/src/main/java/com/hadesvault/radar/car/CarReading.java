@@ -4,6 +4,8 @@
  */
 package com.hadesvault.radar.car;
 
+import android.os.SystemClock;
+
 import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
@@ -27,9 +29,9 @@ public final class CarReading {
                 boolean mine = v.config.id.equals(s.alert.sourceId);
                 cameras.add(new CarState.Camera(v.config.id, v.config.place, v.live(), Watch.of(v.live(), v.banner),
                         v.banner.live() ? v.scene : null, mine ? s.alert.level : AlertLevel.NONE,
-                        mine && s.alert.feature == FeatureId.MOVED_NEAR));
+                        mine && s.alert.feature == FeatureId.MOVED_NEAR, v.config.measured()));
             }
         }
-        return new CarState(cameras, say, s.turn, s.outage);
+        return new CarState(cameras, say, s.turn, s.outage, cameras.isEmpty() ? null : s.around, SystemClock.elapsedRealtime());
     }
 }

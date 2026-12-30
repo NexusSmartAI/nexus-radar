@@ -4,6 +4,7 @@
  */
 package com.hadesvault.radar.core;
 
+import com.hadesvault.radar.core.around.Traffic;
 import com.hadesvault.radar.core.feature.FeatureId;
 import com.hadesvault.radar.core.source.SourceConfig;
 
@@ -22,6 +23,8 @@ public final class RadarSettings {
     public static final int THEME_AUTO = 0, THEME_DAY = 1, THEME_NIGHT = 2;
     /** What panel, widget and window show. */
     public static final int DISPLAY_CAR = 0, DISPLAY_PICTURES = 1;
+    /** TRAFFIC_AUTO: as the app around Radar says; without it nobody knows. */
+    public static final int TRAFFIC_AUTO = 0, TRAFFIC_LEFT = 1, TRAFFIC_RIGHT = 2;
     public static final int MAX_SOURCES = 8;
 
     public boolean noticeRead;
@@ -32,6 +35,8 @@ public final class RadarSettings {
     public int sensitivity = 1;
     public int theme = THEME_AUTO;
     public int display = DISPLAY_CAR;
+    /** On which side of the road one drives here. */
+    public int traffic = TRAFFIC_AUTO;
     /** Start when the player starts, as far as Android allows it; with cameras it also asks for {@link #reverseChecked}. */
     public boolean startWithCar;
     /** The owner has tested that the reversing picture of the car comes while Radar runs. A new camera needs a new test. */
@@ -58,6 +63,7 @@ public final class RadarSettings {
         s.sensitivity = number(m, "sensitivity", s.sensitivity, 0, 2);
         s.theme = number(m, "theme", s.theme, THEME_AUTO, THEME_NIGHT);
         s.display = number(m, "display", s.display, DISPLAY_CAR, DISPLAY_PICTURES);
+        s.traffic = number(m, "traffic", s.traffic, TRAFFIC_AUTO, TRAFFIC_RIGHT);
         s.startWithCar = flag(m, "start_with_car", s.startWithCar);
         s.recorderSetUp = flag(m, "recorder_set_up", false);
         s.floating = flag(m, "floating", s.floating);
@@ -84,6 +90,7 @@ public final class RadarSettings {
         m.put("sensitivity", sensitivity);
         m.put("theme", theme);
         m.put("display", display);
+        m.put("traffic", traffic);
         m.put("start_with_car", startWithCar);
         m.put("reverse_checked", reverseChecked);
         m.put("recorder_set_up", recorderSetUp);
@@ -157,6 +164,11 @@ public final class RadarSettings {
     /** Detector answers below this score are ignored. */
     public float minScore() {
         return sensitivity == 0 ? 0.65f : sensitivity == 1 ? 0.5f : 0.4f;
+    }
+
+    /** @param told what the app around Radar says */
+    public Traffic traffic(Traffic told) {
+        return traffic == TRAFFIC_LEFT ? Traffic.LEFT_HAND : traffic == TRAFFIC_RIGHT ? Traffic.RIGHT_HAND : told;
     }
 
     private static boolean flag(Map<String, ?> m, String key, boolean def) {

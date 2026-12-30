@@ -4,6 +4,7 @@
  */
 package com.hadesvault.radar.core;
 
+import com.hadesvault.radar.core.around.Around;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.detect.ModelFile;
 import com.hadesvault.radar.core.feature.Alert;
@@ -41,10 +42,12 @@ public final class RadarState {
     public final boolean nothingSetUp;
     /** NO_PICTURES: the recorder gives no picture, so no side of the car is watched now. */
     public final Outage.State outage;
+    /** All things around the car in metres; null when no camera gives them. It goes on with the time, and any thread may read it. */
+    public final Around around;
 
     RadarState(boolean running, boolean settingUp, List<SourceView> sources, ModelFile.Status model, Alert alert,
             Map<FeatureId, FeatureStatus> features, Motion motion, Turn turn, boolean otherApp, boolean soundFailed,
-            boolean nothingSetUp, Outage.State outage) {
+            boolean nothingSetUp, Outage.State outage, Around around) {
         this.running = running;
         this.settingUp = settingUp;
         this.sources = Collections.unmodifiableList(sources);
@@ -57,6 +60,7 @@ public final class RadarState {
         this.soundFailed = soundFailed;
         this.nothingSetUp = nothingSetUp;
         this.outage = outage;
+        this.around = around;
     }
 
     /** Not every side has had its first answer since the start, so nobody may say that Radar is running. */

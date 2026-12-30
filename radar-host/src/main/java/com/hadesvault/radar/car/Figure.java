@@ -55,6 +55,8 @@ enum Figure {
 
     /** Dark around each figure, so that its outline can be seen on every ground. In units of the drawing. */
     private static final float HALO = 4;
+    /** Of a figure at a rough place: how pale its edge is, and how much its lines are lost in it. */
+    private static final float EDGE = 0.4f, BLUR = 0.55f;
     private static final Figure[] OF = new Figure[Kind.values().length];
 
     static {
@@ -117,10 +119,32 @@ enum Figure {
      * @param scale of the pen, because the outline has the same width around small and big figures
      */
     void draw(Pen p, AlertLevel level, float scale) {
+        draw(p, level, scale, 1, false);
+    }
+
+    /**
+     * @param tone 1 as bright as usual, 0 like the ground
+     * @param soft its place is rough: a pale edge around it and no clear lines in it
+     */
+    void draw(Pen p, AlertLevel level, float scale, float tone, boolean soft) {
         float outline = outline(level) / scale;
         around(p, 0xFF000000 | CarDrawing.GROUND, outline + HALO / scale);
         if (outline > 0) around(p, Marks.color(level), outline);
-        for (Part part : parts) part.draw(p, part.color, 0);
+        else if (soft) around(p, mix(CarDrawing.GROUND, BODY, tone * EDGE), HALO / scale);
+        for (Part part : parts) {
+            int color = soft && part.inside ? mix(part.color, BODY, BLUR) : part.color;
+            part.draw(p, tone < 1 ? mix(CarDrawing.GROUND, color, tone) : color, 0);
+        }
+    }
+
+    /** @param part 0 only the first colour, 1 only the second */
+    static int mix(int a, int b, float part) {
+        int sum = 0xFF;
+        for (int i = 16; i >= 0; i -= 8) {
+            int x = a >> i & 255;
+            sum = sum << 8 | Math.round(x + ((b >> i & 255) - x) * part);
+        }
+        return sum;
     }
 
     private void around(Pen p, int color, float more) {

@@ -13,6 +13,7 @@ import static org.junit.Assert.assertTrue;
 import com.hadesvault.radar.core.detect.Detection;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.detect.LensShape;
+import com.hadesvault.radar.core.detect.PostProcess;
 import com.hadesvault.radar.core.detect.Tracker;
 import com.hadesvault.radar.core.detect.WideView;
 import com.hadesvault.radar.core.source.Place;
@@ -236,6 +237,35 @@ public class AroundTest {
         around.followed(Place.RIGHT, tracker, 2600);
         assertSame(AroundThing.State.CARRIED, only(2600).state);
         assertEquals(0, around.read(2401 + Around.LOST_MS, out));
+    }
+
+    /** A calm view waits longer for its next look than a place is carried on. Its box is still on the picture, so it is still a thing. */
+    @Test
+    public void aThingStaysAsLongAsItsMark() {
+        Tracker tracker = new Tracker();
+        // In a driving car a box that does not move proves nothing.
+        around.speed(20, 0);
+        link(tracker, 4, 3, 0);
+        for (long ms = 200; ms <= 6000; ms += 200) {
+            around.speed(20, ms);
+            around.followed(Place.RIGHT, tracker, ms);
+            int n = around.read(ms, out);
+            if (ms <= 4800) {
+                assertEquals("at " + ms, 1, n);
+                assertTrue(out[0].marked(Place.RIGHT, tracker.tracks[0].id));
+            }
+            if (ms > Around.CARRY_MS + 200 && n == 1) assertFalse("an old place is rough", out[0].exact);
+        }
+        assertEquals("but not for ever", 0, around.read(6000, out));
+    }
+
+    @Test
+    public void withoutItsMarkAThingIsGoneAsBefore() {
+        Tracker tracker = new Tracker();
+        around.speed(0, 0);
+        link(tracker, 4, 3, 0);
+        assertEquals(1, around.read(Around.CARRY_MS, out));
+        assertEquals(0, around.read(Around.CARRY_MS + 1, out));
     }
 
     private void link(Tracker tracker, double x, double y, long ms) {
@@ -486,5 +516,72 @@ public class AroundTest {
             case FAR_RIGHT: return Lane.FAR_LEFT;
             default: return l;
         }
+    }
+
+    /** The drawing takes a box with a record only once, also a second box around the same thing. */
+    @Test
+    public void aRecordKnowsItsBoxesInEachView() {
+        Tracker front = new Tracker();
+        for (int i = 0; i < 2; i++) {
+            street.empty().with(Place.FRONT, Kind.CAR, 0, 7, 0.8f);
+            float[] b = Street.box(Place.FRONT, Kind.CAR, 0, 7);
+            street.with(Kind.VAN, 0.6f, b[0], b[1] + 0.12f, b[2], b[3]);
+            PostProcess post = street.look();
+            around.look(Place.FRONT, post, START, i * 300);
+            front.update(post, i * 300, 1500, START);
+            around.linked(Place.FRONT, post, front);
+        }
+        AroundThing t = only(300);
+        assertTrue(front.count > 0);
+        for (int i = 0; i < front.count; i++) assertTrue("box " + i, t.marked(Place.FRONT, front.tracks[i].id));
+        assertFalse("numbers count for one view", t.marked(Place.REAR, front.tracks[0].id));
+        assertFalse(t.marked(Place.FRONT, 999));
+    }
+
+    /** One picture that stands still says nothing about what the other cameras see. */
+    @Test
+    public void aViewWithoutPicturesTakesOnlyItsOwnThings() {
+        see(Place.FRONT, Kind.CAR, 0, 8, 1000);
+        street.empty().with(Place.REAR, Kind.CAR, 0, -8, 0.8f);
+        look(Place.REAR, 1000);
+        assertEquals(2, around.read(1000, out));
+        around.clear(Place.FRONT);
+        assertEquals(-8, only(1000).y, 1.5);
+        assertTrue(around.sees());
+    }
+
+    @Test
+    public void withoutMeasuredCamerasThereAreNoPlaces() {
+        Around none = new Around(CarCameras.first(), Traffic.UNKNOWN);
+        assertFalse(none.sees());
+        none.view(Place.FRONT, Street.view(Place.FRONT), false);
+        assertTrue(none.sees());
+        none.view(Place.FRONT, null, false);
+        assertFalse(none.sees());
+    }
+
+    /** A drawing needs no new picture while nothing in it would be different. */
+    @Test
+    public void theLookChangesOnlyWithSomethingToSee() {
+        assertEquals(0, around.look(1000));
+        around.speed(0, 0);
+        for (int i = 0; i < 6; i++) see(Place.FRONT, Kind.CAR, 0, 8, i * 300);
+        long first = around.look(1500);
+        assertNotEquals(0, first);
+        assertEquals("it stands", first, around.look(1550));
+        assertNotEquals("it fades without a look", first, around.look(2700));
+        street.empty();
+        look(Place.FRONT, 1800);
+        assertNotEquals("it fades sooner when it was not found", around.look(1900), around.look(2100));
+        assertEquals("it is gone", 0, around.look(9000));
+    }
+
+    /** In a bend the own way goes aside; the drawing shows the road straight. */
+    @Test
+    public void besideTheOwnWayAndBesideTheCarAreTheSameOnAStraightRoad() {
+        around.speed(36, 1000);
+        see(Place.FRONT, Kind.CAR, 3.4, 8, 1000);
+        AroundThing t = only(1000);
+        assertEquals(t.x, t.aside, 0.01);
     }
 }

@@ -29,7 +29,10 @@ public final class CarPainter {
 
     private final CanvasPen pen;
     private final CarDrawing drawing;
-    private final Things things = new Things();
+    private final Things sides = new Things();
+    /** For cameras that give places in metres. Made with the first of them. */
+    private Things placed;
+    private boolean metres;
     private final Paint copy = new Paint();
     private final boolean words;
     private float least;
@@ -71,8 +74,9 @@ public final class CarPainter {
      * @return true while something found is still on its way to its place, so that it should be drawn again soon
      */
     public boolean draw(Canvas c, int w, int h, CarState state, long now) {
-        if (stage == null || stage.width != w || stage.height != h) {
-            stage = new Stage(w, h, least, words);
+        if (stage == null || stage.width != w || stage.height != h || metres != (state.places != null)) {
+            metres = state.places != null;
+            stage = new Stage(w, h, least, words, metres);
             grounded = null;
         }
         if (!state.looksLike(grounded)) {
@@ -85,6 +89,8 @@ public final class CarPainter {
             grounded = state;
         }
         c.drawBitmap(ground, 0, 0, copy);
+        if (metres && placed == null) placed = new Placed();
+        Things things = metres ? placed : sides;
         things.update(state, stage, now);
         pen.on(c);
         CarDrawing.signal(pen, stage, state, now);

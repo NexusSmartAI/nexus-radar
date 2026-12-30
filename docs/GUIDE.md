@@ -146,7 +146,20 @@ The normal display of panel, widget and floating window: your car in the middle,
 | an amber or red cone, and the same colour around a figure | "Careful" or "Danger" at this side, because of that figure; the line below says it in words |
 | a crossed-out camera | Radar has no pictures at all |
 
-**The places are rough.** Radar guesses them from the picture; they are no distances. At most three things are drawn on each side, or two in a small window, the most urgent first.
+**With the picture of a 360 recorder** the drawing also shows the road, seen from above:
+
+| You see | It means |
+|---|---|
+| the brighter band under your car | your own lane, about 3.7 m wide. It is drawn straight, also in a bend, and does not follow painted lines |
+| a bright figure in the band | in your lane. Grey figures beside it are in other lanes or beside the road |
+| a figure on a pale patch with "?" (in a small widget only the patch) | Radar is not sure whether it is in your lane. Take it as if it were |
+| a white arrow at a vehicle | it comes towards you. Many oncoming vehicles get no arrow, so no arrow says nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
+| a figure with soft lines | its place is only rough |
+| a figure that fades | no camera sees it now |
+
+Close to your car the figures stand where they are; farther away the road is pressed together, so that 20 m have room. Vehicles are sometimes drawn in a wrong lane or not at all.
+
+**The places are rough.** Radar guesses them from the picture; they are no distances. Without a 360 recorder at most three things are drawn on each side, or two in a small window, the most urgent first.
 "+2" there means that two more were recognised.
 
 **Settings**, **Display** changes panel, widget and floating window to the camera pictures. On **Live**, tap **Show car** to see the car, and **Show pictures** to go back.

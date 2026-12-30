@@ -6,8 +6,11 @@ package com.hadesvault.radar.core;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.around.AroundThing;
 import com.hadesvault.radar.core.car.Situation;
 import com.hadesvault.radar.core.detect.Detection;
 import com.hadesvault.radar.core.detect.Detector;
@@ -1300,5 +1303,39 @@ public class EngineTest {
         }
         assertTrue(faults.toString(), faults.isEmpty());
         assertTrue("" + looks[0], looks[0] >= 40 && looks[0] <= 51);
+    }
+
+    /** From the answer of the detector to a place in metres, and only for cameras that were measured. */
+    @Test
+    public void theAnswersGiveAPlaceInMetres() {
+        EngineRig rig = new EngineRig(() -> now, looker::add, (ms, r) -> { });
+        looker.poll().run();
+        assertNotNull(rig.around());
+        rig.state(SourceState.RUNNING);
+        now = 1000;
+        AroundThing[] out = {new AroundThing(), new AroundThing(), new AroundThing()};
+        for (int i = 0; i < 4; i++) {
+            now += 300;
+            rig.picture(Place.FRONT, new Street(140 + i));
+            while (!looker.isEmpty()) looker.poll().run();
+        }
+        assertEquals("[]", rig.faults.toString());
+        assertEquals(1, rig.around().read(now, out));
+        assertEquals(Kind.PERSON, out[0].kind);
+        assertTrue("ahead: " + out[0].y, out[0].y > 2);
+        Scene front = rig.scene(Place.FRONT);
+        assertEquals(1, front.count);
+        assertTrue("the mark in the picture is the same person", out[0].marked(Place.FRONT, front.ids[0]));
+        rig.state(SourceState.LOST);
+        assertEquals("without pictures nothing is known", 0, rig.around().read(now, out));
+    }
+
+    @Test
+    public void otherCamerasGiveNoPlaceInMetres() {
+        Engine e = two(Place.FRONT);
+        SourceConfig c = new SourceConfig("cam:1");
+        c.place = Place.FRONT;
+        e.sources(Collections.singletonList(c));
+        assertNull(e.around());
     }
 }

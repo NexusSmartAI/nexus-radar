@@ -11,6 +11,8 @@ import com.hadesvault.radar.core.detect.Kind;
 final class Spot {
     /** The box; it belongs to the caller and is only valid during one look. */
     Detection from;
+    /** Another box of the same look around the same thing, or null. */
+    Detection also;
     Kind kind;
     float score;
     /** Middle of the thing, in metres from the middle of the car: to the right, and ahead. */
