@@ -350,7 +350,7 @@ leave out `prelabel`, and write "none" for the start weights in the model card.
 - `names`, learned from 811 things that were named by eye, mostly hard cases, and tested with other videos than it had learned from: 74 of 74 things that it surely called three-wheeler were some,
   but it was that sure of less than half of them; at the limit that `join` uses about nine of ten are right. Vans stay hard: 34 of 66 found.
 - Two sheets (12 strips) were corrected as a trial: 46 changes for 92 suggested boxes. So the suggestions alone are not good enough for training.
-- Run with torch 2.11, onnx 1.24, onnxruntime 1.32 and a laptop card with 6 GB: `start-weights`, `train`, `blend`, `to-onnx`, `measure` with the training and validation parts of the first round.
+- Run with torch 2.11, onnx 1.24, onnxruntime 1.32 and a laptop card with 6 GB: `start-weights`, `train`, `blend`, `to-onnx`, `calibrate`, `measure`, `predict` and `report`.
   An epoch of 2000 strips took 26 seconds with two trainings side by side, each with 0.7 GB on the card and a batch of 16.
 - Windows 11 slows programs without a window down. The steps switch this off for themselves (`full_speed`); else a training takes about eight times as long.
 - A trained model gives many people on foot a small score for a two-wheeler. With `YoloxOutput.WEAK` = 0.05 the app then calls half of the surely seen ones BICYCLE or MOTORCYCLE. With 0.3 for
@@ -360,5 +360,16 @@ leave out `prelabel`, and write "none" for the start weights in the model card.
   The cause was the blur: with the heads blurred as in the training the same model found 64 % of these people, with clear heads 6 %; the published one 13 and 30 %.
   Making the blurred fields smooth and putting others where nobody is did not help.
   The test parts were not used.
-- **Never run:** the window of `lanes`; labelImg; the import of an export from a car; `prelabel`; `predict`, `report` and `package` with a model of our own.
+- **Second round, the same strips with clear heads: better at finding, but still not good enough, so the published model stays.** One of four models was chosen on validation, where it passed the
+  whole rule, and was then measured once on the test parts. Near things seen and wrong boxes for 100 strips, published model and ours, each with the limits of the app:
+
+  | | On foot | Riders | Two-wheelers alone | Vehicles | Wrong boxes |
+  |---|---|---|---|---|---|
+  | Dusk, 170 strips | 24, 27 % | 16, 48 % | 5, 19 % | 22, 40 % | 20, **32** |
+  | Night, 197 strips | 7, 9 % | 14, 69 % | 1, 14 % | 9, 26 % | 24, 23 |
+  | Day, 134 strips of a drive that is also in the training | 10, 10 % | 61, 86 % | 10, 26 % | 42, 63 % | 34, **54** |
+
+  More wrong boxes at dusk and by day are against the rule. On validation there had been none, so 431 strips of so few drives are not enough to set how sure a model may be.
+  These test parts are used up: another round needs new drives for its test, and more drives for validation.
+- **Never run:** the window of `lanes`; labelImg; the import of an export from a car; `prelabel`; `package` with a model of our own.
 - The numbers for training length, learning rate and amount of pictures are estimates.
