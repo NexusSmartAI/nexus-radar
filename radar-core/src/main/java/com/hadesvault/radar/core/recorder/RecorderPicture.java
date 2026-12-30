@@ -15,6 +15,7 @@ public final class RecorderPicture {
     private long takenMs;
     private int waiting;
     private IOException fault;
+    private volatile boolean over;
 
     void set(Decoder decoder, int width, int height, long takenMs, int waiting) {
         this.waiting = waiting;
@@ -29,6 +30,16 @@ public final class RecorderPicture {
     void end() {
         decoder = null;
         yuv = null;
+    }
+
+    /** Any thread: its recorder is closed. */
+    void close() {
+        over = true;
+    }
+
+    /** The thread that hands it over has hung and came back, and another one does its work now. Nobody may read it any more. */
+    public boolean over() {
+        return over;
     }
 
     /** Why the picture could not be read, or null. The one who wanted to see it has only got an ordinary fault. */

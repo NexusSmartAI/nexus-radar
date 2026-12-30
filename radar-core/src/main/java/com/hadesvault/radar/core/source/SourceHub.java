@@ -52,7 +52,7 @@ public final class SourceHub {
             return false;
         }
 
-        /** After {@link #wants}: a picture that {@link #onFrame} has already had, but the detector has not. Thread of the source. */
+        /** After {@link #wants}: a picture that {@link #onFrame} has already had, but not everybody who waits for it. Thread of the source. */
         default void onWanted(String id, RawFrame frame) {
         }
     }
@@ -204,7 +204,6 @@ public final class SourceHub {
             plan.retry(id, now());
         } else if (id.startsWith(SourceConfig.RECORDER)) {
             closeRecorder();
-            for (Entry e : views) e.view = new ViewFrame(e.config.place);
             applyRecorder();
         } else {
             screenFailed = false;
@@ -491,6 +490,11 @@ public final class SourceHub {
             recorderState = SourceState.OPENING;
             recorder = new RecorderLink(context, new RecorderLink.Listener() {
                 @Override
+                public void onBegin() {
+                    for (Entry e : views) e.view = new ViewFrame(e.config.place);
+                }
+
+                @Override
                 public void onRecorder(SourceState state) {
                     recorderState = state;
                     for (Entry e : views) if (e.state != state) tell(e, state);
@@ -530,6 +534,7 @@ public final class SourceHub {
     private void onRecorded(RecorderPicture picture) {
         Stats.get().decoder(picture.waiting());
         for (Entry e : views) {
+            if (picture.over()) return;
             Stats.get().picture(e.config.id);
             if (!due(e, now(), picture.takenMs())) continue;
             ViewFrame view = e.view;
@@ -546,9 +551,10 @@ public final class SourceHub {
         }
     }
 
-    /** The detector is quicker than the pictures: it goes on with a view that it has not looked at in the last one. */
+    /** The pictures come in groups: detector and marks go on with a view that they have not looked at in the last one. */
     private void onAgain(RecorderPicture picture) {
         for (Entry e : views) {
+            if (picture.over()) return;
             if (!e.gate.due(now(), true) || !listener.wants(e.config.id, picture.takenMs())) continue;
             ViewFrame view = e.view;
             view.set(picture, e.config.mirror);

@@ -29,7 +29,7 @@ final class ClosingIn implements Feature {
             AlertLevel level = t.confirmed && t.kind.moves() && Boxes.onTheWay(t, zone) && Boxes.size(t) >= Thresholds.CLOSING_MIN_SIZE
                     && straightAt(t, m) ? level(t, s.motion.kmh) : AlertLevel.NONE;
             if (!m.lasts(level != AlertLevel.NONE, s.now, Thresholds.CLOSING_HOLD_MS)) continue;
-            t.raise(level);
+            t.raise(id(), level);
             out.add(level, t.kind, t.id);
         }
     }

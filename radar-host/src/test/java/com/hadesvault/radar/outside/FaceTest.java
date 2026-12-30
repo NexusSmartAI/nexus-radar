@@ -19,5 +19,6 @@ public class FaceTest {
         assertEquals(Notices.Face.RUNNING, Notices.Face.of(Outage.State.NONE, false));
         assertEquals(Notices.Face.NO_PICTURES, Notices.Face.of(Outage.State.NO_PICTURES, true));
         assertEquals(Notices.Face.NO_PICTURES, Notices.Face.of(Outage.State.NO_PICTURES, false));
+        assertEquals("it tries again", Notices.Face.NOT_WATCHED, Notices.Face.of(Outage.State.NOT_WATCHED, true));
     }
 }

@@ -28,6 +28,7 @@ final class Notices {
         SETTING_UP(R.string.outside_setting_up, R.string.outside_setting_up_text),
         STARTING(R.string.outside_starting, R.string.outside_starting_text),
         NO_PICTURES(R.string.outside_blind, R.string.outside_blind_text),
+        NOT_WATCHED(R.string.title_no_side, R.string.outside_unwatched_text),
         RUNNING(R.string.outside_running, R.string.outside_running_text);
 
         final int title;
@@ -44,7 +45,8 @@ final class Notices {
 
         /** @param starting not every side has had an answer yet */
         static Face of(Outage.State outage, boolean starting) {
-            return outage == Outage.State.NO_PICTURES ? NO_PICTURES : starting ? STARTING : RUNNING;
+            if (outage == Outage.State.NO_PICTURES) return NO_PICTURES;
+            return outage == Outage.State.NOT_WATCHED ? NOT_WATCHED : starting ? STARTING : RUNNING;
         }
     }
 
@@ -55,6 +57,12 @@ final class Notices {
     static void change(Context c, Face face) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
         if (m != null) m.notify(RUNNING, running(c, face));
+    }
+
+    /** Radar is over. Android can leave the notification there when its words were changed in the last moment. */
+    static void stopped(Context c) {
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        if (m != null) m.cancel(RUNNING);
     }
 
     static Notification running(Context c, Face face) {

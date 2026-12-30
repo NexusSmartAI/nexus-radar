@@ -64,6 +64,18 @@ public final class Scene {
         if (other) changes++;
     }
 
+    /** Only the levels of the things in it have changed; the places stay. */
+    synchronized void levels(Tracker tracker) {
+        for (int i = 0; i < count; i++) {
+            for (int k = 0; k < tracker.count; k++) {
+                Track t = tracker.tracks[k];
+                if (t.id != ids[i] || t.level == levels[i]) continue;
+                levels[i] = t.level;
+                changes++;
+            }
+        }
+    }
+
     /** Grows with each change that can be seen. So a surface that is slow to draw can leave out a picture that would be the same. */
     public synchronized long changes() {
         return changes;

@@ -24,6 +24,7 @@ import com.hadesvault.radar.Names;
 import com.hadesvault.radar.RadarNeeds;
 import com.hadesvault.radar.host.R;
 import com.hadesvault.radar.Watched;
+import com.hadesvault.radar.core.Outage;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -354,7 +355,7 @@ final class LivePage extends Page {
 
     /** What the car asks for. The choice of the driver on this page counts where the player cannot tell it. */
     private static Place wanted(RadarState s) {
-        return s.motion.choice == Motion.Choice.REVERSING ? Place.REAR : MainActivity.host().wantedView(s.turn);
+        return s.motion.choice == Motion.Choice.REVERSING ? Place.REAR : MainActivity.host().wantedView();
     }
 
     private void follow(RadarState s) {
@@ -554,7 +555,7 @@ final class LivePage extends Page {
         Watched watched = Watched.of(s);
         Look.set(title, alert ? Names.of(a, s.alert, s)
                 : s.running ? Names.title(a, watched) : a.getString(R.string.main_not_running));
-        boolean none = s.running && watched.title() == Watched.Title.NO_PICTURES;
+        boolean none = s.running && watched.lost() && !(alert && s.outage == Outage.State.NOT_WATCHED);
         if (none) {
             String what = Names.help(a, s);
             Look.set(lost, what.isEmpty() ? Names.title(a, watched) : Names.title(a, watched) + '\n' + what);

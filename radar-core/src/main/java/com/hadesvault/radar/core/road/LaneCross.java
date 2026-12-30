@@ -9,7 +9,7 @@ import com.hadesvault.radar.core.source.Place;
 
 /**
  * Whether the car runs over a line of its lane. One line is enough, but the car must have been well away from it for a while.
- * With the turn signal to that side, and shortly after it, the driver wants it. Lengths as in {@link GroundView}.
+ * With the turn signal on, and shortly after it, the driver wants it. Lengths as in {@link GroundView}.
  */
 final class LaneCross {
     /** From the middle of the car: well inside of the lane, and the wheel at the line. The car is about 2.6 wide. */

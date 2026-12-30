@@ -4,7 +4,6 @@
  */
 package com.hadesvault.radar.core;
 
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.detect.ModelFile;
 import com.hadesvault.radar.core.feature.Alert;
 import com.hadesvault.radar.core.feature.FeatureId;
@@ -28,8 +27,6 @@ public final class RadarState {
     /** One entry for each feature. */
     public final Map<FeatureId, FeatureStatus> features;
     public final Motion motion;
-    /** The turn signal, as far as the player tells it. LEFT and RIGHT only when the side is surely known. */
-    public final Turn turn;
     /**
      * Another app has taken a camera or uses one since the start, or the car drives backwards. Do not cover the screen: the
      * reversing view may be there.
@@ -39,11 +36,11 @@ public final class RadarState {
     public final boolean soundFailed;
     /** No camera is set up, so there is nothing to start. */
     public final boolean nothingSetUp;
-    /** NO_PICTURES: the recorder gives no picture, so no side of the car is watched now. */
+    /** Whether no side of the car is watched now, and why. */
     public final Outage.State outage;
 
     RadarState(boolean running, boolean settingUp, List<SourceView> sources, ModelFile.Status model, Alert alert,
-            Map<FeatureId, FeatureStatus> features, Motion motion, Turn turn, boolean otherApp, boolean soundFailed,
+            Map<FeatureId, FeatureStatus> features, Motion motion, boolean otherApp, boolean soundFailed,
             boolean nothingSetUp, Outage.State outage) {
         this.running = running;
         this.settingUp = settingUp;
@@ -52,7 +49,6 @@ public final class RadarState {
         this.alert = alert;
         this.features = Collections.unmodifiableMap(features);
         this.motion = motion;
-        this.turn = turn;
         this.otherApp = otherApp;
         this.soundFailed = soundFailed;
         this.nothingSetUp = nothingSetUp;
@@ -61,7 +57,7 @@ public final class RadarState {
 
     /** Not every side has had its first answer since the start, so nobody may say that Radar is running. */
     public boolean starting() {
-        if (!running || settingUp || outage == Outage.State.NO_PICTURES) return false;
+        if (!running || settingUp || outage.out()) return false;
         for (SourceView s : sources) {
             if (s.banner == Banner.OPENING || s.banner == Banner.STARTING) return true;
         }

@@ -85,16 +85,27 @@ public final class Engine {
     private static final long SPARE_MS = 30;
     /** Cameras can give so few pictures that the detector would miss the right one by waiting for it. */
     private static final long MOST_APART_MS = 300;
+    /**
+     * A detector that has worked is opened again so long after it failed. Not for ever: what fails each time would only cost the
+     * player time. One that never worked is not tried again at all.
+     */
+    static final long[] REOPEN_MS = {10_000, 30_000, 120_000, 600_000};
+    /** After it has worked for so long again, the tries begin anew. */
+    private static final long GOOD_MS = 10 * 60_000;
     /** So long a thing stays at least without a new look. What cannot be followed goes at once, so this leaves few marks at a wrong place. */
     private static final long KEEP_MS = 1200;
     /** From this size on a thing that gets bigger quickly counts as coming, and a vehicle as close beside the car. Shares of the picture. */
     private static final float COMING_SIZE = 0.12f, BESIDE_SIZE = 0.2f;
+    /** So many times as long as an answer is of use: then the view does not only wait, something is broken. */
+    private static final int BROKEN = 3;
     /** The time between two looks is not always the same. */
     private static final long ANSWER_MS = 150;
     /** The same before the pace is known. */
     private static final long FIRST_KEEP_MS = 1500;
-    /** After a longer gap two pictures cannot be compared. */
-    private static final long FOLLOW_MS = 1000;
+    /** An answer about an older picture says nothing about now: the look was very slow, or the player has slept meanwhile. */
+    static final long ANSWER_MOST_MS = 3000;
+    /** Nor does a picture that comes so late. The loop of the recorder hands over none above 1 s; reading four views takes some time too. */
+    static final long OLD_MS = 1500;
 
     /** SWITCHED_OFF: the library ended the app the last time, see ModelGuard. */
     public enum State { LOADING, READY, FAILED, SWITCHED_OFF }
@@ -144,6 +155,10 @@ public final class Engine {
 
         /** What is followed now, after each look. Worker thread, and only during the call. @param placedMs time of the picture that the places belong to */
         default void onTracks(SourceConfig view, Tracker things, LabelMap labels, long placedMs, long now) {
+        }
+
+        /** The marks of this view go on with a new grey picture. Worker thread. @param gapMs since the one before, 0 at the first */
+        default void onGrey(SourceConfig view, long gapMs) {
         }
 
         /** One look for the lines of the lane is over. Worker thread. */
@@ -231,6 +246,17 @@ public final class Engine {
         }
     }
 
+    /** One grey picture for the worker. Who owns it: see {@link GreyStore}. */
+    private final class Plain {
+        final byte[] grey = new byte[Sight.GREY_W * Sight.GREY_H];
+        final Runnable step = () -> step(this);
+        Slot slot;
+        /** When it was taken, 0 when not known, when it came, and how long reading it took. */
+        long taken;
+        long came;
+        long readMs;
+    }
+
     /** Everything about one source. */
     private static final class Slot {
         final SourceConfig config;
@@ -242,6 +268,10 @@ public final class Engine {
         final AnswerWatch answers = new AnswerWatch();
         /** Time of the picture of the last look, 0 when not known: the detector never looks twice at the same one. */
         volatile long lookedTaken;
+        /** The same for the last grey picture. */
+        volatile long greyedTaken;
+        /** The same for the newest one that was here. */
+        volatile long cameTaken;
         /** When the last picture came, and the usual time between two. */
         volatile long cameMs;
         volatile float apartMs;
@@ -258,10 +288,11 @@ public final class Engine {
         /** One look for the lines; always the same object, so that none is made for a picture. */
         Runnable roadLook;
         final Stir stir = new Stir();
-        /** The newest grey picture of this source, that the places of the objects belong to. */
+        /** The newest grey picture of this source, that the places of the objects belong to, and when it was taken, as well as that is known. */
         byte[] grey;
-        long greyMs;
         long greyTaken;
+        /** When the marks went on with a picture the last time. */
+        long steppedMs;
         /** Features that may look now; the others start fresh when they may again. */
         final Set<FeatureId> looking = EnumSet.noneOf(FeatureId.class);
 
@@ -287,18 +318,22 @@ public final class Engine {
     private final LookStore<Shot> store = new LookStore<>(Shot::new);
     private final Alarm alarm;
     private final AtomicBoolean alarmed = new AtomicBoolean();
-    private final AtomicBoolean busy = new AtomicBoolean();
+    private final GreyStore<Plain> greys = new GreyStore<>(Plain::new);
     private final AtomicBoolean ticking = new AtomicBoolean();
-    private final Runnable step = this::step;
     private final Runnable look = this::look;
     private final Runnable wake = this::wake;
     private final Runnable reshape = this::reshape;
     private final Runnable tick = this::onTick;
+    private final Runnable reopen = this::reopen;
 
     private volatile Slot[] slots = {};
     /** Null without a detector. */
     private volatile State state;
     private volatile LabelMap labels;
+    private volatile Opener opener;
+    /** The detector has given an answer. */
+    private volatile boolean worked;
+    private volatile long failedMs;
     private volatile boolean closed;
     private volatile Motion motion = Motion.UNKNOWN;
     private volatile float minScore = 0.5f;
@@ -307,11 +342,6 @@ public final class Engine {
     private volatile Alert alert = Alert.NONE;
     private final Object toneLock = new Object();
     private AlertLevel tone = AlertLevel.NONE;
-
-    // The picture buffers belong to the thread that has set busy, and then to its step.
-    private final byte[] grey = new byte[Sight.GREY_W * Sight.GREY_H];
-    private Slot current;
-    private long currentTaken;
 
     /** Null before the network is open. */
     private volatile Shape shape;
@@ -336,6 +366,8 @@ public final class Engine {
     private volatile String way = "";
 
     // Worker only.
+    /** So often it was opened again. */
+    private int reopened;
     private long tickedMs;
     /** Start of the look that the time belongs to. */
     private long hungLook;
@@ -383,7 +415,8 @@ public final class Engine {
     /** At most once. Without this call only the plain features work. */
     void detector(LabelMap labels, Opener opener) {
         state = State.LOADING;
-        looker.execute(() -> load(labels, opener));
+        this.opener = opener;
+        looker.execute(() -> load(labels));
     }
 
     /** Instead of {@link #detector}: detection stays off until the user wants to try it again. */
@@ -555,6 +588,17 @@ public final class Engine {
         return false;
     }
 
+    /** Any thread. The detection really watches at least one view. */
+    boolean watches() {
+        if (state != State.READY) return false;
+        for (Slot s : slots) if (watched(s)) return true;
+        return false;
+    }
+
+    private boolean watched(Slot s) {
+        return s.state == SourceState.RUNNING && flow(s) == StallWatch.State.RUNNING;
+    }
+
     private boolean onlyRecorder() {
         for (Slot s : slots) if (!s.config.isRecorder()) return false;
         return slots.length > 0;
@@ -576,7 +620,7 @@ public final class Engine {
         long ms = keepMs();
         for (Slot s : slots) {
             String id = s.config.id;
-            s.watch.resultLimit(Math.max(ms, Math.max((AnswerWatch.STALL + 1) * plan.usefulMs(id), 2 * plan.gapMs(id))));
+            s.watch.resultLimit(Math.max(ms, Math.max(BROKEN * plan.usefulMs(id), 2 * plan.gapMs(id))));
         }
     }
 
@@ -599,45 +643,72 @@ public final class Engine {
     }
 
     /**
-     * Source thread. Whether the detector waits for a picture of this view, so that it must not be left out to spare work.
+     * Source thread. Whether the detector or the marks wait for this picture, so that it must not be left out to spare work.
      *
      * @param takenMs time of the picture, 0 when not known
      */
     boolean wants(String id, long takenMs) {
         Slot s = find(slots, id);
-        if (closed || s == null || state != State.READY) return false;
         long now = clock.getAsLong();
+        if (closed || s == null || old(takenMs, now)) return false;
+        if (greyWaits(s, id, takenMs, now)) return true;
+        if (state != State.READY) return false;
         // Before the first offer the plan does not know the view.
         return (takenMs == 0 || takenMs != s.lookedTaken) && soon(s, now) && plan.next(id, now)
                 && store.wants(s, takenMs > 0 ? takenMs : now, now);
     }
 
+    /**
+     * The views of the recorder come all at once, and the worker takes one after the other. So the last picture goes on to serve
+     * the marks of each view that did not have its turn yet.
+     */
+    private boolean greyWaits(Slot s, String id, long takenMs, long now) {
+        return plain && takenMs > 0 && takenMs != s.greyedTaken && greys.idle(now) && turns.open(id, now);
+    }
+
+    /** A thread that has hung in the player's own code comes back with a picture from before. */
+    private static boolean old(long takenMs, long now) {
+        return takenMs > 0 && now - takenMs > OLD_MS;
+    }
+
     /** Source thread. @return false when the picture was dropped */
     boolean offer(String id, RawFrame frame) {
         Slot s = find(slots, id);
-        if (closed || s == null) return false;
         long now = clock.getAsLong();
-        s.watch.frame(now);
-        if (s.cameMs != 0) s.apartMs += (Math.min(MOST_APART_MS, now - s.cameMs) - s.apartMs) * 0.2f;
-        s.cameMs = now;
+        if (closed || s == null || old(frame.takenMs(), now)) return false;
+        came(s, id, frame.takenMs(), now);
         boolean ready = state == State.READY;
         boolean grey = plain;
-        // Also while busy, otherwise one source could always come first.
-        if (grey) turns.offered(id, now);
-        if (ready) plan.offered(id, s.config.place, now);
         // Asked before the plain part of this same picture makes it busy, else the lines would lose each picture that both want.
-        boolean idle = !busy.get();
+        boolean idle = greys.idle(now);
         // With a new thing in the picture the detector may look sooner, so the plain part comes first.
-        boolean taken = grey && plainOffer(s, id, frame, now);
+        boolean taken = grey && greyOffer(s, id, frame, now);
         taken |= ready && lookOffer(s, id, frame, now);
         // Last, so that nothing else waits for it.
         return grey && s.road != null && idle && roadOffer(s, frame, now) || taken;
     }
 
-    /** Source thread. The last picture of this view once more, only for the detector. @return false when it is not needed */
+    /** A new picture of this view is there. */
+    private void came(Slot s, String id, long taken, long now) {
+        s.watch.frame(now);
+        if (s.cameMs != 0) s.apartMs += (Math.min(MOST_APART_MS, now - s.cameMs) - s.apartMs) * 0.2f;
+        s.cameMs = now;
+        s.cameTaken = taken;
+        // Also while busy, otherwise one source could always come first.
+        if (plain) turns.offered(id, now);
+        if (state == State.READY) plan.offered(id, s.config.place, now);
+    }
+
+    /** Source thread. The last picture of this view once more, for what it did not serve yet. @return false when it is not needed */
     boolean again(String id, RawFrame frame) {
         Slot s = find(slots, id);
-        return !closed && s != null && state == State.READY && lookOffer(s, id, frame, clock.getAsLong());
+        long now = clock.getAsLong();
+        long at = frame.takenMs();
+        if (closed || s == null || old(at, now)) return false;
+        // Handing over has cost so much that this one was left out before.
+        if (at > 0 && at != s.cameTaken) came(s, id, at, now);
+        boolean taken = greyWaits(s, id, at, now) && greyOffer(s, id, frame, now);
+        return state == State.READY && lookOffer(s, id, frame, now) || taken;
     }
 
     /** Only when the worker was idle as the picture came: of all looks this one matters least. */
@@ -667,15 +738,25 @@ public final class Engine {
         }
     }
 
-    private boolean plainOffer(Slot s, String id, RawFrame frame, long now) {
-        if (!busy.compareAndSet(false, true)) return false;
+    private boolean greyOffer(Slot s, String id, RawFrame frame, long now) {
+        Plain p = greys.fill(now);
+        if (p == null) return false;
+        boolean due = false;
         boolean handed = false;
         try {
-            if (!turns.due(id, now)) return false;
-            frame.grey(grey, Sight.GREY_W, Sight.GREY_H);
-            currentTaken = frame.takenMs();
-            current = s;
-            worker.execute(step);
+            due = turns.due(id, now);
+            if (!due) return false;
+            s.greyedTaken = frame.takenMs(); // Also when it cannot be read.
+            frame.grey(p.grey, Sight.GREY_W, Sight.GREY_H);
+            p.slot = s;
+            p.taken = frame.takenMs();
+            p.came = now;
+            p.readMs = Nap.took(now, clock.getAsLong(), 0);
+            if (!greys.hand(p)) {
+                due = false; // It has hung. Such a time says nothing about the pace, and others have had their turn since.
+                return false;
+            }
+            worker.execute(p.step);
             handed = true;
             return true;
         } catch (RejectedExecutionException e) {
@@ -684,7 +765,8 @@ public final class Engine {
             listener.onFault("frame", e);
             return false;
         } finally {
-            if (!handed) busy.set(false);
+            if (!handed) greys.free(p);
+            if (due && !handed) turns.finished(now, clock.getAsLong());
         }
     }
 
@@ -705,6 +787,7 @@ public final class Engine {
             ready = true;
             fillMs += (Nap.took(now, clock.getAsLong(), fillMs) - fillMs) * 0.2f;
         } catch (RuntimeException e) {
+            plan.failed(id, now);
             listener.onFault("frame", e);
         } finally {
             if (ready) store.ready(shot);
@@ -803,11 +886,14 @@ public final class Engine {
 
     // --- Thread of the detector.
 
-    private void load(LabelMap labels, Opener opener) {
+    private void load(LabelMap labels) {
         if (closed) return;
         try {
+            closeQuietly(detector); // One that has hung and came back.
+            detector = null;
             detector = opener.open();
             sizes(strips());
+            failures = 0;
             this.labels = labels;
             readyMs = clock.getAsLong();
             state = State.READY;
@@ -816,6 +902,11 @@ public final class Engine {
             fail(e);
         }
         listener.onChange();
+    }
+
+    /** Until the first answer everything goes on to say that nothing is watched. */
+    private void reopen() {
+        if (state == State.FAILED) load(labels);
     }
 
     private void sizes(boolean strips) throws DetectorException {
@@ -852,6 +943,7 @@ public final class Engine {
             detector.calm(start - readyMs >= CALM_MS && !backwards());
             shot.count = detector.detect(shot.rgb, shot.width, shot.height, shot.raw);
             failures = 0;
+            worked = true;
             way = detector.way();
             // Before the answer is handed over: it can be worked on before this thread goes on.
             finished(shot);
@@ -889,14 +981,17 @@ public final class Engine {
     // --- Worker.
 
     /** One grey picture: frozen, places of the known objects, plain features. */
-    private void step() {
-        Slot s = current;
+    private void step(Plain p) {
+        Slot s = p.slot;
+        byte[] grey = p.grey;
         long start = clock.getAsLong();
         try {
-            if (closed || s.gone) return;
+            if (closed || s.gone || start - p.came > STALE_MS) return;
+            listener.onGrey(s.config, s.steppedMs == 0 ? 0 : start - s.steppedMs);
+            s.steppedMs = start;
             boolean was = s.frozen.frozen();
             boolean frozen = s.frozen.look(grey, start, motion);
-            boolean changed = follow(s, start);
+            boolean changed = follow(s, p, start);
             if (s.stir.look(grey, start) && !motion.moving()) plan.moved(s.config.id, start);
             plan.still(s.config.id, s.stir.still());
             sight.objects = null;
@@ -917,21 +1012,28 @@ public final class Engine {
             // Mostly nothing is new; the tick tells the rest.
             if (changed || frozen != was || alert != before) listener.onChange();
         } finally {
-            turns.finished(start, clock.getAsLong());
-            busy.set(false);
+            turns.finished(start - p.readMs, clock.getAsLong());
+            greys.free(p);
         }
     }
 
     /** The known objects go on with the picture; those that were not seen for long are forgotten. @return true when there are or were any */
-    private boolean follow(Slot s, long now) {
+    private boolean follow(Slot s, Plain p, long now) {
         boolean had = s.tracker.count > 0;
-        if (s.grey == null) s.grey = new byte[grey.length];
-        else if (had && now - s.greyMs <= FOLLOW_MS) mover.move(s.grey, grey, s.tracker);
-        System.arraycopy(grey, 0, s.grey, 0, grey.length);
-        s.greyMs = now;
-        s.greyTaken = currentTaken > 0 ? currentTaken : now;
+        place(s, p.grey, p.taken > 0 ? p.taken : now);
         s.tracker.forget(now, keepMs(s));
         return had;
+    }
+
+    /**
+     * The places of the known objects belong to this picture from now on. Also after a long gap: what stands there still is found
+     * again, and anything else is lost, which is better than a mark at its old place.
+     */
+    private void place(Slot s, byte[] grey, long taken) {
+        if (s.grey == null) s.grey = new byte[grey.length];
+        else mover.move(s.grey, grey, s.tracker);
+        System.arraycopy(grey, 0, s.grey, 0, grey.length);
+        s.greyTaken = taken;
     }
 
     /** The detector has looked at one picture. */
@@ -942,28 +1044,33 @@ public final class Engine {
         try {
             if (closed || s.gone || state != State.READY) return;
             long now = clock.getAsLong();
+            if (now - shot.came > ANSWER_MOST_MS) return;
             float start = minScore - (wide == null ? 0 : STRAIGHT_BONUS);
             post.run(shot.raw, shot.count, labels, Math.max(LEAST_SCORE, start - KNOWN_BONUS), wide,
                     (float) shot.width / shot.height);
             if (post.has(Kind.OBJECT)) InTheWay.keep(post, wide, s.config.zone());
             if (wide != null) straighten(wide);
-            // The answer belongs to the picture of the look; meanwhile newer ones have come.
-            boolean newer = shot.hasGrey && s.grey != null && s.greyMs >= now - FOLLOW_MS;
             // Before the lost ones are left out: a vehicle that has just gone past was close all the same.
             for (int i = 0; i < post.count; i++) {
                 Detection d = post.found[i];
                 boolean beside = post.kinds[i].rolls() && d.score >= start && (d.bottom - d.top) * post.kinds[i].sizeFactor >= BESIDE_SIZE;
                 if (beside) situations.close(s.config.place, now);
             }
-            if (newer) mover.move(shot.grey, s.grey, post);
-            if (shot.hasGrey) s.stir.looked(shot.grey);
+            // The answer belongs to the picture of the look. Mostly newer ones have come meanwhile, else the marks go on with this one.
+            long placed = shot.taken > 0 ? shot.taken : shot.came;
+            if (shot.hasGrey) {
+                if (s.grey != null && s.greyTaken >= placed) mover.move(shot.grey, s.grey, post);
+                else place(s, shot.grey, placed);
+                placed = s.greyTaken;
+                s.stir.looked(shot.grey);
+            }
             long gap = s.answeredMs == 0 ? 0 : now - s.answeredMs;
             pace(s, shot, now);
             s.tracker.update(post, shot.came, s.keepMs, start);
             boolean close = false;
             for (int i = 0; i < s.tracker.count; i++) {
                 Track t = s.tracker.tracks[i];
-                t.level = AlertLevel.NONE;
+                t.calm();
                 if (!t.matched || !t.kind.moves()) continue;
                 float size = t.height() * t.kind.sizeFactor;
                 close |= size >= Thresholds.MEDIUM || t.confirmed && size >= COMING_SIZE && t.growth >= Thresholds.SLOW_GROWTH;
@@ -972,7 +1079,7 @@ public final class Engine {
             plan.found(s.config.id, close);
             boolean frozen = s.frozen.frozen();
             sight.objects = s.tracker;
-            sight.grey = newer ? s.grey : shot.hasGrey ? shot.grey : null;
+            sight.grey = shot.hasGrey ? s.grey : null;
             for (Feature f : features) {
                 if (f.onTick() || !f.id().model) continue;
                 if (frozen) rest(f, s);
@@ -980,13 +1087,13 @@ public final class Engine {
             }
             if (closed || s.gone) return;
             if (frozen) s.scene.clear();
-            else s.scene.fill(s.tracker, newer ? s.greyTaken : shot.taken > 0 ? shot.taken : now);
+            else s.scene.fill(s.tracker, placed);
             s.watch.result(now);
             used = true;
             listener.onLook(s.config, way, shot.runMs, shot.taken, now);
             listener.onTimes(s.config, shot.taken > 0 ? shot.beganMs - shot.taken : -1, shot.beganMs - shot.came, shot.idleMs,
                     now - shot.endedMs, gap);
-            if (!frozen) listener.onTracks(s.config, s.tracker, labels, newer ? s.greyTaken : shot.taken > 0 ? shot.taken : now, now);
+            if (!frozen) listener.onTracks(s.config, s.tracker, labels, placed, now);
             alert(now);
             listener.onChange();
         } catch (RuntimeException e) {
@@ -1010,7 +1117,7 @@ public final class Engine {
      * look to the next, and when that takes too long, the user must know it.
      */
     private void pace(Slot s, Shot shot, long now) {
-        s.answers.answer(now, plan.usefulMs(s.config.id));
+        s.answers.answer(now, plan.usefulMs(s.config.id), plan.lateMs(s.config.id));
         s.answeredMs = now;
         s.lookRunMs = shot.runMs;
         s.keepMs = keepMs(s);
@@ -1038,11 +1145,13 @@ public final class Engine {
         long passed = Math.min(TICK_MOST_MS, now - tickedMs);
         tickedMs = now;
         if (hangs(passed) && state == State.READY) {
+            failedMs = now;
             state = State.FAILED;
             for (Slot s : slots) s.scene.clear();
             listener.onFault("detector_hangs", null);
             listener.onChange();
         }
+        openAgain(now);
         blind = onlyRecorder() && !pictures();
         sight.objects = null;
         sight.grey = null;
@@ -1056,11 +1165,24 @@ public final class Engine {
         alert(now);
         if (alert != before) listener.onChange();
         for (Slot s : slots) {
-            listener.onWatched(s.config, s.state == SourceState.RUNNING && flow(s) == StallWatch.State.RUNNING && state == State.READY, passed);
+            listener.onWatched(s.config, state == State.READY && watched(s), passed);
         }
         listener.onSituation(situation(now), passed);
         // Every end of a rest has its alarm; this one is for an alarm that does not come.
         go();
+    }
+
+    /** After a hanging look this waits behind it: when that never ends, nothing more can be done in this process. */
+    private void openAgain(long now) {
+        if (state == State.READY && reopened > 0 && now - readyMs > GOOD_MS) reopened = 0;
+        if (state != State.FAILED || !worked || reopened == REOPEN_MS.length || now - failedMs < REOPEN_MS[reopened]) return;
+        reopened++;
+        failedMs = now;
+        try {
+            looker.execute(reopen);
+        } catch (RejectedExecutionException e) {
+            // Closed in this moment.
+        }
     }
 
     /** Adds up the time of the present look from tick to tick, because a player that sleeps for hours in the middle of one is no fault. */
@@ -1085,8 +1207,16 @@ public final class Engine {
 
     private void rest(Feature f, Slot s) {
         if (!s.looking.remove(f.id())) return;
-        arbiter.drop(f.id(), s.config.id);
+        drop(f.id(), s);
         reset(f, s.config.id);
+    }
+
+    /** Colour means an alert and nothing else, so it goes at once, and not only with the next answer. */
+    private void drop(FeatureId f, Slot s) {
+        arbiter.drop(f, s.config.id);
+        if (!s.tracker.calm(f)) return;
+        s.scene.levels(s.tracker);
+        listener.onChange();
     }
 
     private void look(Feature f, Slot s, long now) {
@@ -1108,7 +1238,7 @@ public final class Engine {
             f.look(sight, arbiter);
             featureFailures[id.ordinal()] = 0;
         } catch (RuntimeException e) {
-            arbiter.drop(id, s.config.id);
+            drop(id, s);
             listener.onFault("feature_" + id, e);
             if (++featureFailures[id.ordinal()] < MAX_FAILURES) return;
             Set<FeatureId> more = EnumSet.copyOf(broken);
@@ -1134,8 +1264,9 @@ public final class Engine {
         }
     }
 
-    /** No second try: a broken model would only cost time and hide the truth. */
+    /** See {@link #REOPEN_MS} for what comes then. */
     private void fail(Throwable t) {
+        failedMs = clock.getAsLong();
         state = State.FAILED;
         for (Slot s : slots) s.scene.clear();
         Detector d = detector;

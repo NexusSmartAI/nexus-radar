@@ -30,7 +30,7 @@ final class DoorOpening implements Feature {
             if (!memory.of(s.source.id, t, s.keepMs).lasts(comes, s.now, Thresholds.DOOR_HOLD_MS)) continue;
             AlertLevel level = !parking ? AlertLevel.NOTICE
                     : t.growth >= Thresholds.FAST_GROWTH && size >= Thresholds.MEDIUM ? AlertLevel.DANGER : AlertLevel.WARNING;
-            t.raise(level);
+            t.raise(id(), level);
             out.add(level, t.kind, t.id);
         }
     }

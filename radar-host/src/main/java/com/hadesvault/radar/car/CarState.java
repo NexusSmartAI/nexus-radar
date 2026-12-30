@@ -8,7 +8,6 @@ import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.Watched;
 import com.hadesvault.radar.core.Outage;
 import com.hadesvault.radar.core.Scene;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
 
@@ -29,18 +28,31 @@ public final class CarState {
         final Watch watch;
         /** Null when nothing is recognised now, for whatever reason. */
         final Scene scene;
+        /** Its marks are too old, except for that of an alert that is still told. */
+        final boolean onlyUrgent;
         final AlertLevel level;
         /** Something moved in its picture, and nobody knows what. */
         final boolean moved;
 
         Camera(String id, Place place, boolean live, Watch watch, Scene scene, AlertLevel level, boolean moved) {
+            this(id, place, live, watch, scene, false, level, moved);
+        }
+
+        Camera(String id, Place place, boolean live, Watch watch, Scene scene, boolean onlyUrgent, AlertLevel level, boolean moved) {
             this.id = id;
             this.place = place;
             this.live = live;
             this.watch = watch;
             this.scene = live ? scene : null;
+            this.onlyUrgent = onlyUrgent;
             this.level = level;
             this.moved = live && moved;
+        }
+
+        private boolean urgent() {
+            if (!onlyUrgent || scene == null) return false;
+            for (int i = 0; i < scene.count; i++) if (scene.levels[i] != AlertLevel.NONE) return true;
+            return false;
         }
     }
 
@@ -74,16 +86,19 @@ public final class CarState {
         final boolean moved;
         /** Any camera of its own. */
         final boolean camera;
+        /** Not watched, but the thing of an alert that is still told stands there. Its figure needs the place of the words. */
+        final boolean urgent;
 
-        Side(Watch watch, AlertLevel level, boolean moved, boolean camera) {
+        Side(Watch watch, AlertLevel level, boolean moved, boolean camera, boolean urgent) {
             this.watch = watch;
             this.level = level;
             this.moved = moved;
             this.camera = camera;
+            this.urgent = urgent;
         }
 
         boolean same(Side o) {
-            return watch == o.watch && level == o.level && moved == o.moved && camera == o.camera;
+            return watch == o.watch && level == o.level && moved == o.moved && camera == o.camera && urgent == o.urgent;
         }
     }
 
@@ -92,8 +107,6 @@ public final class CarState {
 
     final List<Camera> cameras;
     final Say say;
-    /** The turn signal of the own car. Only LEFT and RIGHT are drawn. */
-    final Turn turn;
     /** How often the scenes had changed when this state was made. */
     private final long changes;
     private final Side[] sides = new Side[SIDES.length];
@@ -106,11 +119,11 @@ public final class CarState {
 
     /** Radar runs. The view of the inside is left out. */
     CarState(List<Camera> all, Say say) {
-        this(all, say, Turn.NONE, null);
+        this(all, say, null);
     }
 
-    /** @param outage how long there has been no picture at all, or null */
-    CarState(List<Camera> all, Say say, Turn turn, Outage.State outage) {
+    /** @param outage whether no side has been watched for longer than a moment, or null */
+    CarState(List<Camera> all, Say say, Outage.State outage) {
         watched.outage(outage);
         List<Camera> outside = new ArrayList<>();
         for (Camera c : all) {
@@ -120,7 +133,6 @@ public final class CarState {
         }
         cameras = Collections.unmodifiableList(outside);
         this.say = say;
-        this.turn = turn;
         long sum = 0;
         for (Camera c : outside) if (c.scene != null) sum += c.scene.changes();
         changes = sum;
@@ -140,9 +152,12 @@ public final class CarState {
         return false;
     }
 
-    /** No picture at all, and one sentence in the middle says why for all sides. */
+    /**
+     * No side is watched, and one sentence in the middle says it for all sides. An alert goes before: also without the
+     * detector something that moved can be seen.
+     */
     boolean silent() {
-        return !say.message.isEmpty() && !live();
+        return !say.message.isEmpty() && (!live() || lost() && say.alert.isEmpty());
     }
 
     /** Something moved, and nobody knows what. There is never more than one alert, so also this is at one place only. */
@@ -151,9 +166,9 @@ public final class CarState {
         return around.moved;
     }
 
-    /** Radar runs and has no picture at all, which gets a sign of its own. */
+    /** Radar runs and sees nothing at all, which gets a sign of its own. */
     boolean lost() {
-        return !still && watched.title() == Watched.Title.NO_PICTURES;
+        return !still && watched.lost();
     }
 
     Side side(Place p) {
@@ -162,23 +177,25 @@ public final class CarState {
 
     private Side make(Place p) {
         boolean moved = false;
+        boolean urgent = false;
         AlertLevel level = AlertLevel.NONE;
         for (Camera c : cameras) {
             if (c.place != p) continue;
             moved |= c.moved;
+            urgent |= c.urgent();
             if (c.level.compareTo(level) > 0) level = c.level;
         }
-        return new Side(watched.side(p), level, moved, watched.camera(p));
+        return new Side(watched.side(p), level, moved, watched.camera(p), urgent);
     }
 
-    /** Whether the whole drawing would be the same again. Never while the turn signal blinks. */
+    /** Whether the whole drawing would be the same again. */
     public boolean same(CarState o) {
-        if (!looksLike(o) || turn != o.turn || turn == Turn.LEFT || turn == Turn.RIGHT || !say.same(o.say)
+        if (!looksLike(o) || !say.same(o.say)
                 || changes != o.changes || cameras.size() != o.cameras.size()) return false;
         for (int i = 0; i < cameras.size(); i++) {
             Camera a = cameras.get(i);
             Camera b = o.cameras.get(i);
-            if (!a.id.equals(b.id) || a.place != b.place || a.scene != b.scene) return false;
+            if (!a.id.equals(b.id) || a.place != b.place || a.scene != b.scene || a.onlyUrgent != b.onlyUrgent) return false;
         }
         return true;
     }

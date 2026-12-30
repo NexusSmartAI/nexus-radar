@@ -4,6 +4,7 @@
  */
 package com.hadesvault.radar.core.road;
 
+import com.hadesvault.radar.core.GreyStore;
 import com.hadesvault.radar.core.car.Attention;
 import com.hadesvault.radar.core.feature.Motion;
 import com.hadesvault.radar.core.feature.Thresholds;
@@ -11,7 +12,6 @@ import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.RawFrame;
 import com.hadesvault.radar.core.source.SourceConfig;
 
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 
 /**
@@ -30,14 +30,21 @@ public final class RoadWatch {
 
     /** In ms; measures the work. */
     private final LongSupplier clock;
-    private final AtomicBoolean busy = new AtomicBoolean();
+    private final GreyStore<Rows> store = new GreyStore<>(Rows::new);
     private volatile long nextMs = Long.MIN_VALUE;
     /** The result; whoever reads or writes it holds its lock. */
     private final RoadMarks marks = new RoadMarks();
 
-    /** Memory only when the car drives. The other fields belong to the one who has set busy. */
-    private byte[] grey;
-    private long takenMs, startMs, readMs;
+    /** The part of a picture with the road, see {@link GreyStore}. */
+    private static final class Rows {
+        /** Memory only when the car drives. */
+        byte[] grey;
+        long takenMs, startMs, readMs;
+    }
+
+    /** For the worker, after take(). */
+    private volatile Rows rows;
+    // Worker only.
     private GroundView view;
     private LineFinder finder;
     private final LaneWatch lanes = new LaneWatch();
@@ -79,44 +86,49 @@ public final class RoadWatch {
             return false;
         }
         // In a smaller picture a line is too thin.
-        if (now < nextMs || frame.width() != GroundView.FROM_W || frame.height() != GroundView.FROM_H
-                || !busy.compareAndSet(false, true)) return false;
+        if (now < nextMs || frame.width() != GroundView.FROM_W || frame.height() != GroundView.FROM_H) return false;
+        Rows r = store.fill(now);
+        if (r == null) return false;
         boolean read = false;
         try {
             long start = clock.getAsLong();
             // From the time when it was due, else the wait for the next picture would make each step longer.
             nextMs = nextMs < now - EACH_MS ? now + EACH_MS : Math.max(nextMs + EACH_MS, now + EACH_MS / 2);
-            if (grey == null) grey = new byte[GroundView.FROM_W * (GroundView.BOTTOM - GroundView.TOP)];
-            read = frame.greyRows(grey, GroundView.TOP, GroundView.BOTTOM);
-            takenMs = frame.takenMs() > 0 ? frame.takenMs() : now;
-            startMs = now;
-            readMs = clock.getAsLong() - start;
+            if (r.grey == null) r.grey = new byte[GroundView.FROM_W * (GroundView.BOTTOM - GroundView.TOP)];
+            read = frame.greyRows(r.grey, GroundView.TOP, GroundView.BOTTOM);
+            r.takenMs = frame.takenMs() > 0 ? frame.takenMs() : now;
+            r.startMs = now;
+            r.readMs = clock.getAsLong() - start;
+            read &= store.hand(r);
+            if (read) rows = r;
             return read;
         } finally {
-            if (!read) busy.set(false);
+            if (!read) store.free(r);
         }
     }
 
     public void drop() {
-        busy.set(false);
+        store.free(rows);
     }
 
     /** @param signal where the driver wants to go @return the time that reading and looking took, in ms */
     public long look(Attention signal) {
         long start = clock.getAsLong();
+        Rows r = rows;
+        long startMs = r.startMs;
         try {
             if (view == null) {
                 view = new GroundView();
                 finder = new LineFinder();
             }
             view.down(lanes.down);
-            view.fill(grey);
+            view.fill(r.grey);
             finder.look(view.ground);
             lanes.look(finder, startMs);
             Place now = cross.look(lanes, signal, startMs);
             synchronized (marks) {
-                mark(lanes.left, marks.left);
-                mark(lanes.right, marks.right);
+                mark(lanes.left, r, marks.left);
+                mark(lanes.right, r, marks.right);
                 marks.lookMs = startMs;
                 if (now != null) {
                     marks.crossed = now;
@@ -124,18 +136,18 @@ public final class RoadWatch {
                     marks.number++;
                 }
             }
-            long took = readMs + clock.getAsLong() - start;
+            long took = r.readMs + clock.getAsLong() - start;
             nextMs = Math.max(nextMs, startMs + took * (1 + REST));
             return took;
         } finally {
-            busy.set(false);
+            store.free(r);
         }
     }
 
-    private void mark(LaneWatch.Line l, RoadMarks.Mark to) {
+    private void mark(LaneWatch.Line l, Rows r, RoadMarks.Mark to) {
         to.seen = l != null;
         if (l == null) return;
-        to.seenMs = takenMs - (startMs - l.lastMs);
+        to.seenMs = r.takenMs - (r.startMs - l.lastMs);
         for (int i = 0; i < RoadMarks.POINTS; i++) {
             float ahead = l.near + (l.far - l.near) * i / (RoadMarks.POINTS - 1);
             view.project(l.at(ahead), ahead);

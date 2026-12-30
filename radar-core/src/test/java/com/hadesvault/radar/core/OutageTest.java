@@ -20,6 +20,9 @@ public class OutageTest {
     private final Outage o = new Outage();
     private long now = 1_000_000;
     private long picture = Long.MIN_VALUE / 2;
+    private long watched = Long.MIN_VALUE / 2;
+    /** The detector works when there is a picture. */
+    private boolean looks = true;
     private boolean known;
     private int sounds;
     private long soundAt;
@@ -29,14 +32,15 @@ public class OutageTest {
         for (long end = now + ms; now < end; ) {
             now += TICK;
             if (pictures) picture = now;
-            if (!o.look(now, picture, moving, awake, known)) continue;
+            if (pictures && looks) watched = now;
+            if (!o.look(now, picture, watched, moving, awake, known)) continue;
             sounds++;
             soundAt = now;
         }
     }
 
     private void drive() {
-        o.begin(now, false);
+        o.begin(now, true);
         run(12_000, false, false, true);
         run(60_000, true, true, true);
         assertEquals(Outage.State.NONE, o.state());
@@ -77,7 +81,7 @@ public class OutageTest {
 
     @Test
     public void aNormalStartIsSilent() {
-        o.begin(now, false);
+        o.begin(now, true);
         run(37_000, false, true, true);
         assertEquals(Outage.State.STARTING, o.state());
         assertTrue(o.early());
@@ -88,15 +92,15 @@ public class OutageTest {
 
     @Test
     public void aRecorderThatNeverBeginsIsTold() {
-        o.begin(now, false);
+        o.begin(now, true);
         run(Outage.START_MS + 500, false, true, true);
         assertEquals(Outage.State.NO_PICTURES, o.state());
         assertEquals(1, sounds);
     }
 
     @Test
-    public void afterATapTheReasonIsNotHidden() {
-        o.begin(now, true);
+    public void whenOnlyRadarStartsTheReasonIsNotHidden() {
+        o.begin(now, false);
         run(5000, false, true, true);
         assertEquals(Outage.State.STARTING, o.state());
         assertFalse(o.early());
@@ -136,6 +140,82 @@ public class OutageTest {
         run(5000, false, true, true);
         assertEquals(Outage.State.STARTING, o.state());
         assertEquals(0, sounds);
+    }
+
+    /** Its process was ended in the middle of a drive and came back, and the stick is out. */
+    @Test
+    public void aRadarThatComesBackWhileDrivingSaysSoon() {
+        o.begin(now, false);
+        run(Outage.RUNS_MS + 500, false, true, true);
+        assertFalse(o.early());
+        assertEquals(Outage.State.NO_PICTURES, o.state());
+        assertEquals(1, sounds);
+    }
+
+    /** Many drivers switch the screen off at night. */
+    @Test
+    public void aDarkScreenWhileDrivingHidesNothing() {
+        drive();
+        run(60_000, true, true, false);
+        run(5000, false, true, false);
+        assertEquals(1, sounds);
+        run(20_000, false, true, true);
+        assertEquals("the screen comes on, which is no start", Outage.State.NO_PICTURES, o.state());
+        assertEquals(1, sounds);
+        run(30_000, false, false, false);
+        run(5000, false, true, false);
+        assertEquals("nor is driving on after a red light", Outage.State.NO_PICTURES, o.state());
+        assertEquals(1, sounds);
+    }
+
+    @Test
+    public void picturesThatNobodyLooksAtAreAnOutageToo() {
+        drive();
+        looks = false;
+        long lost = now;
+        run(Outage.WATCH_MS, true, true, true);
+        assertEquals("some late answers", Outage.State.NONE, o.state());
+        run(500, true, true, true);
+        assertEquals(Outage.State.NOT_WATCHED, o.state());
+        assertEquals(1, sounds);
+        assertEquals(now - lost, o.lasts(now));
+        run(60_000, false, true, true);
+        assertEquals(Outage.State.NO_PICTURES, o.state());
+        assertEquals("from then on", now - lost, o.lasts(now));
+        run(60_000, true, true, true);
+        assertEquals(Outage.State.NOT_WATCHED, o.state());
+        assertEquals("it is one outage", 1, sounds);
+        looks = true;
+        run(60_000, true, true, true);
+        assertEquals(Outage.State.NONE, o.state());
+        looks = false;
+        run(10_000, true, true, true);
+        assertEquals(2, sounds);
+    }
+
+    @Test
+    public void theDetectorMayNeedSomeTimeToBegin() {
+        looks = false;
+        o.begin(now, true);
+        run(12_000, false, false, true);
+        run(Outage.FIRST_MS, true, true, true);
+        assertEquals(Outage.State.NONE, o.state());
+        assertEquals(0, sounds);
+        run(500, true, true, true);
+        assertEquals("but it never began", Outage.State.NOT_WATCHED, o.state());
+        assertEquals(1, sounds);
+    }
+
+    @Test
+    public void afterTheRecorderIsBackTheDetectorHasItsTime() {
+        drive();
+        run(60_000, false, true, true);
+        looks = false;
+        run(4000, true, true, true);
+        assertEquals(Outage.State.NONE, o.state());
+        looks = true;
+        run(10_000, true, true, true);
+        assertEquals(1, sounds);
     }
 
     @Test

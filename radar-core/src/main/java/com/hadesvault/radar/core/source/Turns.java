@@ -21,8 +21,8 @@ public final class Turns {
         long servedMs = Long.MIN_VALUE;
     }
 
-    /** Of one processor core: it is needed again and again for each view, so that boxes can follow, but the detector needs more. */
-    private static final float DUTY = 0.4f;
+    /** Of one processor core, with reading the pictures: needed again and again for each view, so that the marks can follow. */
+    private static final float DUTY = 0.5f;
 
     private final RateControl rate = new RateControl(DUTY);
     /** Only for the turns in between. */
@@ -47,20 +47,35 @@ public final class Turns {
         watched = id;
     }
 
+    /** Whether {@link #due} would give this one the turn now. */
+    public synchronized boolean open(String id, long now) {
+        Queue mine = queues.get(id);
+        return mine != null && (between(id, now) || first(mine, now));
+    }
+
     /** Asks for a turn, after {@link #offered}. After true, {@link #finished} must follow. */
     public synchronized boolean due(String id, long now) {
         Queue mine = queues.get(id);
         if (mine == null) return false; // Removed in this moment.
-        if (id.equals(watched) && !extra && between.due(now)) {
+        if (between(id, now)) {
             extra = true;
             return true;
         }
+        if (!first(mine, now)) return false;
+        mine.servedMs = now;
+        extra = false;
+        return true;
+    }
+
+    private boolean between(String id, long now) {
+        return id.equals(watched) && !extra && between.due(now);
+    }
+
+    private boolean first(Queue mine, long now) {
         if (!rate.due(now)) return false;
         for (Queue q : queues.values()) {
             if (q != mine && q.servedMs < mine.servedMs && now - q.offeredMs <= SILENT_MS) return false;
         }
-        mine.servedMs = now;
-        extra = false;
         return true;
     }
 

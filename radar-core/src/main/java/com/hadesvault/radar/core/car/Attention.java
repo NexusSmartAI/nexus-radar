@@ -23,13 +23,15 @@ public final class Attention {
         this.urgent = Collections.unmodifiableSet(urgent);
     }
 
-    /** As long as the side of the signal is not known, both sides are urgent. */
-    public static Attention of(Turn turn, boolean reversing) {
-        if (turn == Turn.NONE && !reversing) return NONE;
+    /** The signal says only that it is on, so both sides are urgent then. */
+    public static Attention of(boolean signal, boolean reversing) {
+        if (!signal && !reversing) return NONE;
         EnumSet<Place> out = EnumSet.noneOf(Place.class);
         if (reversing) out.add(Place.REAR);
-        if (turn == Turn.LEFT || turn == Turn.ON) out.add(Place.LEFT);
-        if (turn == Turn.RIGHT || turn == Turn.ON) out.add(Place.RIGHT);
+        if (signal) {
+            out.add(Place.LEFT);
+            out.add(Place.RIGHT);
+        }
         return new Attention(out);
     }
 
@@ -41,18 +43,9 @@ public final class Attention {
         return urgent;
     }
 
-    /**
-     * The one view that matters most: the rear while reversing, else the side of the signal. Null when there is none, also while
-     * nobody knows the side.
-     */
-    public Place first() {
-        if (urgent(Place.REAR)) return Place.REAR;
-        return urgent.size() == 1 ? urgent.iterator().next() : null;
-    }
-
     /** The turn signal is on. */
     public boolean signal() {
-        return urgent(Place.LEFT) || urgent(Place.RIGHT);
+        return urgent(Place.LEFT);
     }
 
     @Override

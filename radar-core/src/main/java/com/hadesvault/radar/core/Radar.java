@@ -7,7 +7,6 @@ package com.hadesvault.radar.core;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.SharedPreferences;
 import android.hardware.camera2.CameraAccessException;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,7 +17,6 @@ import android.os.SystemClock;
 import com.hadesvault.radar.core.car.Attention;
 import com.hadesvault.radar.core.car.PlayerProps;
 import com.hadesvault.radar.core.car.Situation;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.car.TurnSignal;
 import com.hadesvault.radar.core.detect.AutoDetector;
 import com.hadesvault.radar.core.detect.DetectorRuntime;
@@ -81,9 +79,8 @@ public final class Radar {
     private static final long TICK_MS = 250;
     /** The surfaces do not draw more often, and each time costs the main thread some work. */
     private static final long PUBLISH_MS = 60;
-    /** What was learned about the signals of this car. */
-    private static final String CAR = "radar_car";
-    private static final String TURN = "turn_sides";
+    /** Version 0.5.0 kept there what it had learned about the turn signal. Nothing reads it any more. */
+    private static final String OLD_CAR = "radar_car";
     private static Radar one;
 
     private final Context context;
@@ -126,6 +123,8 @@ public final class Radar {
     /** Time of the newest picture of any source, and of the last one that was not frozen. */
     private volatile long pictureMs = Long.MIN_VALUE / 2;
     private long goodMs = Long.MIN_VALUE / 2;
+    /** When the detection has surely watched a side the last time. */
+    private long watchedMs = Long.MIN_VALUE / 2;
 
     private Radar(Context app) {
         context = app;
@@ -138,10 +137,9 @@ public final class Radar {
         guard = new ModelGuard(new File(app.getFilesDir(), "radar_model_trial"));
         app.registerComponentCallbacks(new MemoryCare.Ear());
         sounder = new Sounder(t -> base.report("tone", t));
-        SharedPreferences car = app.getSharedPreferences(CAR, Context.MODE_PRIVATE);
-        signal = new TurnSignal(PlayerProps::get, car.getString(TURN, ""), t -> car.edit().putString(TURN, t).apply());
-        speed = new SpeedSource(app, kmh -> setMotion(motion.withSpeed(kmh)),
-                (bearing, kmh, now) -> signal.course(bearing, kmh, backwards(), now));
+        base.io(() -> app.deleteSharedPreferences(OLD_CAR));
+        signal = new TurnSignal(PlayerProps::get);
+        speed = new SpeedSource(app, kmh -> setMotion(motion.withSpeed(kmh)));
         hub = new SourceHub(app, new SourceHub.Listener() {
             @Override
             public void onSource(String id, SourceState state) {
@@ -182,9 +180,10 @@ public final class Radar {
      *
      * @param tapped false for "start with the car": then no camera is opened while the car drives backwards or another app
      *               uses one, unless the player says for some seconds that the car does not drive backwards
+     * @param justStarted the player too, so its recorder may still need some time
      * @param car    says whether the car drives backwards; main thread
      */
-    public void start(boolean tapped, Supplier<Reversing> car) {
+    public void start(boolean tapped, boolean justStarted, Supplier<Reversing> car) {
         if (running) return;
         running = true;
         hub.car(car);
@@ -192,7 +191,7 @@ public final class Radar {
         if (!tapped) hub.startsAlone();
         speed.start();
         numbers.begin();
-        outage.begin(SystemClock.elapsedRealtime(), tapped);
+        outage.begin(SystemClock.elapsedRealtime(), justStarted);
         restart();
     }
 
@@ -347,7 +346,6 @@ public final class Radar {
             if (v.live()) live.add(c.id);
         }
         return new RadarState(running, trial != null, views, model, alert, statuses(e, detector, live, tooSlow), motion,
-                running ? signal.turn() : Turn.NONE,
                 hub.otherApp() || running && hub.reversing(), !settings.muted && sounder.failed(), settings.confirmed().isEmpty(),
                 outage.state());
     }
@@ -443,6 +441,11 @@ public final class Radar {
             @Override
             public void onTimes(SourceConfig view, long ageMs, long waitMs, long idleMs, long afterMs, long gapMs) {
                 Stats.get().times(view.id, ageMs, waitMs, idleMs, afterMs, gapMs);
+            }
+
+            @Override
+            public void onGrey(SourceConfig view, long gapMs) {
+                Stats.get().grey(view.id, gapMs);
             }
 
             @Override
@@ -618,18 +621,23 @@ public final class Radar {
         }
         long now = SystemClock.elapsedRealtime();
         if (engine.pictures()) goodMs = pictureMs;
+        // An app without a detector only shows pictures, and says so. There is nothing that could stop.
+        if (engine.watches() || model != null && model != ModelFile.Status.READY) watchedMs = now;
         // The sources have changed while Radar runs. That is a tap in the settings.
-        if (!outage.watches()) outage.begin(now, true);
+        if (!outage.watches()) outage.begin(now, false);
         long lasted = outage.lasts(now);
+        Outage.State before = outage.state();
         Alert alert = engine.alert();
         boolean rung = alert.feature == FeatureId.PICTURE_LOST && alert.level.compareTo(AlertLevel.WARNING) >= 0;
         List<SourceState> states = new ArrayList<>(open.size());
         for (SourceConfig c : open) states.add(engine.sourceState(c.id));
-        boolean sound = outage.look(now, goodMs, motion.moving(), power == null || power.isInteractive(),
+        boolean sound = outage.look(now, goodMs, watchedMs, motion.moving(), power == null || power.isInteractive(),
                 rung || Outage.away(states));
-        long lasts = outage.lasts(now);
-        if (lasted == 0 && lasts > 0) Stats.get().event("no_pictures");
-        else if (lasted > 0 && outage.state() == Outage.State.NONE) Stats.get().event("pictures_again_after_" + lasted / 1000 + "_s");
+        Outage.State is = outage.state();
+        if (is != before && is.out()) Stats.get().event(is == Outage.State.NO_PICTURES ? "no_pictures" : "not_watched");
+        else if (before.out() && is == Outage.State.NONE) {
+            Stats.get().event((before == Outage.State.NO_PICTURES ? "pictures" : "watched") + "_again_after_" + lasted / 1000 + "_s");
+        }
         if (sound && !settings.muted) sounder.outage();
     }
 

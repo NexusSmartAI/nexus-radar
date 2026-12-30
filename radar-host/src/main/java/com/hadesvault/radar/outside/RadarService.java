@@ -104,8 +104,7 @@ public final class RadarService extends Service {
 
     /** The process was ended while Radar ran, which the owner had started in one way or the other. Any thread. */
     private static boolean comeBack(Context c) {
-        boolean notes = Build.VERSION.SDK_INT < 33 || granted(c, Manifest.permission.POST_NOTIFICATIONS);
-        RunPlan.CarStart how = RunPlan.comeBack(Build.VERSION.SDK_INT, notes);
+        RunPlan.CarStart how = howBack(c);
         if (how == RunPlan.CarStart.NOTHING || !possible(c, false)) return false;
         Base.of(c).main(() -> {
             if (Radar.get(c).running()) return;
@@ -117,6 +116,11 @@ public final class RadarService extends Service {
             }
         });
         return true;
+    }
+
+    private static RunPlan.CarStart howBack(Context c) {
+        boolean notes = Build.VERSION.SDK_INT < 33 || granted(c, Manifest.permission.POST_NOTIFICATIONS);
+        return RunPlan.comeBack(Build.VERSION.SDK_INT, notes, OpenScreens.inFront(c));
     }
 
     /**
@@ -183,6 +187,7 @@ public final class RadarService extends Service {
         // Android ends the app when such a service is stopped before it has shown its notification.
         if (waiting) stopWhenStarted = true;
         else c.stopService(new Intent(c, RadarService.class));
+        if (!waiting && current == null) Notices.stopped(c); // One that an ended process has left.
     }
 
     /** After the user has allowed the location or the camera while Radar runs. */
@@ -300,15 +305,24 @@ public final class RadarService extends Service {
                 radar.listen(listener);
                 return START_NOT_STICKY;
             }
-            Notices.started(this);
             boolean fresh = !radar.running();
+            // Android has let the service come back, but from Android 11 on without a camera and without the speed. Such a Radar
+            // would only look as if it watched, so it asks for the tap that gives both.
+            if (back && fresh && howBack(this) != RunPlan.CarStart.DIRECT) {
+                if (howBack(this) == RunPlan.CarStart.ASK) Notices.askToStart(this);
+                StartOnce.ended(this); // One question is enough.
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            Notices.started(this);
             boolean tapped = !back && !intent.getBooleanExtra(WITH_CAR, false);
-            radar.start(tapped, RadarHost.get()::reversing);
+            // Stopped by the user, it stays stopped until the next start of the player.
+            boolean first = StartOnce.take(this, false);
+            radar.start(tapped, !tapped && (!back || first), RadarHost.get()::reversing);
             if (fresh) {
-                StartOnce.began(this, tapped);
+                StartOnce.began(this, back);
                 if (back) Base.of(this).report("came_back", null);
                 Stats.get().event(back ? "start_again" : tapped ? "start_tap" : "start_car");
-                StartOnce.take(this, false); // Stopped by the user, it stays stopped until the next start of the player.
                 RadarHost.get().started(this);
             }
             if (answer != null) radar.screenAllowed(Activity.RESULT_OK, answer);
@@ -320,7 +334,7 @@ public final class RadarService extends Service {
             Base.of(this).report("service", e);
             if (radar.running()) return START_STICKY;
             // From Android 12 on it may not come back without a tap.
-            if (back && RunPlan.comeBack(Build.VERSION.SDK_INT, true) == RunPlan.CarStart.ASK) Notices.askToStart(this);
+            if (back && howBack(this) == RunPlan.CarStart.ASK) Notices.askToStart(this);
             stopSelf();
         }
         return START_NOT_STICKY;
@@ -372,6 +386,7 @@ public final class RadarService extends Service {
         radar.stop();
         StartOnce.ended(this);
         if (current == this) current = null;
+        Notices.stopped(this); // After the last change of its words.
         if (widget != null) widget.end();
         else StatusWidget.showStopped(this);
         super.onDestroy();

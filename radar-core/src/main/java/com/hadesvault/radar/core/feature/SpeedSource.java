@@ -27,7 +27,6 @@ public final class SpeedSource {
 
     private final Context context;
     private final Consumer<Float> listener;
-    private final Course course;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SpeedFilter filter = new SpeedFilter();
     private final Runnable check = this::check;
@@ -36,11 +35,6 @@ public final class SpeedSource {
     /** This player has no GPS or refuses it; asking again each second would not help. */
     private boolean refused;
     private float told = Float.NaN;
-
-    /** Gets each answer of GPS as it is; NaN for what is missing. */
-    public interface Course {
-        void on(float bearing, float kmh, long now);
-    }
 
     /** All methods are needed: before API 30 they have no default. */
     private final LocationListener positions = new LocationListener() {
@@ -52,8 +46,6 @@ public final class SpeedSource {
             tell(filter.position(l.hasSpeed() ? l.getSpeed() : Float.NaN, error,
                     l.hasAccuracy() ? l.getAccuracy() : Float.NaN, l.getElapsedRealtimeNanos() / 1_000_000,
                     SystemClock.elapsedRealtime()));
-            course.on(l.hasBearing() ? l.getBearing() : Float.NaN, l.hasSpeed() ? l.getSpeed() * 3.6f : Float.NaN,
-                    SystemClock.elapsedRealtime());
         }
 
         @Override
@@ -73,10 +65,9 @@ public final class SpeedSource {
     };
 
     /** @param listener gets km/h, or NaN as soon as the speed is not known any more */
-    public SpeedSource(Context context, Consumer<Float> listener, Course course) {
+    public SpeedSource(Context context, Consumer<Float> listener) {
         this.context = context;
         this.listener = listener;
-        this.course = course;
     }
 
     /** Without the location permission the speed stays unknown until the user gives it. */

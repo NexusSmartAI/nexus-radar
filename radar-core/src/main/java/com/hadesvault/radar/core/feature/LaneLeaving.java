@@ -14,7 +14,7 @@ import java.util.Map;
  * Leaving the lane. It warns only after the car was in the middle of a well visible lane for a while, once for each time
  * it leaves. Without lines it is silent.
  *
- * <p>In the front view of the recorder RoadWatch finds the lines by itself, one of them is enough, and a turn signal to that side
+ * <p>In the front view of the recorder RoadWatch finds the lines by itself, one of them is enough, and a turn signal
  * keeps it silent, if the player tells the signal. For other cameras the driver has drawn the horizon, and Radar does not look
  * at the signal, so a wanted change of the lane warns too.
  */

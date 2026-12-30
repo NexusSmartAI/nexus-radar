@@ -54,9 +54,11 @@ final class RunPlan {
      * Radar was running when its process was ended, and nobody has tapped since. What it needs was allowed already, so only
      * Android's rules for a start in the background count: from Android 11 on such a service gets no camera and no speed,
      * and from Android 12 on it may not start at all.
+     *
+     * @param inFront a screen of the app is visible, so for Android it is no start in the background
      */
-    static CarStart comeBack(int sdk, boolean notifications) {
-        if (sdk < 30) return CarStart.DIRECT;
+    static CarStart comeBack(int sdk, boolean notifications, boolean inFront) {
+        if (sdk < 30 || inFront) return CarStart.DIRECT;
         return notifications ? CarStart.ASK : CarStart.NOTHING;
     }
 

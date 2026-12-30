@@ -76,10 +76,11 @@ public class RunPlanTest {
 
     @Test
     public void itComesBackByItselfOnlyWhereAndroidAllowsIt() {
-        for (int sdk = 26; sdk < 30; sdk++) assertEquals(CarStart.DIRECT, RunPlan.comeBack(sdk, false));
+        for (int sdk = 26; sdk < 30; sdk++) assertEquals(CarStart.DIRECT, RunPlan.comeBack(sdk, false, false));
         for (int sdk = 30; sdk <= 35; sdk++) {
-            assertEquals(CarStart.ASK, RunPlan.comeBack(sdk, true));
-            assertEquals(CarStart.NOTHING, RunPlan.comeBack(sdk, false));
+            assertEquals(CarStart.ASK, RunPlan.comeBack(sdk, true, false));
+            assertEquals("the driver sees a screen of the app", CarStart.DIRECT, RunPlan.comeBack(sdk, false, true));
+            assertEquals(CarStart.NOTHING, RunPlan.comeBack(sdk, false, false));
         }
     }
 

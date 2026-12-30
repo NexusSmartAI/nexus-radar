@@ -87,7 +87,6 @@ public final class CarPainter {
         c.drawBitmap(ground, 0, 0, copy);
         things.update(state, stage, now);
         pen.on(c);
-        CarDrawing.signal(pen, stage, state, now);
         drawing.live(pen, stage, state, things);
         return things.moving;
     }

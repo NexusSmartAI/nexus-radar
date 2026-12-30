@@ -10,7 +10,6 @@ import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.core.car.Attention;
 import com.hadesvault.radar.core.car.Situation;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.source.Place;
 
 import org.junit.Test;
@@ -156,13 +155,40 @@ public class LookPlanTest {
         new Run(p, PLAYER_MS, FOUR).shares(18, 22, 32, 28);
     }
 
+    /** Its picture could not be read, and it must not be chosen again and again. */
+    @Test
+    public void aViewThatFailsGivesItsTurnToTheOthers() {
+        LookPlan p = plan(Situation.REVERSING);
+        int failed = 0;
+        Map<Place, Integer> looks = new EnumMap<>(Place.class);
+        for (long now = 0; now < 60_000; now += 5) {
+            if (now % 50 == 0) for (Place x : FOUR) p.offered(x.name(), x, now);
+            for (Place x : FOUR) {
+                if (p.restMs(now) > 0 || !p.next(x.name(), now)) continue;
+                if (x == B) {
+                    p.failed(x.name(), now);
+                    failed++;
+                    continue;
+                }
+                p.began(x.name(), now);
+                looks.merge(x, 1, Integer::sum);
+                p.finished(now, now + PLAYER_MS, PLAYER_MS, 2);
+                now += PLAYER_MS - PLAYER_MS % 5;
+                if (now % 50 != 0) for (Place y : FOUR) p.offered(y.name(), y, now);
+            }
+        }
+        assertTrue("tried again, but only now and then: " + failed, failed >= 20 && failed <= 60);
+        assertEquals(3, looks.size());
+        for (Place x : looks.keySet()) assertTrue(looks.toString(), looks.get(x) >= 30);
+    }
+
     @Test
     public void nothingComesBeforeTheRearViewWhileReversing() {
         LookPlan p = plan(Situation.REVERSING);
         offerAll(p, 0);
         p.found("LEFT2", true);
         p.watched("LEFT2");
-        p.attention(Attention.of(Turn.LEFT, true));
+        p.attention(Attention.of(true, true));
         Run r = new Run(p, PLAYER_MS, FOUR);
         assertEquals(r.looks.toString(), 50, r.percent(B), 1);
         assertTrue(r.looks.toString(), r.of(F) >= 15);
@@ -170,14 +196,11 @@ public class LookPlanTest {
 
     @Test
     public void withTheTurnSignalBothSidesMoveUp() {
-        for (Turn t : new Turn[]{Turn.LEFT, Turn.RIGHT, Turn.ON}) {
-            LookPlan p = plan(Situation.NORMAL);
-            p.attention(Attention.of(t, false));
-            Run r = new Run(p, PLAYER_MS, FOUR);
-            r.shares(20, 13, 33, 33);
-            p.attention(Attention.NONE);
-            new Run(p, PLAYER_MS, FOUR).shares(42, 13, 25, 20);
-        }
+        LookPlan p = plan(Situation.NORMAL);
+        p.attention(Attention.of(true, false));
+        new Run(p, PLAYER_MS, FOUR).shares(20, 13, 33, 33);
+        p.attention(Attention.NONE);
+        new Run(p, PLAYER_MS, FOUR).shares(42, 13, 25, 20);
     }
 
     @Test
@@ -373,6 +396,10 @@ public class LookPlanTest {
         new Run(p, PLAYER_MS, FOUR);
         assertEquals(LookPlan.USEFUL_MS, p.usefulMs("FRONT0"));
         assertTrue("the fourth view waits longer by plan", p.usefulMs("REAR1") > 3500);
+        assertEquals("the view that matters most has no room", LookPlan.USEFUL_MS, p.lateMs("FRONT0"));
+        assertEquals(LookPlan.USEFUL_MS, p.usefulMs("LEFT2"));
+        assertEquals("one look more", LookPlan.USEFUL_MS + 500, p.lateMs("LEFT2"));
+        assertTrue(p.lateMs("REAR1") > p.usefulMs("REAR1") && p.lateMs("REAR1") < 5000);
         assertEquals(PLAYER_MS / 0.42, p.gapMs("FRONT0"), 60);
         assertEquals(PLAYER_MS / 0.13, p.gapMs("REAR1"), 200);
         assertEquals(0, p.gapMs("other"));

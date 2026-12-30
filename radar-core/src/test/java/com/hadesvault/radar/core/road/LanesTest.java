@@ -10,7 +10,6 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.core.car.Attention;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.feature.Motion;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
@@ -125,13 +124,12 @@ public class LanesTest {
         assertEquals(Place.RIGHT, marks().crossed);
     }
 
+    /** Nobody knows the side of the signal, so it keeps both silent. */
     @Test
-    public void silentWithTheSignalToThatSide() {
-        assertEquals(0, drift(0.15f, Attention.of(Turn.RIGHT, false)));
+    public void silentWithTheSignal() {
+        assertEquals(0, drift(0.15f, Attention.of(true, false)));
         now += 60_000;
-        assertEquals("the side is not known", 0, drift(0.15f, Attention.of(Turn.ON, false)));
-        now += 60_000;
-        assertEquals("the other side", 1, drift(0.15f, Attention.of(Turn.LEFT, false)));
+        assertEquals(1, drift(0.15f, Attention.of(false, true)));
     }
 
     @Test

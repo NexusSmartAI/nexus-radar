@@ -55,6 +55,7 @@ public class RecorderLoopTest {
     /** The storage of the player itself. */
     private File inside;
     private RecorderLoop loop;
+    private RecorderPicture last;
 
     private static final class Job implements Comparable<Job> {
         final long at;
@@ -142,6 +143,8 @@ public class RecorderLoopTest {
 
             @Override
             public void picture(RecorderPicture picture) {
+                last = picture;
+                assertFalse(picture.over());
                 shownAt.add(now);
                 ages.add(now - picture.takenMs());
                 if (asks) picture.yuv();
@@ -255,6 +258,20 @@ public class RecorderLoopTest {
         assertTrue(shownAt.size() + "", shownAt.size() >= 17 && shownAt.size() <= 22);
         assertTrue("age " + Collections.max(ages), Collections.max(ages) <= 60);
         assertTrue("between them the last one is offered again: " + agains, agains > 100);
+    }
+
+    /** A thread that has hung goes on after its loop was closed, while a new one does its work already. */
+    @Test
+    public void aClosedLoopHandsNothingOverAnyMore() {
+        record(name(1), 100_000, 200, 2000);
+        runUntil(103_003);
+        int before = agains;
+        long shown = Collections.max(shownAt);
+        assertTrue("shown " + shown, shown > 102_500 && shown <= 103_003 && before > 0);
+        assertTrue("who still holds it can see that", last.over());
+        loop.run();
+        assertEquals(shown, (long) Collections.max(shownAt));
+        assertEquals(before, agains);
     }
 
     /** The recorder has stopped, and nobody may look at its last picture for ever. */

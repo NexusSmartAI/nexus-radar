@@ -26,50 +26,64 @@ final class StartOnce {
     static final long ENDS_MS = 10 * 60_000;
     private static final String BOOT = "boot", SLEPT = "slept", RUNS = "runs", ENDS = "ends", ENDS_SINCE = "ends_since";
 
+    /** What is kept from one process to the next. No Android classes. */
+    static final class Memory {
+        /** The start of the player in which Radar has run or was asked for. */
+        long boot = UNKNOWN;
+        /** How long the player had slept then, since it was switched on. */
+        long slept;
+        /** Radar runs, or its process was ended while it did. */
+        boolean runs;
+        /** So often it has come back, and since when. */
+        int ends;
+        long endsSince;
+
+        /**
+         * Uses the one start up, whether something comes of it or not.
+         *
+         * @param told Android itself has just told that the player has started
+         * @return whether it was still there
+         */
+        boolean take(long boot, long slept, boolean told) {
+            long nap = boot == this.boot ? slept - this.slept : 0;
+            boolean fresh = nap >= SLEEP_MS || (boot == UNKNOWN ? told : boot != this.boot);
+            this.boot = boot;
+            this.slept = slept;
+            // What went wrong in the last drive says nothing about this one, and the clock of the player may begin at 0 again.
+            if (fresh) ends = 0;
+            return fresh;
+        }
+
+        /** Radar has begun to run. @param back by itself, after its process was ended; else all that was before is forgotten */
+        void began(long now, boolean back) {
+            long passed = now - endsSince;
+            if (!back || passed < 0 || passed > ENDS_MS) ends = 0;
+            if (ends == 0) endsSince = now;
+            if (back) ends++;
+            runs = true;
+        }
+
+        boolean mayComeBack(long now) {
+            long passed = now - endsSince;
+            return runs && (ends < MOST_ENDS || passed < 0 || passed > ENDS_MS);
+        }
+    }
+
     private StartOnce() {
     }
 
-    /**
-     * @param boot number of starts of the player
-     * @param used the one in which Radar has run or was asked for
-     * @param nap  how long the player has slept since then, in ms
-     * @param told Android itself has just told that the player has started
-     */
-    static boolean allowed(long boot, long used, long nap, boolean told) {
-        if (nap >= SLEEP_MS) return true;
-        return boot == UNKNOWN ? told : boot != used;
-    }
-
-    /** @param ends how often it has come back already @param passed since the first of them */
-    static boolean again(int ends, long passed) {
-        return ends < MOST_ENDS || passed < 0 || passed > ENDS_MS;
-    }
-
-    /** Uses the one start up, whether something comes of it or not. @return whether it was still there */
+    /** See {@link Memory#take}. */
     static synchronized boolean take(Context c, boolean told) {
-        long boot = boot(c);
-        long slept = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
-        SharedPreferences p = prefs(c);
-        long used = p.getLong(BOOT, UNKNOWN);
-        long nap = boot == used ? slept - p.getLong(SLEPT, 0) : 0;
-        p.edit().putLong(BOOT, boot).putLong(SLEPT, slept).apply();
-        return allowed(boot, used, nap, told);
+        Memory m = read(c);
+        boolean fresh = m.take(boot(c), SystemClock.elapsedRealtime() - SystemClock.uptimeMillis(), told);
+        write(c, m);
+        return fresh;
     }
 
-    /**
-     * Radar has begun to run.
-     *
-     * @param tapped by the user, so all that was before is forgotten
-     */
-    static synchronized void began(Context c, boolean tapped) {
-        SharedPreferences p = prefs(c);
-        long now = SystemClock.elapsedRealtime();
-        long passed = now - p.getLong(ENDS_SINCE, 0);
-        int ends = tapped || passed < 0 || passed > ENDS_MS ? 0 : p.getInt(ENDS, 0);
-        SharedPreferences.Editor e = p.edit();
-        if (ends == 0) e.putLong(ENDS_SINCE, now);
-        if (!tapped && p.getBoolean(RUNS, false)) ends++;
-        e.putBoolean(RUNS, true).putInt(ENDS, ends).apply();
+    static synchronized void began(Context c, boolean back) {
+        Memory m = read(c);
+        m.began(SystemClock.elapsedRealtime(), back);
+        write(c, m);
     }
 
     /** Radar was stopped, by the user or because it cannot go on. */
@@ -79,14 +93,28 @@ final class StartOnce {
 
     /** Radar does not run although nobody has stopped it: its process was ended. */
     static synchronized boolean wasEnded(Context c) {
-        return prefs(c).getBoolean(RUNS, false);
+        return read(c).runs;
     }
 
     /** The same, and it has not come back too often. */
     static synchronized boolean mayComeBack(Context c) {
+        return read(c).mayComeBack(SystemClock.elapsedRealtime());
+    }
+
+    private static Memory read(Context c) {
         SharedPreferences p = prefs(c);
-        return wasEnded(c)
-                && again(p.getInt(ENDS, 0), SystemClock.elapsedRealtime() - p.getLong(ENDS_SINCE, 0));
+        Memory m = new Memory();
+        m.boot = p.getLong(BOOT, UNKNOWN);
+        m.slept = p.getLong(SLEPT, 0);
+        m.runs = p.getBoolean(RUNS, false);
+        m.ends = p.getInt(ENDS, 0);
+        m.endsSince = p.getLong(ENDS_SINCE, 0);
+        return m;
+    }
+
+    private static void write(Context c, Memory m) {
+        prefs(c).edit().putLong(BOOT, m.boot).putLong(SLEPT, m.slept).putBoolean(RUNS, m.runs)
+                .putInt(ENDS, m.ends).putLong(ENDS_SINCE, m.endsSince).apply();
     }
 
     private static SharedPreferences prefs(Context c) {

@@ -5,6 +5,7 @@
 package com.hadesvault.radar.car;
 
 import com.hadesvault.radar.Watch;
+import com.hadesvault.radar.core.Banner;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -25,11 +26,13 @@ public final class CarReading {
             for (SourceView v : s.sources) {
                 if (v.config.place == Place.INSIDE) continue;
                 boolean mine = v.config.id.equals(s.alert.sourceId);
+                // The player is too slow now, but the words of the alert stand there, so its thing stands there as well.
+                boolean urgent = mine && v.banner == Banner.TOO_SLOW && s.alert.level != AlertLevel.NONE;
                 cameras.add(new CarState.Camera(v.config.id, v.config.place, v.live(), Watch.of(v.live(), v.banner),
-                        v.banner.live() ? v.scene : null, mine ? s.alert.level : AlertLevel.NONE,
+                        v.banner.live() || urgent ? v.scene : null, urgent, mine ? s.alert.level : AlertLevel.NONE,
                         mine && s.alert.feature == FeatureId.MOVED_NEAR));
             }
         }
-        return new CarState(cameras, say, s.turn, s.outage);
+        return new CarState(cameras, say, s.outage);
     }
 }

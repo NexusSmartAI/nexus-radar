@@ -40,8 +40,8 @@ import java.util.Random;
  */
 public class PaceTest {
     private static final int FRAME_MS = 50, KEY_EACH = 15, W = 1920, H = 1080;
-    /** What the slow player needs for the picture of the detector, a grey one, an answer, and to decode one. */
-    private static final int STRIP_MS = 70, GREY_MS = 6, ANSWER_MS = 35, DECODE_MS = 12;
+    /** What the slow player needs for the picture of the detector, a grey one and the work with it, an answer, and to decode one. */
+    private static final int STRIP_MS = 70, GREY_MS = 6, STEP_MS = 10, ANSWER_MS = 35, DECODE_MS = 12;
     /**
      * How much of these times the threads really work, as others want the player too: a run with its two threads, and the rest.
      * And what the other parts of the app work, in percent of one core.
@@ -198,10 +198,22 @@ public class PaceTest {
         }
 
         long gap(Place p) {
+            return median(gaps(rig.looks.get(p)));
+        }
+
+        /** Usual time between two grey pictures of a view, and the longest one. */
+        long grey(Place p) {
+            return median(gaps(rig.greys.get(p)));
+        }
+
+        long longestGrey(Place p) {
+            return Collections.max(gaps(rig.greys.get(p)));
+        }
+
+        private List<Long> gaps(List<Long> all) {
             List<Long> gaps = new ArrayList<>();
-            List<Long> all = rig.looks.get(p);
             for (int i = 1; i < all.size(); i++) if (all.get(i) >= from) gaps.add(all.get(i) - all.get(i - 1));
-            return median(gaps);
+            return gaps;
         }
 
         static long median(List<Long> all) {
@@ -215,12 +227,18 @@ public class PaceTest {
             StringBuilder b = new StringBuilder(String.format("%.2f looks/s, %d %% of a core, picture %d ms old at the run, answer %d ms, gaps",
                     perSecond(), cores, median(rig.agesBefore), median(rig.ages)));
             for (Place p : SourceConfig.RECORDER_PLACES) b.append(' ').append(p).append(' ').append(gap(p));
+            b.append(", grey pictures");
+            for (Place p : SourceConfig.RECORDER_PLACES) b.append(' ').append(grey(p)).append(" (").append(longestGrey(p)).append(')');
             return b.toString();
         }
     }
 
     /** @param bunchMs the recorder writes the pictures of so long a time at once; 0: each one when it is ready */
     private Result drive(int runMs, int bunchMs, int seconds, boolean reversing) throws IOException {
+        return drive(runMs, bunchMs, seconds, reversing, STEP_MS);
+    }
+
+    private Result drive(int runMs, int bunchMs, int seconds, boolean reversing, int stepMs) throws IOException {
         now = BEGIN;
         worked = 0;
         jobs = new PriorityQueue<>();
@@ -240,6 +258,10 @@ public class PaceTest {
         rig.answering = () -> {
             worker.pause(wake -> at(now + ANSWER_MS, wake));
             worked += ANSWER_MS * WORK_PERCENT / 100;
+        };
+        rig.stepping = () -> {
+            worker.pause(wake -> at(now + stepMs, wake));
+            worked += stepMs * WORK_PERCENT / 100;
         };
         rig.cpu = () -> worked + (now - BEGIN) * OTHER_PERCENT / 100;
         rig.motion(new Motion(40, Motion.Choice.NONE));
@@ -296,7 +318,7 @@ public class PaceTest {
             public void again(RecorderPicture picture) {
                 for (int i = 0; i < 4; i++) {
                     Place p = SourceConfig.RECORDER_PLACES[i];
-                    if (!rig.wants(p, picture.takenMs())) continue;
+                    if (!gates[i].due(now, true) || !rig.wants(p, picture.takenMs())) continue;
                     views[i].set(picture, p == Place.REAR);
                     long start = now;
                     rig.again(p, new Costly(views[i]));
@@ -373,14 +395,57 @@ public class PaceTest {
         }
     }
 
+    /** Marks can follow a thing only from one grey picture to the next, so each view needs them often, whatever the recorder does. */
+    @Test
+    public void theMarksOfEachViewGoOnWithThePicture() throws IOException {
+        for (int step : new int[]{STEP_MS, 40}) {
+            for (int bunch : new int[]{0, 300, 400}) {
+                Result r = drive(290, bunch, 25, false, step);
+                for (Place p : SourceConfig.RECORDER_PLACES) {
+                    assertTrue(r.toString(), r.grey(p) <= Math.max(step == STEP_MS ? 250 : 600, bunch + 100) && r.longestGrey(p) <= 1300);
+                }
+            }
+        }
+    }
+
+    /**
+     * "The player is too slow" must not flicker: a view that gets its looks as planned is watched all the time. A run of
+     * about 500 ms is too slow. The first 10 s do not count: only then the first looks, which go to all views alike, are forgotten.
+     */
+    @Test
+    public void noViewCountsAsUnwatchedWhileAllGoesAsPlanned() throws IOException {
+        for (int run : new int[]{200, 290, 350}) {
+            for (int bunch : new int[]{0, 400, 500}) {
+                for (boolean reversing : new boolean[]{false, true}) {
+                    Result r = drive(run, bunch, 30, reversing);
+                    assertTrue(run + " " + bunch + " " + r + ", " + r.rig.unwatched + " at " + (r.rig.unwatchedAt - r.from),
+                            r.rig.unwatchedAt < r.from + 5000);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void unwatchedTable() throws IOException {
+        Assume.assumeTrue(System.getenv("RADAR_PACE") != null);
+        for (int run : new int[]{290, 350, 400, 430, 500, 600}) {
+            for (boolean reversing : new boolean[]{false, true}) {
+                Result r = drive(run, 400, 120, reversing);
+                System.out.println("run " + run + " ms, reversing " + reversing + ": not watched " + r.rig.unwatchedMs + " of 120 s, " + r);
+            }
+        }
+    }
+
     /** The whole table, for a comparison by hand: set RADAR_PACE=1. */
     @Test
     public void table() throws IOException {
         Assume.assumeTrue(System.getenv("RADAR_PACE") != null);
         for (int run : new int[]{200, 290}) {
             for (int bunch : new int[]{0, 300, 400, 500}) {
-                System.out.println("run " + run + " ms, " + (bunch == 0 ? "even" : "bunches of " + bunch + " ms") + ": "
-                        + drive(run, bunch, 60, false));
+                for (int step : new int[]{STEP_MS, 40}) {
+                    System.out.println("run " + run + " ms, " + (bunch == 0 ? "even" : "bunches of " + bunch + " ms") + ", step " + step
+                            + " ms: " + drive(run, bunch, 60, false, step));
+                }
             }
             System.out.println("run " + run + " ms, reversing, bunches of 400 ms: " + drive(run, 400, 60, true));
         }

@@ -49,6 +49,9 @@ public final class LookPlan {
     private static final long SLOWEST_LOOK_MS = 500;
     /** But a thing must stay on the display until the next answer, and the engine keeps none for ever. */
     private static final long USEFUL_MOST_MS = 4000;
+    private static final long LATE_MOST_MS = 4800;
+    /** A view whose picture could not be read is left out for so long, or no other one would ever come next. */
+    static final long FAILED_MS = 1000;
     private static final long NEVER = Long.MIN_VALUE / 2;
     private static final int PLACES = Place.values().length;
 
@@ -58,6 +61,7 @@ public final class LookPlan {
         long offeredMs = NEVER;
         long lookedMs = NEVER;
         long movedMs = NEVER;
+        long failedMs = NEVER;
         /** Something close or approaching is there. */
         boolean close;
         /** Nothing has changed since the picture of the last look. */
@@ -171,7 +175,7 @@ public final class LookPlan {
 
     /** It gives pictures, and a look would tell something new. */
     private boolean waits(View v, long now) {
-        if (now - v.offeredMs > SILENT_MS || newestMs - v.offeredMs > APART_MS) return false;
+        if (now - v.offeredMs > SILENT_MS || newestMs - v.offeredMs > APART_MS || now - v.failedMs < FAILED_MS) return false;
         if (!standing || situation == Situation.REVERSING || !v.still || !v.wasStill || now - v.lookedMs >= STILL_MS) return true;
         v.leftOut = true;
         return false;
@@ -292,6 +296,15 @@ public final class LookPlan {
         beganMs = now;
     }
 
+    /** Its picture could not be read, so there will be no look. That was its turn; the others go on. */
+    public synchronized void failed(String id, long now) {
+        View v = find(id);
+        if (v == null) return;
+        v.failedMs = now;
+        v.saved = Math.max(-1, v.saved - 1);
+        if (next == v) next = null;
+    }
+
     /** What the last look has shown. @param close something that can move is close or approaches */
     public synchronized void found(String id, boolean close) {
         View v = find(id);
@@ -351,6 +364,17 @@ public final class LookPlan {
         if (v == null || v.share <= 0) return USEFUL_MS;
         long ms = Math.max(USEFUL_MS, Math.min(USEFUL_MOST_MS, (long) (SLOWEST_LOOK_MS / v.share)));
         return v.leftOut || v.wasLeftOut ? Math.max(ms, STILL_MS + USEFUL_MS) : ms;
+    }
+
+    /**
+     * Usual gaps longer than this mean that the player is too slow for this view. A view with few looks gets the time of one more:
+     * its gaps go up in whole looks, and its side would else change between watched and not watched all the time.
+     */
+    public synchronized long lateMs(String id) {
+        View v = find(id);
+        long useful = usefulMs(id);
+        if (v == null || v.share <= 0) return useful;
+        return Math.max(useful, Math.min(LATE_MOST_MS, (long) (SLOWEST_LOOK_MS / v.share) + SLOWEST_LOOK_MS));
     }
 
     /** With so many views an answer for each of them comes sooner than this; else something is wrong. */

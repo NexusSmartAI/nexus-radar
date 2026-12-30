@@ -74,6 +74,8 @@ public final class Stats {
         /** Age of the picture when the detector began with it, and the time between two answers. */
         final Times looked = new Times();
         final Times gap = new Times();
+        /** Between two grey pictures with which the marks have gone on. */
+        final Times grey = new Times();
         long unwatchedMs;
     }
 
@@ -189,6 +191,11 @@ public final class Stats {
         afters.add(afterMs);
     }
 
+    /** The marks of this view have gone on with a new picture, so long after the last one. */
+    public synchronized void grey(String view, long gapMs) {
+        if (gapMs > 0) view(view).grey.add(gapMs);
+    }
+
     /** A look had no answer that could be used. */
     public synchronized void lost() {
         lost++;
@@ -240,6 +247,7 @@ public final class Stats {
             v.answer.write(b, "answer_ms");
             v.looked.write(b, "look_age_ms");
             v.gap.write(b, "gap_ms");
+            v.grey.write(b, "grey_gap_ms");
             if (v.unwatchedMs > 0) b.append(",\"unwatched_s\":").append((v.unwatchedMs + 500) / 1000);
             b.append('}');
         }

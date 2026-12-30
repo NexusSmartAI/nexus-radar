@@ -4,6 +4,8 @@
  */
 package com.hadesvault.radar.core.detect;
 
+import com.hadesvault.radar.core.feature.FeatureId;
+
 /** Follows objects from frame to frame, so that a single false frame has no effect. No allocation after the start. */
 public final class Tracker {
     public static final int MAX = 32;
@@ -75,6 +77,13 @@ public final class Tracker {
             if (now - tracks[i].lastMs > oldMs) remove(i);
         }
         return count != before;
+    }
+
+    /** The alerts of this feature are over. @return true when the level of a thing has changed */
+    public boolean calm(FeatureId by) {
+        boolean any = false;
+        for (int i = 0; i < count; i++) any |= tracks[i].calm(by);
+        return any;
     }
 
     public void clear() {

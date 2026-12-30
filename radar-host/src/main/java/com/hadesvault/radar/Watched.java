@@ -41,7 +41,7 @@ public final class Watched {
     private final Watch[] own = new Watch[Place.values().length];
     private boolean picture;
     private boolean starting;
-    /** Null when nobody knows how long there has been no picture. */
+    /** Null when nobody knows how long no side has been watched. */
     private Outage.State outage;
 
     public static Watched of(RadarState s) {
@@ -69,7 +69,7 @@ public final class Watched {
         starting |= watch == Watch.STARTING;
     }
 
-    /** How long there has been no picture at all, see Outage. */
+    /** How long no side has been watched, see Outage. */
     public void outage(Outage.State now) {
         outage = now;
     }
@@ -95,10 +95,17 @@ public final class Watched {
             return outage == Outage.State.NONE ? Title.NO_SIDE : Title.NO_PICTURES;
         }
         int missing = sides(false).size();
+        if (missing == SIDES.length && outage == Outage.State.NOT_WATCHED) return Title.NO_SIDE;
         if (missing == 0) return sides(Watch.PARTLY).isEmpty() ? Title.RUNNING : Title.PARTLY;
         // Shortly after the start. When one side has a fault, that is more important.
         if (starting && sides(Watch.NOT).isEmpty()) return Title.STARTING;
         return missing == SIDES.length ? starting ? Title.STARTING : Title.NO_SIDE : missing == 3 ? Title.ONLY : Title.NOT;
+    }
+
+    /** Radar sees nothing at all, for longer than a moment. That gets the large sign. */
+    public boolean lost() {
+        Title t = title();
+        return t == Title.NO_PICTURES || t == Title.NO_SIDE && outage == Outage.State.NOT_WATCHED;
     }
 
     /** The sides that the title names; empty when it names none. */

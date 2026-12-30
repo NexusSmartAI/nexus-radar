@@ -8,8 +8,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 
-import com.hadesvault.radar.core.car.Attention;
-import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.Reversing;
 import com.hadesvault.radar.ui.RadarPages;
@@ -70,14 +68,9 @@ public class RadarHost {
         return Reversing.UNKNOWN;
     }
 
-    /**
-     * The view that the car asks for now, for the live page: REAR while reversing, LEFT or RIGHT with the turn signal of that
-     * side, else null. Only a hint: the driver can choose another view. Asked about four times a second. Main thread.
-     *
-     * @param signal what Radar has read; the same for every app that Radar is built into
-     */
-    public Place wantedView(Turn signal) {
-        return Attention.of(signal, reversing() == Reversing.YES).first();
+    /** The view that the car asks for now, for the live page. Only a hint: the driver can choose another one. Main thread. */
+    public final Place wantedView() {
+        return reversing() == Reversing.YES ? Place.REAR : null;
     }
 
     /** Radar has begun to run. Main thread. */
