@@ -112,6 +112,13 @@ public final class WideView {
         y = 0.5 + cy * away / FROM_H;
     }
 
+    /** Where a place in the strip is in the picture, both as shares. Not for two threads at once. @param out gets x and y */
+    public void toPicture(double column, double row, double[] out) {
+        project(column, row);
+        out[0] = x;
+        out[1] = y;
+    }
+
     /**
      * @param picture FROM_W * FROM_H points of three bytes
      * @param strip   gets W * H points in the same order of the colours

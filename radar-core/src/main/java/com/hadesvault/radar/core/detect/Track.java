@@ -42,7 +42,7 @@ public final class Track {
     public boolean matched;
 
     public void begin(int id, Kind kind, Detection d, long now) {
-        this.id = id;
+        this.id = d.track = id;
         this.kind = name.begin(kind);
         best(d);
         shape = kind.group;
@@ -63,6 +63,7 @@ public final class Track {
     }
 
     public void follow(Kind kind, Detection d, long now) {
+        d.track = id;
         this.kind = name.look(kind, d.notCar, d.notBig);
         best(d);
         score += (d.score - score) * 0.5f;
