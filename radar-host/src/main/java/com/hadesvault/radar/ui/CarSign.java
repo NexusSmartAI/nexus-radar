@@ -9,8 +9,12 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
+import com.hadesvault.radar.Names;
 import com.hadesvault.radar.host.R;
 import com.hadesvault.radar.core.source.Place;
 
@@ -26,6 +30,26 @@ final class CarSign extends View {
     private int litColor;
     private int quiet;
     private float unit;
+
+    /** A button with the car, one side of it lit, and the name of that side. */
+    static View tile(Context c, Place p, boolean chosen, Runnable tap) {
+        LinearLayout tile = new LinearLayout(c);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        int pad = Look.dp(c, 8);
+        tile.setPadding(pad, pad, pad, pad);
+        CarSign sign = new CarSign(c);
+        sign.colors(chosen ? R.color.on_accent : R.color.accent, chosen ? R.color.on_accent : R.color.text_dim);
+        sign.light(p);
+        int size = Look.dp(c, 52);
+        tile.addView(sign, new LinearLayout.LayoutParams(size, size));
+        TextView name = Look.text(c, c.getText(Names.of(p)), Look.SMALL, chosen ? R.color.on_accent : R.color.text);
+        name.setGravity(Gravity.CENTER);
+        tile.addView(name);
+        Look.touch(tile, chosen ? R.color.accent : R.color.raised, tap);
+        tile.setSelected(chosen);
+        return tile;
+    }
 
     CarSign(Context c) {
         super(c);

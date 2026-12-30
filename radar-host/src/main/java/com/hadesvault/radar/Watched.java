@@ -56,9 +56,18 @@ public final class Watched {
         SourceView first = null;
         for (SourceView v : all) {
             if (first == null) first = v;
-            if (!v.config.isRecorder() || v.banner != first.banner || v.banner.compareTo(Banner.NOT_AVAILABLE) >= 0) return null;
+            if (!v.config.isRecorder() || v.banner != first.banner || !same(v.banner, v.config.series, first.config.series)) return null;
         }
         return first;
+    }
+
+    /**
+     * Two views with this fault have it for the same reason. With one video for each camera each can have a fault of its own,
+     * for example a kind that cannot be read; only the stick, the permission and the recorder itself are the same for all.
+     */
+    static boolean same(Banner b, String series, String other) {
+        if (b.compareTo(Banner.NOT_AVAILABLE) >= 0) return false;
+        return series.equals(other) || b == Banner.NO_STICK || b == Banner.CAMERA_BLOCKED || b == Banner.NOT_RECORDING;
     }
 
     /** One more camera. @param live its picture is live */

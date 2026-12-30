@@ -6,13 +6,21 @@ package com.hadesvault.radar.core;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.detect.LensShape;
+import com.hadesvault.radar.core.detect.WideView;
+import com.hadesvault.radar.core.layout.Layout;
+import com.hadesvault.radar.core.layout.LayoutChoice;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 
 import org.junit.Test;
+
+import java.util.List;
+import java.util.TreeMap;
 
 public class AutoSetUpTest {
     private static SourceConfig camera(String id) {
@@ -83,6 +91,92 @@ public class AutoSetUpTest {
         assertNull(s.source("cam:8"));
         assertTrue("once is enough", s.noticeRead);
         assertEquals(4, s.sources().size());
+    }
+
+    private static String ids(List<SourceConfig> sources) {
+        StringBuilder b = new StringBuilder();
+        for (SourceConfig c : sources) b.append(c.id.substring(4)).append(c.laid ? "*" : "").append(c.mirror ? "~" : "").append(' ');
+        return b.toString().trim();
+    }
+
+    private static LayoutChoice says(LayoutChoice c, Place... places) {
+        for (int i = 0; i < places.length; i++) if (places[i] != null) c.place(c.views.get(i), places[i]);
+        return c;
+    }
+
+    @Test
+    public void theUsualPictureIsSavedAsAlways() {
+        RadarSettings s = new RadarSettings();
+        AutoSetUp.useRecorder(s);
+        assertEquals("front rear~ left right", ids(s.sources()));
+        for (SourceConfig c : s.sources()) assertTrue(c.same(SourceConfig.recorder(c.place)) && c.checked && c.measured());
+        SourceConfig right = s.source("rec:right");
+        assertEquals("500 500 1000 1000",
+                right.partLeft + " " + right.partTop + " " + right.partRight + " " + right.partBottom);
+    }
+
+    /** All that the owner has confirmed goes through the file of the settings. */
+    @Test
+    public void aStoredChoiceComesBackAsItWas() {
+        LayoutChoice c = says(new LayoutChoice(Layout.grid(3, 2), null), Place.REAR, null, null, null, Place.FRONT, Place.LEFT);
+        c.mirror(c.views.get(0), false);
+        c.lens(c.views.get(0), LensShape.WIDE.with(60, 20));
+        c.lens(c.views.get(5), LensShape.FISHEYE);
+        RadarSettings s = new RadarSettings();
+        AutoSetUp.useRecorder(s);
+        AutoSetUp.useViews(s, c.confirmed("dvr/front/@_1", 1920, 1080));
+        RadarSettings again = RadarSettings.from(new TreeMap<>(s.toMap()));
+        assertEquals("rear* front* left*", ids(again.sources()));
+        for (int i = 0; i < 3; i++) assertTrue(s.sources().get(i).same(again.sources().get(i)));
+        SourceConfig rear = again.source("rec:rear");
+        assertEquals("0 0 333 500", rear.partLeft + " " + rear.partTop + " " + rear.partRight + " " + rear.partBottom);
+        assertTrue(rear.laid && rear.checked);
+        assertFalse(rear.mirror || rear.measured());
+        assertEquals("dvr/front/@_1", rear.series);
+        assertEquals("wide,60,20", rear.lens);
+        assertEquals(119, rear.shape);
+    }
+
+    /** Four quarters of another recorder look like those of the first player, but their lenses are those of nobody. */
+    @Test
+    public void theUsualPlacesInOtherVideosAreNotMeasured() {
+        LayoutChoice c = says(new LayoutChoice(Layout.grid(2, 2), null), SourceConfig.RECORDER_PLACES);
+        for (LayoutChoice.View v : c.views) c.lens(v, LensShape.FISHEYE);
+        List<SourceConfig> all = c.confirmed("dvr/cam/@", 1920, 1080);
+        assertEquals("front* rear*~ left* right*", ids(all));
+        for (SourceConfig v : all) {
+            assertEquals("dvr/cam/@", v.series);
+            assertFalse(v.measured());
+            assertNotNull("but surely very wide", WideView.of(v));
+        }
+        LayoutChoice one = says(new LayoutChoice(Layout.grid(1, 1), null), Place.REAR);
+        assertNull("one large view is an ordinary camera", WideView.of(one.confirmed("dvr/cam/@", 1920, 1080).get(0)));
+    }
+
+    /** Another division of the picture says nothing about the start of Radar, which the owner may have switched off. */
+    @Test
+    public void otherViewsKeepTheirAreaAndTheStartWithTheCar() {
+        RadarSettings s = new RadarSettings();
+        AutoSetUp.useRecorder(s);
+        assertTrue(s.recorderSetUp && s.startWithCar);
+        SourceConfig front = s.source("rec:front").copy();
+        front.zoneWidth = 60;
+        s.put(front);
+        s.startWithCar = false;
+        AutoSetUp.useViews(s, says(new LayoutChoice(Layout.grid(1, 2), null), Place.FRONT, Place.REAR).confirmed("a/b/@", 1920, 1080));
+        assertEquals("front* rear*~", ids(s.sources()));
+        assertEquals(60, s.source("rec:front").zoneWidth);
+        assertFalse(s.startWithCar);
+        AutoSetUp.useRecorder(s);
+        assertFalse(s.startWithCar);
+        assertEquals(4, s.confirmed().size());
+    }
+
+    @Test
+    public void theFirstViewsSwitchTheStartWithTheCarOn() {
+        RadarSettings s = new RadarSettings();
+        AutoSetUp.useViews(s, says(new LayoutChoice(Layout.grid(1, 1), null), Place.REAR).confirmed("a/b/@", 1920, 1080));
+        assertTrue(s.startWithCar && s.recorderSetUp);
     }
 
     @Test

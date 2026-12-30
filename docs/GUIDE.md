@@ -24,11 +24,21 @@ Only while parked.
 - If the recorder stops writing while you drive, or its stick is gone, Radar shows that it has no pictures and makes one short sound. No side of the car is watched then. Radar tries again by itself. "Sound off" also switches this sound off.
 - The picture comes from a file, so it is a little late. In one car, with the version before 0.5.0, an answer came 0.8 to 0.9 seconds after its picture was written, and the whole delay was about a second. Radar cannot measure all of it itself.
 - Cameras that were chosen by hand in an older version are replaced by the four views. Under **Cameras** you can change the area of each view or take one out.
-- It was made for a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture. Only Android 9 was tried.
+- This works by itself only with a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture. Only Android 9 was tried. For other recorders see below.
 
 **Other players.** Radar does not know them, so it treats them as if they had a 360 app: it opens no camera by itself. The page **Cameras** asks where the pictures come from.
-- **Use the recorder's video** opens no camera. First you see the whole picture of the recorder and tap how it is divided: one picture, two side by side, two one above the other, or four parts. Then tap each picture and
-  choose its side of the car. For three cameras choose "No camera" for the dark part. **Yes, use it** comes only while every picture is live. After the first time Radar also starts with the player; you can switch that off under **Settings**. You can change this later under **Cameras**, **More**, **Views in the recorder's video**.
+- **Use the recorder's video** opens no camera. Do this only while parked, with the recorder switched on. Radar looks for a video that grows, shows its live picture and asks:
+  1. *How is the picture divided?* Tap the drawing that fits: one to four pictures. Radar marks what it has found, but it can be wrong. For other sizes choose **Other sizes** and move the borders with your finger. Two frames may not lie over each other: for
+     a small picture in a large one, make the large frame smaller until the small picture is outside. What is outside of the frames is not watched.
+  2. *Which side is it?* Tap the side of the car that the marked picture shows, or **Not used**. A side without a picture is not watched.
+  3. *Is everything right?* Hold something on one side of each camera. If left and right are swapped, tap the picture and switch **Swap left and right**. **Lens** changes with each tap; choose the word that fits the picture.
+  4. If the recorder writes one video for each camera, the same questions come for the next video. **Leave this video out** skips one.
+
+  Then tap **Yes, use it**. It is there only while the picture is live. While this page is open Radar watches nothing; then it goes on by itself, and also starts with the player from then on. You can switch that off under **Settings**, and change the views later under
+  **Cameras**, **More**, **Views in the recorder's video**.
+- **What Radar cannot read:** a video that can only be read after it is finished (many `.mp4` recorders), one that takes its full size at the start, `.avi` and `.mkv`, and videos of several cameras whose names do not differ. The page says which of these it is. H.265 works only
+  if the player can decode it. Sometimes the recorder has a setting for `.ts` or H.264.
+- With another recorder Radar does not know the lenses. It says "near" and the side, and shows no lines of the lane.
 - **Use the cameras of this player** is only for a player without a 360 picture. Read the warning there: when a second app opens a camera beside a 360 app, the picture of all cameras can stop, also while you drive backwards. Radar cannot
   find out by itself whether your player is like that. You can take your answer back under **Cameras**, **More**. After an update of the player Radar asks again.
 - If Radar finds an app of the player that looks like a 360 app by its name, it opens no camera, whatever you choose. If this is wrong for your player, please tell us; there is no way around it.
@@ -110,6 +120,7 @@ use it once more. If this comes again, leave it off and report it.
 
 **"Front: not watched".** Radar does not look at this side now, or too seldom to help you: there is no picture, the picture stands still, the detection is off, or the player is too slow at the moment. Look yourself. The other sides go on.
 Tap **Show why** or the line of text on **Live**: **Cameras** then says the reason for each camera. "Too slow" means that the answers for this camera usually come too late to be of use, after 2 to 4 seconds. A warning can still come from there, but late or not at all.
+"The player is too slow for all pictures, and others matter more now" is no fault: on a slow player Radar leaves out the sides that matter least at the moment, and says so. This does not happen with the four views of the recorder that Radar sets up by itself.
 
 **"Radar has no pictures".** Nothing at all is watched. After 3 seconds Radar shows one large sign and makes one short sound. In a standing car the sound comes after 15 seconds, and after a start of the player both wait up to 45 seconds. With a recorder, look whether its stick is in and whether it records.
 

@@ -31,20 +31,48 @@
     <string name="access_folder_none">This player has no page of Android to choose a folder.</string>
     <string name="access_folder_wrong">Radar cannot use this folder. Choose one on a USB stick, on a card or in the player.</string>
 
-    <!-- How the picture of the recorder is divided. -->
-    <string name="layout_title">How many pictures do you see?</string>
-    <string name="layout_text">This is the whole picture of the recorder. Tap what fits.</string>
-    <string name="layout_wait">Wait for the picture. The recorder must be recording. The reason why it does not come stands in the picture.</string>
-    <string name="layout_one">One picture</string>
-    <string name="layout_side_by_side">Two, side by side</string>
-    <string name="layout_stacked">Two, one above the other</string>
-    <string name="layout_four">Four parts</string>
-    <string name="layout_found">As Radar has found it: %1$d parts</string>
-    <string name="layout_proposed">%1$s. Radar proposes this.</string>
-    <string name="layout_sides_title">Does each side fit?</string>
-    <string name="layout_sides_text">Tap a picture, then change its side until it fits. For three cameras choose \"No camera\" for the dark part. Hold something on one side of a camera: left must be left, as seen from the driver\'s seat, and in the rear picture as in a mirror.</string>
-    <string name="layout_side">Side of the car</string>
-    <string name="layout_no_camera">No camera</string>
-    <string name="layout_sides_wait">Every picture must be live before you can use them.</string>
-    <string name="layout_wide">Unusual pictures: Radar has been tested only with the usual four. It may recognise less here.</string>
+    <!-- The set-up of a recorder that Radar does not know. More words for it are in radar_pictures.xml. -->
+    <string name="rec_title">The recorder\'s video</string>
+    <string name="rec_parked">Do this only while parked. The recorder must be recording.</string>
+    <string name="rec_video">Video %1$d of %2$d. The recorder writes one for each camera.</string>
+    <string name="rec_leave_out">Leave this video out</string>
+    <string name="rec_division_title">How is the picture divided?</string>
+    <string name="rec_division_text">Tap the drawing that fits. Radar looks too, and will mark what it finds.</string>
+    <string name="rec_division_found">Radar has found the marked one. Tap it if it fits, or tap another one.</string>
+    <string name="rec_division_guess">Radar is not sure, the marked one is only a guess. Tap the drawing that fits.</string>
+    <string name="rec_one">One picture</string>
+    <string name="rec_two_beside">Two pictures, side by side</string>
+    <string name="rec_two_above">Two pictures, one above the other</string>
+    <string name="rec_four">Four pictures, two above and two below</string>
+    <string name="rec_three_beside">Three pictures, side by side</string>
+    <string name="rec_three_above">Three pictures, one above the other</string>
+    <string name="rec_four_beside">Four pictures, side by side</string>
+    <string name="rec_four_above">Four pictures, one above the other</string>
+    <string name="rec_as_found">Use the lines in the picture</string>
+    <string name="rec_other">Other sizes</string>
+    <string name="rec_other_text">Move the borders yourself, for example for a small picture in a large one</string>
+    <string name="rec_usual_text">This looks like the recorder that Radar knows best: front and rear above, left and right below. Its lenses are measured.</string>
+    <string name="rec_usual">Yes, it is this one</string>
+    <string name="rec_usual_else">If it does not fit, tap how the picture is divided. A marked drawing is what Radar has found.</string>
+    <string name="rec_side_title">Which side is it?</string>
+    <string name="rec_side_text">Which side of the car does the marked picture show? Picture %1$d of %2$d.</string>
+    <string name="rec_side_one">Which side of the car does this picture show?</string>
+    <string name="rec_side_hint">By the name of the video it could be: %1$s.</string>
+    <string name="rec_side">Side of the car</string>
+    <string name="rec_not_used">Not used</string>
+    <string name="rec_check_text">Tap a picture to change it. Hold something on one side of a camera: left must be left, as seen from the driver\'s seat, and in the rear picture as in a mirror.</string>
+    <string name="rec_lens">Lens</string>
+    <string name="rec_next">All right, next video</string>
+    <string name="rec_moment">One moment: Radar looks whether the recorder writes more videos.</string>
+    <string name="rec_live_first">The picture must be live before you can use it.</string>
+    <string name="rec_borders_title">Move the borders</string>
+    <string name="rec_borders_text">Drag the frame and its two corners until exactly one picture is inside. Make one frame for each picture.</string>
+    <string name="rec_borders_over">Two frames lie over each other. Make the large one smaller until the small picture is outside of it.</string>
+    <string name="rec_borders_done">The borders fit</string>
+    <string name="rec_frame" translatable="false">%1$d</string>
+    <string name="rec_frame_add" translatable="false">+</string>
+    <string name="rec_frame_add_text">One more frame</string>
+    <string name="rec_frame_remove">Remove this frame</string>
+    <string name="rec_view_title">Is it shown right?</string>
+    <string name="rec_view_text">Hold something on one side of the camera: left must be left, as seen from the driver\'s seat, and in the rear picture as in a mirror. To change the borders or the side of the car, go back and choose \"Views in the recorder\'s video\" under \"More\".</string>
 </resources>

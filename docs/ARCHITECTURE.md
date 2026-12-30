@@ -170,8 +170,7 @@ The player's recorder writes one video after the other, on the first player H.26
   `/chosen`. The series of a video is made from the place where the folder really lies, so a set-up stays good when the folder is chosen later. Each list there is a question to another app, so it is asked again only after four times the time that the last one took (at least 0.25 s, at most 5 s). Up to Android 10 the same folder is read by its path where that works, because it costs less. From Android 11 on it is not: a list by the path has only files that Android's index of media knows, and the newest video can be missing there.
 - Never call `getExternalFilesDirs()`: Android creates folders on the stick for it, and nothing may be written while the recorder writes.
 - One description of the views is saved: `SourceConfig.laid` with the part, the mirror, the lens, the shape and the series of the videos, all confirmed by the owner. Without it a view is one of the four measured quarters of the first player.
-  `PictureLayout` and `LayoutCheck` are the simple page for it: one, two or four views in videos with the names of the first player. A quarter at another place gets the ready `FISHEYE` lens and a larger view none; both are guesses, not measured. `LayoutHint` can propose a
-  layout there; `LayoutHints.make()` is the one place that knows it, and it has none yet. `LayoutChoice` is the same for any recorder, see below; `AutoSetUp.useViews` saves both.
+  `AutoSetUp.useRecorder` puts the four in, `AutoSetUp.useViews` saves what the owner has said in the set-up below. A view that went through the set-up has lost the measured lens, so the first player is not sent there.
 - When Android tells that a stick goes, the file is closed at once: Android ends apps that keep one open.
 - `MakerApp` is the one rule for "a player with a 360 app of its maker", for Radar and for a launcher that it is built into.
 - `AutoSetUp` puts the four views in on a player with a maker's 360 app and lets the notice come once more, because it is another one now, unless a notice about the recorder was read already (`recorderNoticeRead`); `SettingsStore.read` calls it. A launcher with a welcome page of its own shows the notice there and tells `SetUpReceiver`, which it declares in the process of Radar; Radar saves it and starts. The rear view is mirrored there, because the video is not.
@@ -181,7 +180,8 @@ The player's recorder writes one video after the other, on the first player H.26
 
 #### Other recorders
 The first player is known: its folder, its names, its four views and its lens. Nothing else is ever taken for it. For any other recorder the user goes through a set-up (`LayoutLook`), and Radar then follows only what he has said yes to.
-- **Which video:** `FolderWalk` goes through all readable folders, at most four deep and a few in each look, by the path or in the chosen folder. `AnyName` reads the time and the camera out of many forms of names; its `series` is the same text for all videos of one camera. A
+- **Which video:** `FolderWalk` goes through all readable folders, at most four deep and a few in each look, by the path or in the chosen folder. `AnyName` reads the time and the camera out of many forms of names; its `series` is the same text for all videos of one camera, without the name of the stick, so another stick
+  changes nothing. A
   recorder that writes one video for each camera has several series, and `SourceHub` opens one `RecorderLink` for each. When two videos of the same series grow together for five seconds, the names do not tell the cameras apart; then nothing can be
   confirmed, because a picture of the wrong side is worse than none.
 - **Which kind:** `VideoKind` looks at the first bytes. `AnyTail` reads transport streams (188 or 192 bytes) and mp4 in pieces (`Mp4Tail`), with H.264 or H.265. **Not possible:** an mp4 with its index at the end (nobody can read it before
@@ -196,9 +196,19 @@ The first player is known: its folder, its names, its four views and its lens. N
   found out, so the user is asked. A side without a view is "not watched".
 - **Which lens:** `LensShape` has three ready choices, and `WideView` makes the strip from them. Nobody has measured these cameras, so `SourceConfig.measured()` is false: no metres and no road lines, only "near" and the side.
 
+- **The page** (`RecorderSetUp`, one for both apps): one question at a time beside the live picture (`WholePane`). `RecorderSteps` holds what was said and what is still to be asked, `Borders` the frames that the owner moves himself when the views have
+  unequal sizes; both are free of Android and tested. The division that Radar found is only marked, and the page never goes on by itself. Views may not lie over each other: of a small picture in a large one only the free part of the large one can be used.
+  "Yes, use it" is there only while the picture is live and other videos had 8 s to be seen, and all videos are saved together, because `useViews` replaces the views from before. Where a maker's app was found and the video has the usual name and folder, the
+  page offers the four measured views first.
+- **Never two readers:** the page empties Radar's list of sources before its own reader opens (`Radar.beginSetUp` without sources), and `ReaderTurn` makes the new reader wait up to 2 s until the thread of the old one has ended. `endSetUp` starts Radar's own readers
+  again. All readers of Radar itself, one for each series, may run together as before.
+
 #### Speed of the player
 `SpeedMeter` counts the looks that are possible within Radar's share of the processor, not in the first five minutes and not while the player is hot. `PlayerSpeed` says what follows: on a slow one only the views that matter most are looked at
-regularly and the others count as not watched. The limits are estimated; only the first player was measured, and it is a middle one. The engine does not use it yet.
+regularly and the others count as not watched. The limits are estimated; only the first player was measured, and it is a middle one.
+The engine leaves views out only when every source is a view of another recorder or a camera (`Engine.mayLeaveOut`): with one measured view or a part of the screen all are looked at in turns as before. So nothing changes on the first player, however slow it is
+(`EngineTest.noViewOfTheFirstPlayerIsEverLeftOut`). A view that is left out has a state of its own, `StallWatch.State.SELDOM` and `Banner.SELDOM`: its side is not watched, but nothing is broken. It is looked at again when the situation makes it more important.
+The speed is measured anew after each start; it is not saved.
 
 #### Videos or live view?
 Radar looks at the live view, but it gets it through the recorder's video. "Live" means here: Radar reads the video stream **while it is being written**. It never waits for a finished file, always jumps to the newest
@@ -360,6 +370,7 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
   show one. While the picture of a view does not change, its objects stay up to 5 s.
 - **Too slow** (`StallWatch.State.TOO_SLOW`): a view counts as not watched when the middle of its last five times is longer than an answer is of use, or when no answer came for twice this time. That time is 2 s, and longer for a view that has few looks by plan (half a second divided by its share, at most 4 s) or that was
   left out because nothing had changed. One stall does not count, and the first answer in time ends it. Meanwhile there are no boxes, the side counts as not watched (`Watch`), and the model features say "too slow". Their warnings still come, but late or not at all.
+  `SELDOM` is not this: such a view is left out by plan, see "Speed of the player".
   Below that limit, something that moves fast can still be missed, because it is somewhere else at the next look.
 - `PaceTest` plays the recorder, the loop, the gates and the engine with a simulated clock and the times of a slow player; `RADAR_PACE=1` prints its table. It compares two versions of the code; it does not tell how fast a player is.
 

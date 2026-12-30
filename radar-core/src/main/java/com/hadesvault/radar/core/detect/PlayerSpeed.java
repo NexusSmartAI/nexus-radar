@@ -18,8 +18,11 @@ public enum PlayerSpeed {
 
     /** Looks in a second that are possible within Radar's share of the processor. */
     static final float MIDDLE_FROM = 1.5f, FAST_FROM = 4;
-    /** With fewer looks at a view its answers are too old to be of use. */
-    static final float LEAST_FOR_A_VIEW = 0.5f;
+    /**
+     * With fewer looks at a view its answers are too old to be of use: that begins at a half, see LookPlan.USEFUL_MS, and some
+     * time goes into waiting for the next picture.
+     */
+    static final float LEAST_FOR_A_VIEW = 0.6f;
 
     /** The road lines are looked for too. */
     public final boolean lines;

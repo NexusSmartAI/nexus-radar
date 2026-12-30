@@ -354,7 +354,7 @@ public final class Radar {
             Banner banner = Banner.of(s, detector, flow, c.id.equals(alert.sourceId) ? alert.level : Alert.NONE.level);
             SourceView v = new SourceView(c, s, flow, banner, e.scene(c.id), e.road(c.id));
             views.add(v);
-            tooSlow |= flow == StallWatch.State.TOO_SLOW;
+            tooSlow |= flow == StallWatch.State.TOO_SLOW || flow == StallWatch.State.SELDOM;
             if (v.live()) live.add(c.id);
         }
         return new RadarState(running, trial != null, views, model, alert, statuses(e, detector, live, tooSlow), motion,
@@ -611,6 +611,7 @@ public final class Radar {
         if (running) askForTraffic();
         engine.attention(attention);
         engine.reversing(running && hub.reversing());
+        engine.strained(hub.strained());
         engine.tick();
         if (running) numbers.tick(hub.hiddenAgeMs());
         publish();

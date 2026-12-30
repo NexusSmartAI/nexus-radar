@@ -515,6 +515,81 @@ public class EngineTest {
         assertEquals(1, watch(e, 4, 5000)[0], 0);
     }
 
+    /** Four views of a recorder on a player that needs 0.8 seconds for each look, after the time in which its speed is measured. */
+    private Engine slow(boolean measured) {
+        now = 1000;
+        List<SourceConfig> all = new ArrayList<>();
+        for (Place p : SourceConfig.RECORDER_PLACES) {
+            SourceConfig c = SourceConfig.recorder(p);
+            c.laid = !measured;
+            c.series = measured ? "" : "dvr/cam/@";
+            all.add(c);
+        }
+        worker.clear();
+        Engine e = new Engine(worker::add, () -> now, engineListener(), only(FeatureId.CLOSE_OBJECTS));
+        e.sources(all);
+        for (SourceConfig c : all) e.state(c.id, SourceState.RUNNING);
+        e.detector(PostProcessTest.LABELS, () -> new Scripted() {
+            @Override
+            public int detect(byte[] rgb, int width, int height, Detection[] out) throws DetectorException {
+                long end = now + 800;
+                for (; now + 100 < end; now += 100) for (SourceConfig c : all) e.offer(c.id, new Picture(50));
+                now = end;
+                out[0].set(PostProcessTest.PERSON, 0.9f, 0.4f, 0.2f, 0.6f, 0.95f);
+                return 1;
+            }
+        });
+        work();
+        flows(e, all, 8 * 60_000);
+        return e;
+    }
+
+    /** What each view was called in this time. */
+    private String flows(Engine e, List<SourceConfig> all, long ms) {
+        StringBuilder out = new StringBuilder();
+        List<java.util.Set<StallWatch.State>> seen = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) seen.add(java.util.EnumSet.noneOf(StallWatch.State.class));
+        for (long end = now + ms; now < end; now += 100) {
+            for (SourceConfig c : all) e.offer(c.id, new Picture(50));
+            e.tick();
+            turn();
+            for (int i = 0; i < all.size(); i++) seen.get(i).add(e.flow(all.get(i).id));
+        }
+        for (int i = 0; i < all.size(); i++) out.append(all.get(i).place).append(seen.get(i)).append(' ');
+        return out.toString().trim();
+    }
+
+    private static List<SourceConfig> four() {
+        List<SourceConfig> all = new ArrayList<>();
+        for (Place p : SourceConfig.RECORDER_PLACES) all.add(SourceConfig.recorder(p));
+        return all;
+    }
+
+    /** The others are not looked at, and that is said as it is: neither watched nor broken. */
+    @Test
+    public void aSlowPlayerLeavesViewsOutAndSaysSo() {
+        Engine e = slow(false);
+        String now = flows(e, four(), 30_000);
+        assertEquals("FRONT[RUNNING] REAR[SELDOM] LEFT[RUNNING] RIGHT[SELDOM]", now);
+        e.reversing(true);
+        String change = flows(e, four(), 6000);
+        assertTrue(change, change.contains("REAR[STARTING, RUNNING") && !change.contains("NO_RESULTS") && !change.contains("TOO_SLOW"));
+        now = flows(e, four(), 30_000);
+        assertTrue(now, now.contains("REAR[RUNNING]"));
+        assertFalse(now, now.contains("NO_RESULTS"));
+        assertTrue(faults.toString(), faults.isEmpty());
+    }
+
+    /** The first player keeps all its views, however slow it is measured. */
+    @Test
+    public void noViewOfTheFirstPlayerIsEverLeftOut() {
+        Engine e = slow(true);
+        String now = flows(e, four(), 60_000);
+        assertFalse(now, now.contains("SELDOM"));
+        for (SourceConfig c : four()) assertEquals(now, 1, e.scene(c.id).count);
+        assertTrue(faults.toString(), faults.isEmpty());
+    }
+
     private void watchAny(Engine e, int cameras, long ms) {
         for (long end = now + ms; now < end; now += 33) {
             offerAll(e, cameras);

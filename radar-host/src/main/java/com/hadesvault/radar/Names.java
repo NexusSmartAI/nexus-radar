@@ -198,6 +198,7 @@ public final class Names {
             case STARTING: return R.string.state_starting;
             case STOPPED: return R.string.state_stopped;
             case TOO_SLOW: return R.string.state_too_slow;
+            case SELDOM: return R.string.state_seldom;
             default: return R.string.state_watching;
         }
     }

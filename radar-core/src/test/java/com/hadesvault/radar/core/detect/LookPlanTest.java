@@ -15,7 +15,9 @@ import com.hadesvault.radar.core.source.Place;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 public class LookPlanTest {
@@ -380,6 +382,12 @@ public class LookPlanTest {
         assertEquals(0, p.gapMs("REAR1"));
     }
 
+    private static String seldom(LookPlan plan) {
+        List<String> out = new ArrayList<>();
+        for (String id : new String[]{"FRONT0", "REAR1", "LEFT2", "RIGHT3"}) if (plan.seldom(id)) out.add(id);
+        return out.toString();
+    }
+
     /** On a slow player the others are not watched at all, instead of all of them much too seldom. */
     @Test
     public void aSlowPlayerLooksOnlyAtWhatMattersMost() {
@@ -388,13 +396,17 @@ public class LookPlanTest {
         Run r = new Run(plan, 900, FOUR);
         assertTrue(r.of(F) > 20 && r.of(L) > 15);
         assertEquals(0, r.of(B) + r.of(R));
+        assertEquals("[REAR1, RIGHT3]", seldom(plan));
         plan.situation(Situation.REVERSING, false, false);
         r = new Run(plan, 900, FOUR);
         assertTrue(r.of(B) > 20);
+        assertFalse(plan.seldom("REAR1"));
         plan.regular(1);
         r = new Run(plan, 900, FOUR);
         assertEquals(r.all, r.of(B));
-        plan.regular(4);
+        assertEquals("[FRONT0, LEFT2, RIGHT3]", seldom(plan));
+        plan.regular(LookPlan.ALL);
+        assertEquals("[]", seldom(plan));
         r = new Run(plan, 285, FOUR);
         for (Place p : FOUR) assertTrue(r.of(p) > 0);
     }

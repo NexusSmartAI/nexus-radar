@@ -4,6 +4,7 @@
  */
 package com.hadesvault.radar.ui;
 
+import com.hadesvault.radar.core.detect.LensShape;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 
@@ -12,7 +13,7 @@ import java.util.List;
 
 /** The steps of the camera set-up. Free of Android. */
 final class SetUpSteps {
-    enum Step { PART, ANCHOR, PLACE, TURN, AREA, LINES, CHECK }
+    enum Step { PART, ANCHOR, VIEW, PLACE, TURN, AREA, LINES, CHECK }
 
     private static final int MIN_PART = SourceConfig.MIN_PART;
 
@@ -26,7 +27,9 @@ final class SetUpSteps {
             out.add(Step.PART);
             out.add(Step.ANCHOR);
         }
-        if (!c.isRecorder()) { // Its places are known.
+        // The mirroring and the lens of the first player are known, those of another recorder were said by the owner.
+        if (c.isRecorder() && c.laid) out.add(Step.VIEW);
+        if (!c.isRecorder()) { // Its places are known, or were said for the whole picture.
             out.add(Step.PLACE);
             out.add(Step.TURN);
         }
@@ -91,6 +94,12 @@ final class SetUpSteps {
 
     static void partBottom(SourceConfig c, int v) {
         c.partBottom = limit(v, c.partTop + MIN_PART, 1000);
+    }
+
+    /** One after the other: normal, wide, very wide. */
+    static LensShape nextLens(LensShape now) {
+        return now.kind == LensShape.Kind.NORMAL ? LensShape.WIDE
+                : now.kind == LensShape.Kind.WIDE ? LensShape.FISHEYE : LensShape.NORMAL;
     }
 
     /** Smallest distance between the two lines, in percent of the height. */

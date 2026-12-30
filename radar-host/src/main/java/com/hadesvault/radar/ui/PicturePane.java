@@ -159,7 +159,7 @@ final class PicturePane extends ViewGroup implements PictureSink {
     }
 
     /** The picture itself. New memory only when the size changes. */
-    private static final class Layer extends View {
+    static class Layer extends View {
         private final Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Rect target = new Rect();
         private final Object lock = new Object();
@@ -205,6 +205,11 @@ final class PicturePane extends ViewGroup implements PictureSink {
             if (bitmap == null) return;
             target.set(0, 0, getWidth(), getHeight());
             canvas.drawBitmap(bitmap, null, target, smooth);
+            over(canvas, bitmap, target, smooth);
+        }
+
+        /** For what belongs to the picture itself. */
+        protected void over(Canvas canvas, Bitmap bitmap, Rect target, Paint smooth) {
         }
     }
 }

@@ -52,6 +52,13 @@ final class AnswerWatch {
         lastMs = now;
     }
 
+    /** The view was left out by plan and has its turns again: the time without answers was no fault. */
+    synchronized void again() {
+        any = slow = false;
+        count = at = 0;
+        gapMs = 0;
+    }
+
     synchronized boolean tooSlow(long now, long usefulMs) {
         return any && (slow || now - lastMs > STALL * usefulMs);
     }

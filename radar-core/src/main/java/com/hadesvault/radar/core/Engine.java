@@ -242,6 +242,8 @@ public final class Engine {
         volatile SourceState state = SourceState.OPENING;
         volatile boolean gone;
         final AnswerWatch answers = new AnswerWatch();
+        /** Left out by plan, see {@link LookPlan#seldom}. Written by the worker. */
+        volatile boolean seldom;
         /** Time of the picture of the last look, 0 when not known: the detector never looks twice at the same one. */
         volatile long lookedTaken;
         /** When the last picture came, and the usual time between two. */
@@ -284,7 +286,7 @@ public final class Engine {
     private volatile boolean plain;
     private final Turns turns = new Turns();
     private final LookPlan plan;
-    /** Only measured and written into the numbers. All views are looked at on each player. */
+    /** Decides on a slow player how many views are looked at, see {@link #mayLeaveOut}. */
     private final SpeedMeter speed;
     private final SituationWatch situations = new SituationWatch();
     private final LookStore<Shot> store = new LookStore<>(Shot::new);
@@ -330,6 +332,7 @@ public final class Engine {
     private volatile boolean reversing;
     private volatile Attention attention = Attention.NONE;
     private volatile String watched;
+    private volatile boolean strained;
 
     /** Thread of the detector only. */
     private Detector detector;
@@ -479,6 +482,11 @@ public final class Engine {
         turns.watched(id);
     }
 
+    /** The player is hot or short of memory, so its speed says nothing now. */
+    void strained(boolean now) {
+        strained = now;
+    }
+
     void tune(float minScore, Set<FeatureId> on) {
         this.minScore = minScore;
         this.on = on;
@@ -593,12 +601,37 @@ public final class Engine {
     private StallWatch.State flow(Slot s) {
         StallWatch.State now = s.watch.check(clock.getAsLong(), detects());
         if (now != StallWatch.State.NO_FRAMES && s.frozen.frozen()) return StallWatch.State.FROZEN;
+        if (s.seldom && state == State.READY && s.watch.check(clock.getAsLong(), false) == StallWatch.State.RUNNING) {
+            return StallWatch.State.SELDOM;
+        }
         if (now != StallWatch.State.RUNNING || !detects()) return now;
         return s.answers.tooSlow(clock.getAsLong(), plan.usefulMs(s.config.id)) ? StallWatch.State.TOO_SLOW : now;
     }
 
     private long keepMs() {
-        return Math.min(MAX_RESULT_MS, plan.stallMs(slots.length));
+        int looked = 0;
+        for (Slot s : slots) if (!s.seldom) looked++;
+        return Math.min(MAX_RESULT_MS, plan.stallMs(looked));
+    }
+
+    /**
+     * Whether a slow player may leave views out. Never when one of them is a view of the first player: that one is fast enough,
+     * whatever a hot day or another app does to the measured speed. Nor with a part of the screen.
+     */
+    private static boolean mayLeaveOut(Slot[] all) {
+        for (Slot s : all) if (s.config.measured() || s.config.isScreen()) return false;
+        return true;
+    }
+
+    /** Worker. A view that has its turns again begins like a new one, so that nobody takes the time before for a fault. */
+    private void seldom(Slot s, long now) {
+        boolean seldom = plan.seldom(s.config.id);
+        if (seldom == s.seldom) return;
+        if (!seldom) {
+            s.answers.again();
+            s.watch.again(now);
+        }
+        s.seldom = seldom;
     }
 
     /** Without any answer for so long something is broken; before that the view only counts as not watched. */
@@ -907,12 +940,14 @@ public final class Engine {
     private void finished(Shot shot) {
         long end = clock.getAsLong();
         Detector d = detector;
-        long all = cpu.getAsLong();
-        long work = cpuMs < 0 || all < 0 ? -1 : all - cpuMs;
+        long worked = cpu.getAsLong();
+        long work = cpuMs < 0 || worked < 0 ? -1 : worked - cpuMs;
         int threads = d == null ? 1 : d.threads();
         plan.finished(shot.beganMs, end, work, threads);
-        if (speed.look(shot.beganMs, end, work, threads, false)) Stats.get().event("player_" + speed.speed());
-        cpuMs = all;
+        if (speed.look(shot.beganMs, end, work, threads, strained)) Stats.get().event("player_" + speed.speed());
+        Slot[] all = slots;
+        plan.regular(mayLeaveOut(all) ? speed.speed().views(speed.looks(), all.length) : LookPlan.ALL);
+        cpuMs = worked;
         shot.endedMs = idleSince = end;
         shot.runMs = Nap.took(shot.beganMs, end, 0);
         limits();
@@ -1081,6 +1116,7 @@ public final class Engine {
             listener.onFault("detector_hangs", null);
             listener.onChange();
         }
+        for (Slot s : slots) seldom(s, now);
         blind = onlyRecorder() && !pictures();
         sight.objects = null;
         sight.grey = null;

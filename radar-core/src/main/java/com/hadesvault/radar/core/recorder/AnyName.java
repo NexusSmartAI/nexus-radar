@@ -106,17 +106,38 @@ final class AnyName {
 
     /**
      * The same text for all videos that one camera writes one after the other, and another text for the next camera: the last two
-     * folders and the name without its time and counters.
+     * folders and the name without its time and counters. The name of the stick is left out, so another one is as good.
      */
     static String series(File f) {
         StringBuilder b = new StringBuilder();
         File folder = f.getParentFile();
         if (folder != null) {
             File above = folder.getParentFile();
-            if (above != null) b.append(shape(above.getName())).append('/');
-            b.append(shape(folder.getName())).append('/');
+            if (above != null) b.append(folder(above)).append('/');
+            b.append(folder(folder)).append('/');
         }
         return b.append(shape(f.getName())).toString();
+    }
+
+    private static String folder(File f) {
+        return top(f) ? "" : shape(f.getName());
+    }
+
+    /** The top folder of a stick, a card or the storage inside, or above it. Its name changes with each stick. */
+    private static boolean top(File f) {
+        File above = f.getParentFile();
+        if (above == null) return true;
+        switch (above.getPath().replace(File.separatorChar, '/')) {
+            case "/":
+            case "/storage":
+            case "/storage/emulated":
+            case "/mnt":
+            case "/mnt/media_rw":
+            case "/mnt/usb_storage":
+                return true;
+            default:
+                return false;
+        }
     }
 
     /**

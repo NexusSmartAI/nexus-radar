@@ -44,9 +44,14 @@ public final class RecorderLink {
     private static final long FIRST_REST_MS = 2000, LONGEST_REST_MS = 60_000;
     /** So many looks without a fault, and the next rest is short again. */
     private static final int GOOD_LOOKS = 600;
+    /** Shorter than the time after which a thread counts as hanging. */
+    private static final long LONGEST_WAIT_MS = 2000;
+    private static final ReaderTurn TURN = new ReaderTurn();
 
     private final Context context;
     private final String series;
+    /** For the set-up, beside which Radar must not read. */
+    private final boolean alone;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable look = this::look;
@@ -59,8 +64,13 @@ public final class RecorderLink {
 
     /** @param series the videos of one camera as in the settings, "" for the first player, {@link #ANY} for the set-up */
     public RecorderLink(Context context, String series, Listener listener) {
+        this(context, series, false, listener);
+    }
+
+    RecorderLink(Context context, String series, boolean alone, Listener listener) {
         this.context = context.getApplicationContext();
         this.series = series;
+        this.alone = alone;
         this.listener = listener;
     }
 
@@ -104,6 +114,12 @@ public final class RecorderLink {
     public String series() {
         RecorderLoop l = loop;
         return l == null ? "" : l.series();
+    }
+
+    /** See {@link RecorderLoop#usual}. */
+    boolean usual() {
+        RecorderLoop l = loop;
+        return l != null && l.usual();
     }
 
     /** See {@link RecorderLoop#alike}. */
@@ -155,6 +171,8 @@ public final class RecorderLink {
         new Thread(() -> {
             // Before the detection, which waits for these pictures, and behind everything that can be seen.
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + Process.THREAD_PRIORITY_LESS_FAVORABLE);
+            // Radar and the set-up must not read at the same time. After close() the other thread needs a moment to end.
+            TURN.enter(alone, LONGEST_WAIT_MS);
             try {
                 mine[0].run();
             } catch (RuntimeException | OutOfMemoryError e) {
@@ -162,6 +180,8 @@ public final class RecorderLink {
                 main.post(() -> {
                     if (loop == mine[0]) again();
                 });
+            } finally {
+                TURN.leave(alone);
             }
         }, "recorder").start();
         main.removeCallbacks(look);

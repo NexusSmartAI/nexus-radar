@@ -11,7 +11,7 @@ import com.hadesvault.radar.core.source.SourceState;
 public enum Banner {
     OPENING, RESTING, NO_CAMERA, CAMERA_IN_USE, CAMERA_LOST, CAMERA_LIMIT, CAMERA_PAUSED, CAMERA_BLOCKED, CAMERA_FAILED,
     CAMERA_STOPPED, CAMERA_GUARDED, NO_STICK, NOT_RECORDING, SCREEN_AWAY, ASK_SCREEN, SCREEN_TAKEN, SOURCE_UNAVAILABLE, NOT_AVAILABLE,
-    DETECTION_OFF, STARTING, STOPPED, TOO_SLOW, WATCHING, NOTICE, WARNING, DANGER;
+    DETECTION_OFF, STARTING, STOPPED, TOO_SLOW, SELDOM, WATCHING, NOTICE, WARNING, DANGER;
 
     /** @param detector null when this build cannot detect anything */
     public static Banner of(SourceState source, Engine.State detector, StallWatch.State flow, AlertLevel alert) {
@@ -42,6 +42,7 @@ public enum Banner {
             case NO_RESULTS: return STOPPED;
             case STARTING: return STARTING;
             case TOO_SLOW: return TOO_SLOW;
+            case SELDOM: return SELDOM;
             default: break;
         }
         if (detector == Engine.State.LOADING) return STARTING;

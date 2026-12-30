@@ -142,5 +142,8 @@ public class WatchTest {
                 StallWatch.State.TOO_SLOW, AlertLevel.DANGER));
         assertEquals(Banner.STOPPED, Banner.of(SourceState.RUNNING, Engine.State.READY,
                 StallWatch.State.NO_RESULTS, AlertLevel.DANGER));
+        assertEquals(Banner.SELDOM, Banner.of(SourceState.RUNNING, Engine.State.READY,
+                StallWatch.State.SELDOM, AlertLevel.DANGER));
+        assertFalse("nothing to try again", Banner.SELDOM.canRetry());
     }
 }

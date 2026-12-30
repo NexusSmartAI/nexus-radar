@@ -27,7 +27,7 @@ public final class SetUpWords {
                 return R.string.radar_look_stick;
             case UNAVAILABLE:
                 if (refused != null) return video(refused);
-                return R.string.radar_video_other;
+                return R.string.radar_look_folder;
             case FAILED:
                 return R.string.radar_look_failed;
             default:
@@ -49,6 +49,16 @@ public final class SetUpWords {
     private static int video(VideoKind kind) {
         if (kind == VideoKind.MP4_INDEX_AT_END) return R.string.radar_video_index_end;
         return kind == VideoKind.MP4_FINISHED ? R.string.radar_video_finished : R.string.radar_video_other;
+    }
+
+    /** See {@link LayoutLook#alike}. */
+    public static int alike() {
+        return R.string.radar_look_alike;
+    }
+
+    /** With the sides of the car that no view shows. */
+    public static int notWatched() {
+        return R.string.radar_look_not_watched;
     }
 
     public static int lens(LensShape.Kind kind) {
