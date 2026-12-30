@@ -4,7 +4,8 @@
  */
 package com.hadesvault.radar.car;
 
-import com.hadesvault.radar.Symbols;
+import com.hadesvault.radar.Watch;
+import com.hadesvault.radar.Watched;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.car.Turn;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -24,19 +25,18 @@ public final class CarState {
         final String id;
         final Place place;
         final boolean live;
-        /** What keeps the picture away, in one or two words; empty while live or when nobody knows. */
-        final String problem;
+        final Watch watch;
         /** Null when nothing is recognised now, for whatever reason. */
         final Scene scene;
         final AlertLevel level;
         /** Something moved in its picture, and nobody knows what. */
         final boolean moved;
 
-        Camera(String id, Place place, boolean live, String problem, Scene scene, AlertLevel level, boolean moved) {
+        Camera(String id, Place place, boolean live, Watch watch, Scene scene, AlertLevel level, boolean moved) {
             this.id = id;
             this.place = place;
             this.live = live;
-            this.problem = live ? "" : problem;
+            this.watch = watch;
             this.scene = live ? scene : null;
             this.level = level;
             this.moved = live && moved;
@@ -45,68 +45,44 @@ public final class CarState {
 
     /** The lines of text. All can be empty. */
     public static final class Say {
-        public static final Say NOTHING = new Say(AlertLevel.NONE, "", "", Symbols.NONE, "", "", "", "");
+        public static final Say NOTHING = new Say(AlertLevel.NONE, "", "", "", "");
         final AlertLevel level;
         final String alert;
         final String alertBrief;
-        final int symbol;
-        /** Why a live picture shows nothing found. */
-        final String note;
-        final String noteBrief;
         /** What to say when there is no picture at all, and what helps then. */
         final String message;
         final String hint;
 
         boolean same(Say o) {
-            return level == o.level && symbol == o.symbol && alert.equals(o.alert) && alertBrief.equals(o.alertBrief)
-                    && note.equals(o.note) && noteBrief.equals(o.noteBrief) && message.equals(o.message) && hint.equals(o.hint);
+            return level == o.level && alert.equals(o.alert) && alertBrief.equals(o.alertBrief)
+                    && message.equals(o.message) && hint.equals(o.hint);
         }
 
-        public Say(AlertLevel level, String alert, String alertBrief, int symbol, String note, String noteBrief,
-                String message, String hint) {
+        public Say(AlertLevel level, String alert, String alertBrief, String message, String hint) {
             this.level = level;
             this.alert = alert;
             this.alertBrief = alertBrief;
-            this.symbol = symbol;
-            this.note = note;
-            this.noteBrief = noteBrief;
             this.message = message;
             this.hint = hint;
         }
     }
 
-    /** How a side is watched. */
-    enum Light {
-        /** No camera looks there. */
-        NONE,
-        /** Its camera gives no live picture. */
-        DARK,
-        /** Live, but nothing can be recognised now, or one of two cameras gives no picture. */
-        WEAK,
-        LIT,
-        /** Only the view from above, which has a light of its own, shows this side. */
-        AROUND
-    }
-
     static final class Side {
-        final Light light;
-        final String problem;
+        final Watch watch;
         final AlertLevel level;
         final boolean moved;
         /** Any camera of its own. */
         final boolean camera;
 
-        Side(Light light, String problem, AlertLevel level, boolean moved, boolean camera) {
-            this.light = light;
-            this.problem = problem;
+        Side(Watch watch, AlertLevel level, boolean moved, boolean camera) {
+            this.watch = watch;
             this.level = level;
             this.moved = moved;
             this.camera = camera;
         }
 
         boolean same(Side o) {
-            return light == o.light && problem.equals(o.problem) && level == o.level && moved == o.moved
-                    && camera == o.camera;
+            return watch == o.watch && level == o.level && moved == o.moved && camera == o.camera;
         }
     }
 
@@ -120,7 +96,9 @@ public final class CarState {
     /** How often the scenes had changed when this state was made. */
     private final long changes;
     private final Side[] sides = new Side[SIDES.length];
-    /** The view from above. NONE without one. */
+    /** Which sides are watched, by all cameras together. */
+    final Watched watched = new Watched();
+    /** The view from above. */
     final Side around;
     /** Radar does not run, so the sides are only drawn, and nothing is said about them. */
     final boolean still;
@@ -133,7 +111,9 @@ public final class CarState {
     CarState(List<Camera> all, Say say, Turn turn) {
         List<Camera> outside = new ArrayList<>();
         for (Camera c : all) {
-            if (c.place != Place.INSIDE) outside.add(c);
+            if (c.place == Place.INSIDE) continue;
+            outside.add(c);
+            watched.add(c.place, c.live, c.watch);
         }
         cameras = Collections.unmodifiableList(outside);
         this.say = say;
@@ -142,8 +122,8 @@ public final class CarState {
         for (Camera c : outside) if (c.scene != null) sum += c.scene.changes();
         changes = sum;
         still = outside.isEmpty();
-        around = side(Place.TOP, null);
-        for (Place p : SIDES) sides[p.ordinal()] = side(p, around);
+        around = make(Place.TOP);
+        for (Place p : SIDES) sides[p.ordinal()] = make(p);
     }
 
     /** The car alone with unlit cameras, for the time when Radar does not run. */
@@ -162,43 +142,30 @@ public final class CarState {
         return !say.message.isEmpty() && !live();
     }
 
+    /** Something moved, and nobody knows what. There is never more than one alert, so also this is at one place only. */
+    boolean moved() {
+        for (Side s : sides) if (s.moved) return true;
+        return around.moved;
+    }
+
+    /** Radar runs and has no picture at all, which gets a sign of its own. */
+    boolean lost() {
+        return !still && watched.title() == Watched.Title.NO_PICTURES;
+    }
+
     Side side(Place p) {
         return p == Place.TOP ? around : sides[p.ordinal()];
     }
 
-    private Side side(Place p, Side above) {
-        boolean any = false;
-        boolean live = false;
-        boolean dark = false;
-        boolean blind = false;
+    private Side make(Place p) {
         boolean moved = false;
-        String problem = "";
         AlertLevel level = AlertLevel.NONE;
         for (Camera c : cameras) {
             if (c.place != p) continue;
-            any = true;
-            live |= c.live;
-            dark |= !c.live;
-            blind |= c.live && c.scene == null;
             moved |= c.moved;
-            if (!c.live && problem.isEmpty()) problem = c.problem;
             if (c.level.compareTo(level) > 0) level = c.level;
         }
-        if (any) {
-            Light light = !live ? Light.DARK : dark || blind ? Light.WEAK : Light.LIT;
-            return new Side(light, problem, level, moved, true);
-        }
-        if (above == null || above.light == Light.NONE) return new Side(Light.NONE, "", level, false, false);
-        // The view from above shows all sides, so its fault is the fault of each side.
-        return new Side(above.light == Light.DARK ? Light.DARK : Light.AROUND, above.problem, AlertLevel.NONE, false, false);
-    }
-
-    /** Whether one of the cameras of this side gives no picture; also when another one of it does. */
-    boolean missing(Place p) {
-        for (Camera c : cameras) {
-            if (!c.live && (c.place == p || c.place == Place.TOP && !side(p).camera)) return true;
-        }
-        return false;
+        return new Side(watched.side(p), level, moved, watched.camera(p));
     }
 
     /** Whether the whole drawing would be the same again. Never while the turn signal blinks. */
@@ -215,10 +182,8 @@ public final class CarState {
 
     /** Whether the ground and the cones look the same, so that they need not be drawn again. */
     boolean looksLike(CarState o) {
-        if (o == null || still != o.still || silent() != o.silent() || !around.same(o.around) || missing(Place.TOP) != o.missing(Place.TOP)) return false;
-        for (Place p : SIDES) {
-            if (!side(p).same(o.side(p)) || missing(p) != o.missing(p)) return false;
-        }
+        if (o == null || still != o.still || silent() != o.silent() || !around.same(o.around)) return false;
+        for (Place p : SIDES) if (!side(p).same(o.side(p))) return false;
         return true;
     }
 }

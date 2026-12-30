@@ -9,12 +9,8 @@ package com.hadesvault.radar.car;
  * documentation something on a PC. So the drawing itself has no Android classes. Colours are 0xAARRGGBB.
  */
 interface Pen {
-    /** A dash and the space after it, for a line of the width 1. The round ends reach into the space. */
-    float DASH = 1.25f;
-    float SPACE = 2.6f;
-
-    /** Moves, makes bigger and, with a quarter, turns the front of what follows to the right. */
-    void push(float x, float y, float scale, boolean quarter);
+    /** Moves, makes bigger and turns what follows. @param turn in degrees; 90 turns its front to the right */
+    void push(float x, float y, float scale, float turn);
 
     void pop();
 
@@ -26,8 +22,8 @@ interface Pen {
     /** @param width 0 to fill it */
     void circle(float x, float y, float r, int color, float width);
 
-    /** @param width 0 to fill it. @param dashed only with a width */
-    void box(float l, float t, float r, float b, float round, int color, float width, boolean dashed);
+    /** @param width 0 to fill it */
+    void box(float l, float t, float r, float b, float round, int color, float width);
 
     /** @param width 0 to fill it */
     void area(float[] corners, int color, float width);

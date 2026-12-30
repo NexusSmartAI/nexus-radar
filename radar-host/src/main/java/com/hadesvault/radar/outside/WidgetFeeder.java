@@ -85,9 +85,7 @@ final class WidgetFeeder {
             StatusWidget.checkLater(context, true);
         }
         content.running = s.running;
-        content.state = !s.alert.isEmpty() ? s.alert
-                : !s.running || !s.live() ? s.message : s.note().isEmpty() ? context.getString(R.string.outside_running)
-                : context.getString(R.string.outside_running_note, s.note());
+        content.state = s.alert.isEmpty() ? s.title : s.alert;
         content.symbol = s.symbol;
         content.last = lastAlert.isEmpty() ? "" : context.getString(R.string.outside_last, lastAlert, lastTime);
         // A picture that is lost goes at once, not only when the next one is due.
