@@ -4,6 +4,7 @@
  */
 package com.hadesvault.radar.core;
 
+import com.hadesvault.radar.core.around.Around;
 import com.hadesvault.radar.core.detect.Detection;
 import com.hadesvault.radar.core.detect.Detector;
 import com.hadesvault.radar.core.detect.PostProcessTest;
@@ -137,6 +138,15 @@ public final class EngineRig {
 
     public void motion(Motion now) {
         engine.motion(now);
+    }
+
+    Around around() {
+        return engine.around();
+    }
+
+    Scene scene(Place place) {
+        for (SourceConfig c : views) if (c.place == place) return engine.scene(c.id);
+        return null;
     }
 
     public Alert alert() {

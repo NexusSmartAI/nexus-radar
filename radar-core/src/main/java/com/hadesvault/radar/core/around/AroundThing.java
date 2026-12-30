@@ -5,6 +5,7 @@
 package com.hadesvault.radar.core.around;
 
 import com.hadesvault.radar.core.detect.Kind;
+import com.hadesvault.radar.core.source.Place;
 
 /** One thing around the car, for a drawing. Reused by {@link Around#read}. */
 public final class AroundThing {
@@ -21,10 +22,14 @@ public final class AroundThing {
     public Kind kind;
     /** Its middle, in metres from the middle of the own car: to the right, and ahead. */
     public float x, y;
+    /** So far to the right of the own way, which can be a bend: for a drawing in which the road is straight. */
+    public float aside;
     /** Usual sides of such a thing in metres, not measured. */
     public float wide, along;
     /** Its front in degrees to the right of the front of the own car, NaN when not known. */
     public float heading;
+    /** It stands across the own way, as far as one look tells it. */
+    public boolean across;
     public Lane lane;
     public Way way;
     /** Its place is good enough to be drawn there. Else only the direction and a rough "near" or "far" are known. */
@@ -36,4 +41,18 @@ public final class AroundThing {
     public State state;
     /** Time since the last picture in which it was seen or followed. */
     public int ageMs;
+    /** Numbers of its boxes in the trackers of the single cameras, {@link Body#MARKS} for each place, 0 for none. */
+    final int[] marks = new int[Place.values().length * Body.MARKS];
+
+    /** How strongly to draw it, 1 to 0.35: it fades while nobody sees it. */
+    public float strength() {
+        int from = state == State.CARRIED ? 300 : 1000;
+        return Math.max(0.35f, Math.min(1, 1 - 0.65f * (ageMs - from) / (1500 - from)));
+    }
+
+    /** Whether the box with this number in the tracker of that view belongs to it, so that it is drawn only once. */
+    public boolean marked(Place view, int track) {
+        for (int i = view.ordinal() * Body.MARKS, k = 0; k < Body.MARKS; k++) if (marks[i + k] == track) return true;
+        return false;
+    }
 }

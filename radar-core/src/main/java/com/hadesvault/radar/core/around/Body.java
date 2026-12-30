@@ -19,6 +19,9 @@ final class Body {
     /** First guess of the speeds: standing, or as fast as any vehicle. */
     private static final double ASIDE = 1.2, ALONG = 9;
 
+    /** So many boxes of one view can belong to it: the one that is followed now, and others that still stand there. */
+    static final int MARKS = 3;
+
     /** So many votes for a two-wheeler make a person a rider: one good look. */
     private static final float RIDES = 0.4f;
     private static final Kind[] KINDS = Kind.values();
@@ -60,13 +63,15 @@ final class Body {
     /** The last look at each view: the angles there, the number in the tracker of that view, and where its foot was. */
     final Spot[] spots = {new Spot(), new Spot(), new Spot(), new Spot(), new Spot(), new Spot()};
     final int[] tracks = new int[spots.length];
+    /** The same with those from before, the newest first. */
+    final int[] marks = new int[spots.length * MARKS];
     final double[] footX = new double[spots.length];
     final double[] footY = new double[spots.length];
     /** The view that saw it last. */
     int view;
     /** Only during a look: it was seen in it, in this box. */
     boolean matched;
-    Detection from;
+    Detection from, also;
     final LaneRule lane = new LaneRule();
 
     void begin(int id, Spot s, int view, long ms, OwnWay own) {
@@ -93,6 +98,7 @@ final class Body {
         lookX = p[0];
         lookY = p[5];
         for (int i = 0; i < tracks.length; i++) tracks[i] = 0;
+        for (int i = 0; i < marks.length; i++) marks[i] = 0;
         saw(s, view);
         lane.clear();
     }
@@ -102,6 +108,21 @@ final class Body {
         spots[view].copy(s);
         matched = true;
         from = s.from;
+        also = s.also;
+    }
+
+    /** One more box of that view belongs to it. The oldest number is forgotten. */
+    void mark(int view, int track) {
+        if (track == 0) return;
+        int first = view * MARKS;
+        int i = first;
+        while (i < first + MARKS - 1 && marks[i] != track) i++;
+        for (; i > first; i--) marks[i] = marks[i - 1];
+        marks[first] = track;
+    }
+
+    void unmark(int view, int track) {
+        for (int i = view * MARKS, k = 0; k < MARKS; k++) if (marks[i + k] == track) marks[i + k] = 0;
     }
 
     private void vote(Spot s) {
@@ -296,7 +317,9 @@ final class Body {
         if (!matched && o.matched) {
             matched = true;
             from = o.from;
+            also = o.also;
         }
+        for (int i = marks.length - 1; i >= 0; i--) mark(i / MARKS, o.marks[i]);
         for (int i = 0; i < tracks.length; i++) {
             if (tracks[i] != 0 || o.tracks[i] == 0) continue;
             tracks[i] = o.tracks[i];
@@ -304,6 +327,7 @@ final class Body {
             footX[i] = o.footX[i];
             footY[i] = o.footY[i];
         }
+        for (int i = 0; i < tracks.length; i++) mark(i, tracks[i]);
         if (o.seenMs > seenMs) {
             seenMs = o.seenMs;
             view = o.view;

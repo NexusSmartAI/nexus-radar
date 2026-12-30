@@ -15,6 +15,8 @@ import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
 
+import com.hadesvault.radar.core.around.Traffic;
+import com.hadesvault.radar.core.around.TrafficSide;
 import com.hadesvault.radar.core.car.Attention;
 import com.hadesvault.radar.core.car.PlayerProps;
 import com.hadesvault.radar.core.car.Situation;
@@ -84,6 +86,8 @@ public final class Radar {
     /** What was learned about the signals of this car. */
     private static final String CAR = "radar_car";
     private static final String TURN = "turn_sides";
+    /** An app that has just found the country is heard after so long. */
+    private static final long TRAFFIC_MS = 30_000;
     private static Radar one;
 
     private final Context context;
@@ -119,6 +123,9 @@ public final class Radar {
     private boolean lowThings;
     private Motion motion = Motion.UNKNOWN;
     private Attention attention = Attention.NONE;
+    /** What the app around Radar says, and when it was asked. */
+    private Traffic told = Traffic.UNKNOWN;
+    private long toldMs = -TRAFFIC_MS;
     private String watched;
     private volatile long publishedMs;
     private final Outage outage = new Outage();
@@ -141,7 +148,11 @@ public final class Radar {
         SharedPreferences car = app.getSharedPreferences(CAR, Context.MODE_PRIVATE);
         signal = new TurnSignal(PlayerProps::get, car.getString(TURN, ""), t -> car.edit().putString(TURN, t).apply());
         speed = new SpeedSource(app, kmh -> setMotion(motion.withSpeed(kmh)),
-                (bearing, kmh, now) -> signal.course(bearing, kmh, backwards(), now));
+                (bearing, kmh, now) -> {
+                    signal.course(bearing, kmh, backwards(), now);
+                    // The filtered speed has come just before. Unlike setMotion, this comes with each answer.
+                    if (engine != null) engine.gps(motion.kmh, bearing);
+                });
         hub = new SourceHub(app, new SourceHub.Listener() {
             @Override
             public void onSource(String id, SourceState state) {
@@ -349,7 +360,7 @@ public final class Radar {
         return new RadarState(running, trial != null, views, model, alert, statuses(e, detector, live, tooSlow), motion,
                 running ? signal.turn() : Turn.NONE,
                 hub.otherApp() || running && hub.reversing(), !settings.muted && sounder.failed(), settings.confirmed().isEmpty(),
-                outage.state());
+                outage.state(), e == null || trial != null ? null : e.around());
     }
 
     private Map<FeatureId, FeatureStatus> statuses(Engine e, Engine.State detector, List<String> live,
@@ -545,6 +556,7 @@ public final class Radar {
             if (settings.isOn(f)) on.add(f);
         }
         engine.tune(settings.minScore(), on);
+        engine.traffic(settings.traffic(told));
     }
 
     private void applySources() {
@@ -596,12 +608,33 @@ public final class Radar {
         if (engine == null) return;
         if (running) lookAtCar();
         if (running) lookForOutage();
+        if (running) askForTraffic();
         engine.attention(attention);
         engine.reversing(running && hub.reversing());
         engine.tick();
         if (running) numbers.tick(hub.hiddenAgeMs());
         publish();
         main.postDelayed(tick, TICK_MS);
+    }
+
+    /** On which side one drives here. The file belongs to the app around Radar, which can find out later than Radar starts. */
+    private void askForTraffic() {
+        long now = SystemClock.elapsedRealtime();
+        if (settings.traffic != RadarSettings.TRAFFIC_AUTO || now - toldMs < TRAFFIC_MS) return;
+        toldMs = now;
+        base.io(() -> {
+            Traffic side = TrafficSide.told(context);
+            main.post(() -> {
+                if (side == told) return;
+                told = side;
+                if (engine != null) engine.traffic(settings.traffic(told));
+            });
+        });
+    }
+
+    /** What the app around Radar says about it. Main thread, while Radar runs or has run. */
+    public Traffic traffic() {
+        return settings.traffic(told);
     }
 
     /** Reads two or three system properties, and only while Radar runs. */

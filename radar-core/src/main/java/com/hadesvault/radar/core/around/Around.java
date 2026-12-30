@@ -35,7 +35,7 @@ public final class Around {
     /** The same between two kinds that are easily mixed up. */
     private static final double MIXED = 4, MIXED_ASIDE = 1.2, MIXED_COST = 3;
     /** As in the tracker of one camera: drawn at the first look when so much surer than needed; surer and so near, at once an alert. */
-    private static final float CLEAR = 0.1f, SURE = 0.65f;
+    private static final float CLEAR = 0.05f, SURE = 0.65f;
     private static final double NEAR = 6;
     /** Places from a followed picture are so many times less sure: they all lean on the same look. */
     private static final double FOLLOWED = 4;
@@ -63,6 +63,7 @@ public final class Around {
     private int nextId = 1;
     private Traffic traffic;
     private final double[] at = new double[2];
+    private final AroundThing one = new AroundThing();
 
     public Around(CarCameras cameras, Traffic traffic) {
         this.cameras = cameras;
@@ -117,6 +118,25 @@ public final class Around {
         while (count > 0) remove(count - 1);
     }
 
+    /** The pictures of one view say nothing any more. What another camera follows too stays. */
+    public synchronized void clear(Place place) {
+        int v = place.ordinal();
+        for (int i = count - 1; i >= 0; i--) {
+            Body b = bodies[i];
+            b.tracks[v] = 0;
+            for (int k = 0; k < Body.MARKS; k++) b.marks[v * Body.MARKS + k] = 0;
+            boolean other = false;
+            for (int t : b.tracks) other |= t != 0;
+            if (!other && b.view == v) remove(i);
+        }
+    }
+
+    /** At least one camera whose places in metres are known. */
+    public synchronized boolean sees() {
+        for (Ground g : grounds) if (g != null) return true;
+        return false;
+    }
+
     /**
      * One look at one view.
      *
@@ -135,17 +155,21 @@ public final class Around {
             if (post.kinds[i].group == Kind.Group.SIGN || views[v].ownCar(d, post.kinds[i])) continue;
             Spot s = spots[n];
             s.from = d;
+            s.also = null;
             s.kind = post.kinds[i];
             s.score = d.score;
             g.place(d, s);
             // The boxes come with the best score first.
             boolean known = false;
-            for (int k = 0; k < n && !known; k++) known = sameSpot(spots[k], s);
+            for (int k = 0; k < n && !known; k++) {
+                known = sameSpot(spots[k], s);
+                if (known && spots[k].also == null) spots[k].also = d;
+            }
             if (!known) used[n++] = false;
         }
         for (int i = 0; i < count; i++) {
             bodies[i].matched = false;
-            bodies[i].from = null;
+            bodies[i].from = bodies[i].also = null;
             bodies[i].carry(ms, own, cameras.axle);
             bodies[i].since(ms, own, cameras.axle);
         }
@@ -258,19 +282,32 @@ public final class Around {
             Body b = bodies[i];
             if (!b.matched || b.from == null || b.view != v) continue;
             Detection d = b.from;
-            b.from = null;
-            boolean there = false;
-            for (int k = 0; k < post.count && !there; k++) there = post.found[k] == d;
+            // A second box around it gets a number of its own there.
+            if (b.also != null && has(post, b.also)) mark(b, v, b.also.track);
+            b.from = b.also = null;
+            boolean there = has(post, d);
             Track t = there && d.track != 0 ? find(tracker, d.track) : null;
             b.tracks[v] = t == null ? 0 : t.id;
             // Its picture was lost on the way from the look to the newest one: from now on its place is only calculated.
             if (!there) b.missed = true;
             if (t == null) continue;
+            mark(b, v, t.id);
             // The tracker smooths its boxes, so only their further way counts.
             b.footX[v] = b.spots[v].middleX + ((t.left + t.right) - (d.left + d.right)) / 2;
             b.footY[v] = b.spots[v].middleY + ((t.top + t.bottom) - (d.top + d.bottom)) / 2;
         }
         joinTracks(place);
+    }
+
+    private static boolean has(PostProcess post, Detection d) {
+        for (int i = 0; i < post.count; i++) if (post.found[i] == d) return true;
+        return false;
+    }
+
+    /** A box belongs to one thing only: to the one that the newest look has found in it. */
+    private void mark(Body b, int view, int track) {
+        for (int i = 0; i < count; i++) if (bodies[i] != b) bodies[i].unmark(view, track);
+        b.mark(view, track);
     }
 
     /** A place can be wrong by metres, a direction not: a tracker that has changed over to another thing is not believed. */
@@ -376,6 +413,28 @@ public final class Around {
         return n;
     }
 
+    /**
+     * A number for all that can be seen of the things at one moment, 0 without any: while it stays the same, a drawing would be
+     * the same again. Places count in steps of 5 cm.
+     */
+    public synchronized long look(long now) {
+        long sum = 0;
+        for (int i = 0; i < count; i++) {
+            Body b = bodies[i];
+            if (!b.shown || now - b.seenMs > limit(b)) continue;
+            fill(b, now, one);
+            long v = one.id * 31L + one.kind.ordinal();
+            v = v * 31 + one.lane.ordinal() * 8 + one.way.ordinal();
+            v = v * 31 + (one.exact ? 1 : 0) + 2 * Math.round(one.strength() * 16);
+            v = v * 1009 + Math.round(one.aside * 20);
+            v = v * 1009 + Math.round(one.y * 20);
+            // Without the order: a record can move in the list.
+            v *= 0x9E3779B97F4A7C15L;
+            sum += v ^ v >>> 29;
+        }
+        return sum;
+    }
+
     private void fill(Body b, long now, AroundThing t) {
         double dt = Math.max(0, (now - b.atMs) / 1000.0);
         double x = b.x + b.vx * dt;
@@ -391,6 +450,9 @@ public final class Around {
         t.kind = b.kind;
         t.x = (float) at[0];
         t.y = (float) at[1];
+        t.aside = (float) (at[0] - LaneRule.bend(at[1] - cameras.axle, own.speed(now), own.turning(now)));
+        t.across = b.across;
+        System.arraycopy(b.marks, 0, t.marks, 0, t.marks.length);
         t.wide = Sizes.wide(b.kind);
         t.along = Sizes.along(b.kind);
         t.lane = b.lane.lane(b, own);
