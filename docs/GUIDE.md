@@ -1,7 +1,7 @@
 # NexusRadar: guide
 
-Radar is **only an aid**. It can miss things, react late or be wrong, and no alert never means that the way is clear. It is in early development, has not been tried
-in a car, and it recognises people, vehicles and animals only with a small [general model](../models/MODEL_CARD.md). What that means for each feature is in the table [below](#features).
+Radar is **only an aid**. It can miss things, react late or be wrong, and no alert never means that the way is clear. It is experimental, was tried
+in one car only, and it recognises people, vehicles and animals only with a small [general model](../models/MODEL_CARD.md). What that means for each feature is in the table [below](#features).
 
 ## Install
 
@@ -21,9 +21,9 @@ Only while parked.
 **Players with a 360 app of their own.** Nothing has to be set up. Read the notice, tap **Agree and start**, and answer Android's questions about files and location once. Then Radar starts by itself. Radar opens no camera there, so the
 360 app works as before. Radar reads the video that the recorder of the player writes, and it starts with the car.
 - The recorder must be switched on, and its USB stick must be in. If your recorder can write inside of the player, Radar finds the video there too, and no stick is needed; whether a player can do that is up to its maker. If not, Radar says so: "Put the recorder's USB stick in" or "The recorder does not write a video now".
-- The picture comes from a file, so it is a little late. On a PC with real videos it was about 0.1 seconds. On a player it is not measured yet, and Radar cannot measure all of it itself.
+- The picture comes from a file, so it is a little late. In one car, with the version before 0.5.0, an answer came 0.8 to 0.9 seconds after its picture was written, and the whole delay was about a second. Radar cannot measure all of it itself.
 - Cameras that were chosen by hand in an older version are replaced by the four views. Under **Cameras** you can change the area of each view or take one out.
-- It was made for a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture. On Android 10 and newer, Android may keep such files closed for other apps.
+- It was made for a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture. Android 10, 13 and newer keep such files closed for this version. Android 8, 9, 11 and 12 let it read them; only Android 9 was tried.
 
 **Players with free cameras:**
 
@@ -51,13 +51,13 @@ not made for car cameras, so all of them are **experimental**: they miss things,
 | Leaving the lane | front | over 60 km/h | plain | experimental: **off** until you switch it on under **Features**; never tried at this speed |
 | Lens dirty, covered, dazzled or too dark | all | any | plain | written, tested with drawn pictures only |
 | Picture frozen or camera lost | all | any | plain | written, tested with drawn pictures only |
-| People, animals, vehicles close to the car | any outside | up to 15 km/h | model | experimental, never tried with a real car camera |
-| Crossing traffic while reversing | rear | up to 10 km/h | model | experimental, never tried with a real car camera |
-| Vehicle beside you | left, right | over 20 km/h | model | experimental, never tried with a real car camera |
-| Traffic from behind before opening a door | left, right, rear | standing | model | experimental, never tried with a real car camera |
-| Car ahead has driven off | front | standing | model | experimental, never tried with a real car camera |
-| Closing in fast on what is ahead | front | over 20 km/h | model | experimental, never tried with a real car camera |
-| Too close behind the vehicle ahead | front | over 40 km/h | model | experimental, never tried with a real car camera |
+| People, animals, vehicles close to the car | any outside | up to 15 km/h | model | experimental, tried in one car; how often it is right was not counted |
+| Crossing traffic while reversing | rear | up to 10 km/h | model | experimental, tried in one car; how often it is right was not counted |
+| Vehicle beside you | left, right | over 20 km/h | model | experimental, tried in one car; how often it is right was not counted |
+| Traffic from behind before opening a door | left, right, rear | standing | model | experimental, tried in one car; how often it is right was not counted |
+| Car ahead has driven off | front | standing | model | experimental, tried in one car; how often it is right was not counted |
+| Closing in fast on what is ahead | front | over 20 km/h | model | experimental, tried in one car; how often it is right was not counted |
+| Too close behind the vehicle ahead | front | over 40 km/h | model | experimental, tried in one car; how often it is right was not counted |
 | Low obstacle such as a pole or kerb | any outside | up to 10 km/h | model | not in this version; the model does not know them |
 | Tired driver | inside | over 20 km/h | own face model | not in this version |
 
@@ -102,7 +102,7 @@ Radar does not stitch single cameras into a top view, does not show distances in
 
 ![Drawing of the live page: a large picture of a road with boxes around cars, a truck, a motorcycle and a person, and four small pictures beside it](pictures/live-boxes.png)
 
-*A drawing, not a screenshot.*
+*A drawing, not a screenshot. What Radar sees in it is made up.*
 
 - **Another view:** tap a small picture, or swipe over the large one. **All** shows the pictures side by side.
 - **Larger:** tap the large picture. Tap it again to go back.
@@ -151,7 +151,8 @@ All of them share one engine, so Radar never opens a camera twice.
 - On many Android versions, Android 9 for example, only one app can read the screen at a time. If a screen recorder starts, Radar loses its part of the screen, says "Another app reads the screen now", and waits for your
   tap. Your cameras go on. End the recorder first, then tap **Allow screen**.
 - Many players can open only one or two cameras at once. The cameras then take turns, and a resting camera sees nothing.
-- All thresholds are first estimates. Speed, heat and memory use on real players are unknown.
+- All thresholds are first estimates. On the one player that was measured, with the version before 0.5.0, each of four views was looked at about every 2 seconds, one look at a picture took 0.2 to 0.3 seconds,
+  and Radar needed about one of eight processor cores and up to 170 MB of memory. Heat was not measured. Other players are unknown.
 - A picture that stands completely still is treated as stopped.
 - A message or window that covers only the chosen part of the screen, and not the marked fixed place, can be taken for the 360 picture.
 - Texts are in English only so far.
@@ -177,7 +178,7 @@ see [ARCHITECTURE.md](ARCHITECTURE.md#1-build).
 | `radar-client` | small library for launchers, no dependencies |
 | `models` | the detection model and its description |
 | `licenses` | licences of the works of others in the app |
-| `training` | tools to train the model on your own PC, never run with real pictures yet |
+| `training` | tools to train the model on your own PC. No model was trained with them yet |
 
 ## Licence
 

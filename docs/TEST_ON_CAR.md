@@ -1,6 +1,6 @@
 # Test in the car
 
-Nothing here has been tried on a real player yet. Park on a level, private place, handbrake on. Do steps 1 to 8 while parked. In step 9 a **passenger** looks at the
+Radar was tried on one player only, and not every step here was done there. Park on a level, private place, handbrake on. Do steps 1 to 8 while parked. In step 9 a **passenger** looks at the
 screen, never the driver. Write down for each step: works, does not work, or not tried.
 
 Note first: player, Android version, number and kind of cameras, camera app of the player.
