@@ -4,6 +4,8 @@
  */
 package com.hadesvault.radar.core.detect;
 
+import java.util.function.LongSupplier;
+
 /**
  * A detector that is watched by a {@link ModelGuard} while it is opened and in its first pictures. The mark is on the disk
  * only while the library works. Between two pictures there is none, because a player can lose its power at any time, and a
@@ -20,21 +22,27 @@ public final class GuardedDetector implements Detector {
     private final ModelGuard guard;
     private final Detector real;
     private final String way;
+    private final LongSupplier nanos;
     /** 0 when the guard is not needed any more. */
     private int left = FIRST;
     private int runMs;
 
-    private GuardedDetector(ModelGuard guard, String way, Detector real) {
+    private GuardedDetector(ModelGuard guard, String way, Detector real, LongSupplier nanos) {
         this.guard = guard;
         this.way = way;
         this.real = real;
+        this.nanos = nanos;
     }
 
     /** On the worker thread. A fault that Java can catch is not a reason for the guard. */
     static GuardedDetector open(ModelGuard guard, String way, Opener opener) throws DetectorException {
+        return open(guard, way, opener, System::nanoTime);
+    }
+
+    static GuardedDetector open(ModelGuard guard, String way, Opener opener, LongSupplier nanos) throws DetectorException {
         int trial = guard.begin(way);
         try {
-            return new GuardedDetector(guard, way, opener.open());
+            return new GuardedDetector(guard, way, opener.open(), nanos);
         } finally {
             guard.end(trial);
         }
@@ -79,9 +87,9 @@ public final class GuardedDetector implements Detector {
     }
 
     private int run(byte[] rgb, int width, int height, Detection[] out) throws DetectorException {
-        long start = System.nanoTime();
+        long start = nanos.getAsLong();
         int n = real.detect(rgb, width, height, out);
-        runMs = (int) ((System.nanoTime() - start) / 1_000_000);
+        runMs = (int) ((nanos.getAsLong() - start) / 1_000_000);
         return n;
     }
 

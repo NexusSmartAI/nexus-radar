@@ -62,11 +62,7 @@ public class AutoDetectorTest {
         @Override
         public int detect(byte[] rgb, int w, int h, Detection[] out) throws DetectorException {
             if (doNotRun.contains(way.toString())) throw new DetectorException("test");
-            try {
-                Thread.sleep(slow + (way.toString().equals(fastest) ? 4 : 16));
-            } catch (InterruptedException e) {
-                throw new DetectorException("test");
-            }
+            nanos += 1_000_000L * (slow + (way.toString().equals(fastest) ? 4 : 16));
             return 0;
         }
 
@@ -79,9 +75,10 @@ public class AutoDetectorTest {
     private String fastest = "xnnpack4";
     private int slow;
     private long now;
+    private long nanos;
 
     private AutoDetector start() throws DetectorException {
-        return AutoDetector.open(new ModelGuard(new File(folder.getRoot(), "mark")), store, 8, 64, 32, () -> now, (w, x, y) -> {
+        return AutoDetector.open(new ModelGuard(new File(folder.getRoot(), "mark")), store, 8, 64, 32, () -> now, () -> nanos, (w, x, y) -> {
             opened.add(w.toString());
             if (doNotOpen.contains(w.toString())) throw new DetectorException("test");
             return new Fake(w, x, y);

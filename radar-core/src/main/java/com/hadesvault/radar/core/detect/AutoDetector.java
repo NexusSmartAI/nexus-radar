@@ -34,6 +34,7 @@ public final class AutoDetector implements Detector {
     private final WayStore store;
     private final Opener opener;
     private final LongSupplier clock;
+    private final LongSupplier nanos;
     private final int cores;
     private final int[] recent = new int[RECENT];
     private int recentCount;
@@ -54,20 +55,27 @@ public final class AutoDetector implements Detector {
     private boolean change;
 
     private AutoDetector(ModelGuard guard, WayStore store, int cores, int width, int height, LongSupplier clock,
-            Opener opener) {
+            LongSupplier nanos, Opener opener) {
         this.width = width;
         this.height = height;
         this.guard = guard;
         this.store = store;
         this.cores = cores;
         this.clock = clock;
+        this.nanos = nanos;
         this.opener = opener;
     }
 
     /** On the thread of the detection. @param width and height: first shape of the input, see {@link #shape} */
     public static AutoDetector open(ModelGuard guard, WayStore store, int cores, int width, int height,
             LongSupplier clock, Opener opener) throws DetectorException {
-        AutoDetector d = new AutoDetector(guard, store, cores, width, height, clock, opener);
+        return open(guard, store, cores, width, height, clock, System::nanoTime, opener);
+    }
+
+    /** @param nanos measures the runs */
+    static AutoDetector open(ModelGuard guard, WayStore store, int cores, int width, int height,
+            LongSupplier clock, LongSupplier nanos, Opener opener) throws DetectorException {
+        AutoDetector d = new AutoDetector(guard, store, cores, width, height, clock, nanos, opener);
         Way start = store.best();
         if (start == null) start = Way.first(cores);
         if (!store.isBad(start)) {
@@ -86,7 +94,7 @@ public final class AutoDetector implements Detector {
         // First the old one: two at a time would need twice the memory.
         if (real != null) real.close();
         real = null;
-        real = GuardedDetector.open(guard, w.toString(), () -> opener.open(w, width, height));
+        real = GuardedDetector.open(guard, w.toString(), () -> opener.open(w, width, height), nanos);
         way = w;
         recentCount = leastMs = nowMs = 0;
         slowMs = 0;
