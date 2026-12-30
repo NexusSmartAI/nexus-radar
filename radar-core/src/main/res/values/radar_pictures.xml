@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words for the set-up of an unknown recorder, for each app that has Radar in it. See SetUpWords. -->
+<resources>
+    <string name="radar_look_open">Radar looks for a video that is being recorded now.</string>
+    <string name="radar_look_none">No video is being recorded now. Switch the recording on in the camera app of the player.</string>
+    <string name="radar_look_stick">No stick or card was found. Most recorders need one.</string>
+    <string name="radar_look_blocked">Radar is not allowed to read the videos yet.</string>
+    <string name="radar_look_wait">Radar looks how the picture is divided. This takes about half a minute, and it works best by day while the car drives.</string>
+    <string name="radar_look_found">Radar has found these pictures. Please check them, and say which side of the car each one shows.</string>
+    <string name="radar_look_ask">Radar is not sure how the picture is divided. Please choose it yourself.</string>
+    <string name="radar_look_dark">It is too dark to see how the picture is divided. Please try again by day, or choose it yourself.</string>
+    <string name="radar_look_several">The recorder writes one video for each camera. Each one is set up on its own.</string>
+    <string name="radar_look_mirror">Left and right are swapped</string>
+    <string name="radar_look_not_watched">Not watched, because no picture shows it: %1$s</string>
+
+    <string name="radar_lens_normal">Normal: straight things look straight</string>
+    <string name="radar_lens_wide">Wide: the edges are a little bent</string>
+    <string name="radar_lens_fisheye">Very wide: round picture, or much bent</string>
+
+    <string name="radar_video_index_end">The recorder writes mp4 videos that can only be read when they are finished. That is too late for Radar. If the recorder has a choice, set it to TS.</string>
+    <string name="radar_video_finished">This video is finished already. Radar needs one that is being recorded.</string>
+    <string name="radar_video_other">Radar cannot read this kind of video while it is being recorded. If the recorder has a choice, set it to TS.</string>
+</resources>

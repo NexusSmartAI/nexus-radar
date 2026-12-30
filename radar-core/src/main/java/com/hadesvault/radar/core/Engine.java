@@ -56,8 +56,6 @@ public final class Engine {
     static final int MAX_RAW = PostProcess.MAX_RAW;
     static final int MAX_SIDE = 1024;
     private static final int MAX_FAILURES = 3;
-    /** See SourceConfig: a view in the video of the player's recorder. */
-    private static final String RECORDER = "rec:";
     /** Input of the network for pictures of the usual shape. */
     static final int PLAIN_W = 480, PLAIN_H = 256;
     /** In a straight picture the detector is much surer about what is there, and makes fewer mistakes. Measured, see MODEL_CARD.md. */
@@ -152,8 +150,7 @@ public final class Engine {
 
         Slot(SourceConfig config) {
             this.config = config;
-            // The views of the recorder are known: always the same lens and the same places.
-            wide = config.id.startsWith(RECORDER) ? WideView.of(config.place) : null;
+            wide = WideView.of(config);
             road = RoadWatch.of(config);
         }
     }

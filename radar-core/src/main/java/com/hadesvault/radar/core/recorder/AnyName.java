@@ -4,6 +4,8 @@
  */
 package com.hadesvault.radar.core.recorder;
 
+import com.hadesvault.radar.core.source.Place;
+
 import java.io.File;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
@@ -115,6 +117,40 @@ final class AnyName {
             b.append(shape(folder.getName())).append('/');
         }
         return b.append(shape(f.getName())).toString();
+    }
+
+    /**
+     * The side of the car that a series names, or null when it names none or more than one. Only a proposal: a single "r" can
+     * mean rear or right, so it says nothing.
+     */
+    static Place place(String series) {
+        Place found = null;
+        for (String word : series.split("[^a-z]+")) {
+            Place p = side(word);
+            if (p == null) continue;
+            if (found != null && found != p) return null;
+            found = p;
+        }
+        return found;
+    }
+
+    private static Place side(String word) {
+        switch (word) {
+            case "front":
+            case "f":
+                return Place.FRONT;
+            case "rear":
+            case "back":
+            case "b":
+                return Place.REAR;
+            case "left":
+            case "l":
+                return Place.LEFT;
+            case "right":
+                return Place.RIGHT;
+            default:
+                return null;
+        }
     }
 
     private static String shape(String name) {

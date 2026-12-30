@@ -9,6 +9,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.source.Place;
+
 import org.junit.Test;
 
 import java.io.File;
@@ -74,6 +76,15 @@ public class AnyNameTest {
                 {"cam1_20260128_061840.ts", "cam2_20260128_061840.ts"}, {"CH01-0012.ts", "CH02-0012.ts"},
                 {"front/20260128_061840.ts", "rear/20260128_061840.ts"}, {"2026_0128_061840_001A.TS", "2026_0128_061840_001B.TS"}};
         for (String[] p : pairs) assertNotEquals(p[0], series("/s/DVR/" + p[0]), series("/s/DVR/" + p[1]));
+    }
+
+    @Test
+    public void aNameCanSayWhichSideItIs() {
+        Object[][] all = {{"20260128_061840_F.ts", Place.FRONT}, {"20260128_061840_B.ts", Place.REAR}, {"rear_0012.ts", Place.REAR},
+                {"left/20260128_061840.ts", Place.LEFT}, {"RIGHT/20260128_061840.ts", Place.RIGHT},
+                {"20260128_061840_R.ts", null}, {"20260128_061840.ts", null}, {"front/20260128_061840_B.ts", null},
+                {"CH01-0012.ts", null}};
+        for (Object[] one : all) assertEquals((String) one[0], one[1], AnyName.place(series("/s/DVR/" + one[0])));
     }
 
     @Test

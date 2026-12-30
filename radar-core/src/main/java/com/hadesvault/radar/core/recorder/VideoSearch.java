@@ -55,6 +55,8 @@ final class VideoSearch {
     private Set<String> folders = new HashSet<>();
     private final Map<String, Growing> growing = new TreeMap<>();
     private final Set<String> refused = new HashSet<>();
+    /** When a video of each series has grown last. */
+    private final Map<String, Long> grew = new TreeMap<>();
     private boolean onlyRefused;
     private File present;
     private File left;
@@ -117,7 +119,9 @@ final class VideoSearch {
                 if (fresh || size != before) s.changedMs = now;
                 s.size = size;
                 next.put(path, s);
-                if (!known || size <= before || f.equals(not)) continue;
+                if (!known || size <= before) continue;
+                if (wanted.equals(ANY)) grew.put(AnyName.series(f), now);
+                if (f.equals(not)) continue;
                 // The next video begins empty. One that had something in it already, and is older or was read before, is finished.
                 if (not != null && !fresh && before > 0
                         && (f.equals(left) || AnyName.compare(name, not.getName()) < 0)) continue;
@@ -130,6 +134,7 @@ final class VideoSearch {
             }
         }
         if (others < OTHERS) turn = 0;
+        grew.values().removeIf(ms -> now - ms > QUIET_MS);
         all = next;
         folders = seen;
         Growing best = null;
@@ -157,10 +162,10 @@ final class VideoSearch {
         return onlyRefused;
     }
 
-    /** The newest video of each camera that has grown since the look before, in the order of their series. */
-    List<File> growing() {
-        List<File> out = new ArrayList<>();
-        for (Growing g : growing.values()) out.add(g.file);
+    /** One series for each video that grows at the same time and can be read; only with {@link #ANY}. */
+    List<String> cameras() {
+        List<String> out = new ArrayList<>(grew.keySet());
+        out.removeAll(refused);
         return out;
     }
 

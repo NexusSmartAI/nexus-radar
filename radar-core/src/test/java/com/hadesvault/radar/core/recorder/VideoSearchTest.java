@@ -167,7 +167,11 @@ public class VideoSearchTest {
         File back = write(names[0], 50);
         File front = write(names[1], 100);
         assertEquals(front, any.scan(all, null, now += 300));
-        assertEquals(Arrays.asList(back, front), any.growing());
+        assertEquals(Arrays.asList(AnyName.series(back), AnyName.series(front)), any.cameras());
+        any.scan(all, front, now += 300);
+        assertEquals(2, any.cameras().size());
+        any.scan(all, front, now += VideoSearch.QUIET_MS);
+        assertEquals("finished", 0, any.cameras().size());
 
         VideoSearch rear = new VideoSearch(AnyName.series(back));
         rear.scan(all, null, now);

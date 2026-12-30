@@ -108,6 +108,8 @@ final class RecorderLoop implements Runnable {
     private volatile long aliveMs;
     private volatile long hiddenMs = VideoClock.UNKNOWN;
     private volatile VideoKind refused;
+    private volatile String series = "";
+    private volatile List<String> cameras = Collections.emptyList();
 
     private SourceState told;
     private boolean everLive;
@@ -177,6 +179,16 @@ final class RecorderLoop implements Runnable {
         return refused;
     }
 
+    /** Of the video that is followed, or was followed last. */
+    String series() {
+        return series;
+    }
+
+    /** See {@link VideoSearch#cameras}. */
+    List<String> cameras() {
+        return cameras;
+    }
+
     @Override
     public void run() {
         aliveMs = time.now(); // Before that there was no thread that could have slept.
@@ -229,7 +241,7 @@ final class RecorderLoop implements Runnable {
                     walk.again();
                     walked = start;
                 }
-                File f = finder.scan(folders(roots), null, time.now());
+                File f = scan(roots, null);
                 alive();
                 if (slept) continue; // In the middle of this look: the sizes are from two days.
                 if (f != null) return f;
@@ -244,6 +256,12 @@ final class RecorderLoop implements Runnable {
             nap(Math.max(start - quick < QUICK_MS ? QUICK_LOOK_MS : CALM_LOOK_MS, Math.min(3000, took * 20)));
         }
         return null;
+    }
+
+    private File scan(List<File> roots, File not) {
+        File f = finder.scan(folders(roots), not, time.now());
+        if (walk != null) cameras = finder.cameras();
+        return f;
     }
 
     /** Sizes from before the sleep prove nothing, and what is written right after it can be the rest of an old video. */
@@ -317,7 +335,7 @@ final class RecorderLoop implements Runnable {
                 if (pause > MAX_AGE_MS) lost("no_new_pictures");
                 if (pause >= PAUSE_MS && now - lookedMs >= LOOK_MS) {
                     lookedMs = now;
-                    File next = finder.scan(folders(sticks.roots()), f, time.now());
+                    File next = scan(sticks.roots(), f);
                     if (next != null) {
                         while (!closed && reader.read() > 0) check(); // The last pictures of the old one.
                         pump(0);
@@ -353,6 +371,7 @@ final class RecorderLoop implements Runnable {
             try {
                 if (reader.open(f)) {
                     refused = null;
+                    series = AnyName.series(f);
                     return true;
                 }
             } finally {

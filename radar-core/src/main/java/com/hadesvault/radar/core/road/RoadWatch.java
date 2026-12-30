@@ -42,7 +42,7 @@ public final class RoadWatch {
 
     /** @return null for every other view: only the lens and the place of this one are known */
     public static RoadWatch of(SourceConfig c) {
-        return c.isRecorder() && c.place == Place.FRONT ? new RoadWatch() : null;
+        return c.measured() && c.place == Place.FRONT ? new RoadWatch() : null;
     }
 
     /** Any thread. */

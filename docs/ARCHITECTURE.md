@@ -141,15 +141,15 @@ class Turns { void offered(id, now); boolean due(id, now); void finished(startMs
 - **Limit:** a reversing view that does not use Android's camera system cannot be noticed.
 
 ### Recorder: `core/recorder`
-The player's recorder writes one H.264 video in a transport stream after the other, with four views in one picture. `RecorderLink` owns one thread; `RecorderLoop` does everything on it and knows no Android.
-- `VideoFinder` looks at names and sizes only. A video counts when it **grows**, so neither the clock nor the counter in the names matters; empty ones are left out. It looks again only when the present one has stopped growing.
+The player's recorder writes one video after the other, on the first player H.264 in a transport stream with four views in one picture. `RecorderLink` owns one thread; `RecorderLoop` does everything on it and knows no Android.
+- `VideoSearch` looks at names and sizes only. A video counts when it **grows**, so neither the clock nor the counter in the names matters; empty ones are left out. It looks again only when the present one has stopped growing.
 - `TailReader` reads the tables at the begin once, then goes to the last key picture. When it is more than about 1.2 MB behind it skips to a newer one. Without new bytes it sleeps 15 ms.
 - `TsParser` copies each coded picture once into one buffer. A picture is complete by its length or by the filled up last packet, so it need not wait for the next one.
 - `HardDecoder` gets every picture, because each one needs those before it, but at most four wait in it (more only for a decoder that needs it). Only the newest one is read out.
 - `PartReader` takes only the pixels that the wanted small size needs, right from the memory of the decoder. An unknown form of that memory is a fault, never a guess.
 - Pictures older than 1 s are not handed over. `VideoClock` knows the age only from below: the fastest picture counts as not late at all, so the time in the recorder's own buffers is missing. `hiddenMs` says how much
   that can be, when the clock of the player and the name of the video fit together.
-- **The player sleeps** instead of starting again: all threads stand still, and the clocks jump by hours. `VideoFinder.forget()` begins again after a gap, so growth from before the night is not taken for a running recording, and the
+- **The player sleeps** instead of starting again: all threads stand still, and the clocks jump by hours. `VideoSearch.forget()` begins again after a gap, so growth from before the night is not taken for a running recording, and the
   loop opens a video that goes on again, because its clock may have stood still. `HangWatch` and the engine count only the time awake, and `Nap` keeps such times out of the averages. `DriveTest` plays whole days with all of this.
 - States: `BLOCKED` (permission), `NO_STICK` (see below), `NOT_RECORDING`, `UNAVAILABLE` (cannot be read or another form), `FAILED` (decoder; again after 1, 2, 4 ... 60 s). After three faults Android's own decoder shows only key pictures; after 20 s, then 40, 80 ... s the usual one is tried again, and when it works everything is as before.
 - Without a recorder the folders are looked at every 0.3 s for one minute, then every 2 s.
@@ -159,6 +159,23 @@ The player's recorder writes one H.264 video in a transport stream after the oth
 
 - `Sticks.roots()` are the sticks and cards, `Sticks.inside()` is the storage of the player itself (`/storage/emulated/0`). A video that grows in `DCIM/Camera` counts on any of them, so a recorder that writes inside of
   the player needs no stick. `NO_STICK` is told only when none is in **and** no video of the recorder lies inside. Whether the first player can record inside is not known.
+
+#### Other recorders
+The first player is known: its folder, its names, its four views and its lens. Nothing else is ever taken for it. For any other recorder the user goes through a set-up (`LayoutLook`), and Radar then follows only what he has said yes to.
+- **Which video:** `FolderWalk` goes through all readable folders, at most four deep and a few in each look. `AnyName` reads the time and the camera out of many forms of names; its `series` is the same text for all videos of one camera. A
+  recorder that writes one video for each camera has several series, and `SourceHub` opens one `RecorderLink` for each.
+- **Which kind:** `VideoKind` looks at the first bytes. `AnyTail` reads transport streams (188 or 192 bytes) and mp4 in pieces (`Mp4Tail`), with H.264 or H.265. **Not possible:** an mp4 with its index at the end (nobody can read it before
+  it is finished), AVI, Matroska, and files whose full size is taken before they are written, because these never grow. `SetUpWords` says so.
+- **How the picture is divided:** `LayoutFinder` tests joins at the half and at the thirds in up to 16 pictures or more, each half of a join alone: a step of the brightness from one point to the next that is not there beside the join, or a
+  dark valley between the round pictures of two lenses. It searches again inside of each part. Black parts are places without a camera. Two finders with different pictures must agree and both be sure (`LayoutSession`); else the user is
+  asked, and while the car stands it is never sure.
+- **Which side:** `LayoutChoice` proposes it, from the usual order and from the way things move while the car drives forward (`MoveSense`). It is only a proposal: the user always has to confirm it. Whether a view is mirrored cannot be
+  found out, so the user is asked. A side without a view is "not watched".
+- **Which lens:** `LensShape` has three ready choices, and `WideView` makes the strip from them. Nobody has measured these cameras, so `SourceConfig.measured()` is false: no metres and no road lines, only "near" and the side.
+
+#### Speed of the player
+`SpeedMeter` counts the looks that are possible within Radar's share of the processor, not in the first five minutes and not while the player is hot. `PlayerSpeed` says what follows: on a slow one only the views that matter most are looked at
+regularly and the others count as not watched. The limits are estimated; only the first player was measured, and it is a middle one. The engine does not use it yet.
 
 #### Videos or live view?
 Radar looks at the live view, but it gets it through the recorder's video. "Live" means here: Radar reads the video stream **while it is being written**. It never waits for a finished file, always jumps to the newest

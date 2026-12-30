@@ -8,6 +8,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.hadesvault.radar.core.layout.FrameLuma;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 
@@ -122,6 +123,27 @@ public class PictureTest {
                     assertEquals(argb[i] >> 8 & 0xFF, (small[i] >> 5 & 63) * 4, 8);
                     assertEquals(argb[i] & 0xFF, (small[i] & 31) * 8, 8);
                 }
+            }
+        }
+    }
+
+    /** The set-up reads single rows of the whole picture. */
+    @Test
+    public void givesTheRowsForTheSetUp() {
+        SourceConfig c = SourceConfig.recorder(Place.FRONT);
+        c.laid = true;
+        c.partRight = c.partBottom = 1000;
+        for (int form : new int[]{Yuv.PLANAR, Yuv.SEMI, Yuv.MTK_YV12, Yuv.MTK_TILES}) {
+            RecorderPicture p = new RecorderPicture();
+            p.set(decoder(memory(form, 0)), W, H, 0);
+            ViewFrame f = new ViewFrame(c);
+            f.set(p, false);
+            FrameLuma l = new FrameLuma(f);
+            assertEquals(W, l.width());
+            byte[] row = new byte[W];
+            for (int y = 0; y < H; y += 7) {
+                l.row(y, row);
+                for (int x = 0; x < W; x++) assertEquals(bright(x), row[x] & 0xFF, 1);
             }
         }
     }

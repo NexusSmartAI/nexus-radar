@@ -10,7 +10,7 @@ import java.util.Locale;
  * What kind of video a file is and whether it can be read while it grows. The begin of the file decides, because recorders
  * give their files all kinds of names. The names only tell which files are worth a look.
  */
-enum VideoKind {
+public enum VideoKind {
     /** MPEG transport stream: made to be read from any place. */
     STREAM(true),
     /** The same with four more bytes before each packet, as cameras write it on cards. */
@@ -37,7 +37,7 @@ enum VideoKind {
     private static final String[] UNFINISHED = {"tmp", "temp", "part", "rec", "writing"};
 
     /** Radar can follow such a file while it is written. */
-    final boolean live;
+    public final boolean live;
 
     VideoKind(boolean live) {
         this.live = live;
