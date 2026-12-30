@@ -27,4 +27,10 @@ public class SetUpWordsTest {
         assertEquals(R.string.radar_video_other,
                 SetUpWords.look(SourceState.UNAVAILABLE, VideoKind.AVI, LayoutSession.State.LOOKING));
     }
+
+    /** The recording is on, so nobody may be told to switch it on. */
+    @Test
+    public void aPlayerThatCannotShowTheVideoIsNotTakenForNoVideo() {
+        assertEquals(R.string.radar_look_failed, SetUpWords.look(SourceState.FAILED, null, LayoutSession.State.LOOKING));
+    }
 }

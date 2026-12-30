@@ -28,6 +28,8 @@ public final class SetUpWords {
             case UNAVAILABLE:
                 if (refused != null) return video(refused);
                 return R.string.radar_video_other;
+            case FAILED:
+                return R.string.radar_look_failed;
             default:
                 // What was found before the video ended is still true.
                 if (session == LayoutSession.State.LOOKING) return R.string.radar_look_none;

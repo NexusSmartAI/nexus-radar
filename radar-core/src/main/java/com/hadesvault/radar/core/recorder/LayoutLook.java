@@ -17,6 +17,7 @@ import com.hadesvault.radar.core.source.RawFrame;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.core.source.SourceState;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -87,6 +88,7 @@ public final class LayoutLook {
     private void look(RecorderPicture picture) {
         whole.set(picture, false);
         try {
+            session.video(link.series());
             long now = SystemClock.elapsedRealtime();
             if (session.wants(now)) {
                 session.picture(new FrameLuma(whole), now, forward.getAsBoolean());
@@ -133,13 +135,21 @@ public final class LayoutLook {
     /** With one view in each video the name can tell which side it is. */
     private LayoutChoice hint(LayoutChoice c) {
         if (c == null || c.views.size() != 1) return c;
-        Place p = AnyName.place(link.series());
+        Place p = AnyName.place(c.series());
         if (p != null) c.hint(c.views.get(0), p);
         return c;
     }
 
-    /** What the user has said yes to, for the settings. */
+    /**
+     * Several cameras write videos whose names do not differ. Then nobody can tell later which video shows which side, so
+     * nothing can be confirmed.
+     */
+    public boolean alike() {
+        return link.alike();
+    }
+
+    /** What the user has said yes to, for the settings; nothing when the cameras cannot be told apart. */
     public List<SourceConfig> confirmed(LayoutChoice c) {
-        return c.confirmed(link.series(), session.width(), session.height());
+        return alike() ? Collections.emptyList() : c.confirmed();
     }
 }

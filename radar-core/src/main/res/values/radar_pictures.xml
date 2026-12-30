@@ -10,6 +10,8 @@
     <string name="radar_look_ask">Radar is not sure how the picture is divided. Please choose it yourself.</string>
     <string name="radar_look_dark">It is too dark to see how the picture is divided. Please try again by day, or choose it yourself.</string>
     <string name="radar_look_several">The recorder writes one video for each camera. Each one is set up on its own.</string>
+    <string name="radar_look_alike">The recorder writes videos of several cameras with the same names. Radar cannot tell them apart, so it cannot use them.</string>
+    <string name="radar_look_failed">This player cannot show the pictures of this video to Radar at the moment. Radar tries it again.</string>
     <string name="radar_look_mirror">Left and right are swapped</string>
     <string name="radar_look_not_watched">Not watched, because no picture shows it: %1$s</string>
 

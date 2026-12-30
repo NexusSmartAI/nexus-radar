@@ -31,21 +31,39 @@ final class VideoSearch {
     static final long QUIET_MS = 6000;
     /** Finished ones that are asked for their size in one look. */
     private static final int OTHERS = 48;
+    /** A kind that cannot be read is tried again after this time: the file may only have been damaged. */
+    static final long REFUSED_MS = 60_000;
+    /** Two videos of one series that grow together for so long are from two cameras. A new one overlaps the old one shortly. */
+    static final long TOGETHER_MS = 5000;
 
     private static final class Seen {
         long size;
         /** When it changed last, or was seen first. */
         long changedMs;
+        /** The time in which it was seen growing without a long pause. */
+        long firstMs;
+        long lastMs = Long.MIN_VALUE / 2;
+
+        void grew(long now) {
+            if (now - lastMs > QUIET_MS) firstMs = now;
+            lastMs = now;
+        }
+
+        boolean together(Seen o) {
+            return Math.min(lastMs, o.lastMs) - Math.max(firstMs, o.firstMs) >= TOGETHER_MS;
+        }
     }
 
     /** A video that has grown since the look before. */
     private static final class Growing {
         final File file;
         final long by;
+        final Seen seen;
 
-        Growing(File file, long by) {
+        Growing(File file, long by, Seen seen) {
             this.file = file;
             this.by = by;
+            this.seen = seen;
         }
     }
 
@@ -54,9 +72,13 @@ final class VideoSearch {
     /** Folders of the last look. What lies in another one is not new, only not seen before. */
     private Set<String> folders = new HashSet<>();
     private final Map<String, Growing> growing = new TreeMap<>();
-    private final Set<String> refused = new HashSet<>();
+    /** What cannot be read or not be told apart, and when that was found; see {@link #key}. */
+    private final Map<String, Long> refused = new HashMap<>();
     /** When a video of each series has grown last. */
     private final Map<String, Long> grew = new TreeMap<>();
+    /** The one of each series that grows, to find a second one beside it. */
+    private final Map<String, Seen> leads = new HashMap<>();
+    private final Set<String> alike = new HashSet<>();
     private boolean onlyRefused;
     private File present;
     private File left;
@@ -67,6 +89,14 @@ final class VideoSearch {
     /** @param wanted a value of {@link AnyName#series}, {@link #USUAL} or {@link #ANY} */
     VideoSearch(String wanted) {
         this.wanted = wanted;
+    }
+
+    /**
+     * What one recorder writes in one way. With the kind, because the user can switch the recorder to another one. For the first
+     * player all is the same recorder.
+     */
+    private String key(File f) {
+        return wanted.equals(USUAL) ? USUAL : AnyName.series(f) + "." + VideoKind.ending(f.getName());
     }
 
     /**
@@ -82,6 +112,10 @@ final class VideoSearch {
         if (not == null) left = null;
         else if (!not.equals(present)) left = present;
         present = not;
+        refused.values().removeIf(ms -> now - ms >= REFUSED_MS);
+        boolean onlyRefused = false;
+        boolean usual = wanted.equals(USUAL);
+        Seen reading = null;
         String mine = !wanted.equals(ANY) ? wanted : not == null ? USUAL : AnyName.series(not);
         int number = 0;
         int others = 0;
@@ -95,7 +129,7 @@ final class VideoSearch {
             boolean known = folders.contains(folder.getPath());
             first |= !known;
             for (String name : names) {
-                if (wanted.equals(USUAL) ? !AnyName.usual(name) : !VideoKind.named(name)) continue;
+                if (usual ? !AnyName.usual(name) : !VideoKind.named(name)) continue;
                 File f = new File(folder, name);
                 String path = f.getPath();
                 Seen s = known ? all.get(path) : null;
@@ -120,17 +154,28 @@ final class VideoSearch {
                 s.size = size;
                 next.put(path, s);
                 if (!known || size <= before) continue;
-                if (wanted.equals(ANY)) grew.put(AnyName.series(f), now);
-                if (f.equals(not)) continue;
+                String key = key(f);
+                if (!usual) {
+                    s.grew(now);
+                    beside(key, f, s, now);
+                    if (wanted.equals(ANY)) grew.put(key, now);
+                }
+                if (f.equals(not)) {
+                    reading = s;
+                    continue;
+                }
+                // It came here with all that is in it: finished, or the present one has got its real name.
+                if (!usual && fresh && (not == null || VideoKind.finished(name).equals(VideoKind.finished(not.getName())))) continue;
                 // The next video begins empty. One that had something in it already, and is older or was read before, is finished.
                 if (not != null && !fresh && before > 0
                         && (f.equals(left) || AnyName.compare(name, not.getName()) < 0)) continue;
-                String series = AnyName.series(f);
-                if (!mine.isEmpty() && !mine.equals(series)) continue;
-                Growing old = growing.get(series);
-                if (old == null || AnyName.compare(name, old.file.getName()) > 0) {
-                    growing.put(series, new Growing(f, size - before));
+                if (!mine.isEmpty() && !mine.equals(AnyName.series(f))) continue;
+                if (refused.containsKey(key)) {
+                    onlyRefused = true;
+                    continue;
                 }
+                Growing old = growing.get(key);
+                if (old == null || AnyName.compare(name, old.file.getName()) > 0) growing.put(key, new Growing(f, size - before, s));
             }
         }
         if (others < OTHERS) turn = 0;
@@ -139,10 +184,11 @@ final class VideoSearch {
         folders = seen;
         Growing best = null;
         for (Growing g : growing.values()) {
-            if (refused.contains(AnyName.series(g.file))) continue;
+            // It runs beside the present one, so it is from another camera.
+            if (reading != null && reading.together(g.seen)) continue;
             if (best == null || better(g, best)) best = g;
         }
-        onlyRefused = best == null && !growing.isEmpty();
+        this.onlyRefused = best == null && onlyRefused;
         return best == null ? null : best.file;
     }
 
@@ -152,9 +198,25 @@ final class VideoSearch {
         return timed == AnyName.order(b.file.getName()).isEmpty() ? timed : a.by > b.by;
     }
 
-    /** Radar cannot read such videos, so they do not count any more. Something else can grow beside them. */
-    void refuse(File f) {
-        refused.add(AnyName.series(f));
+    /** Two videos of the same series that grow all the time: no name tells from which camera the next one is. */
+    private void beside(String key, File f, Seen s, long now) {
+        Seen lead = leads.get(key);
+        if (lead == null || now - lead.lastMs > QUIET_MS) leads.put(key, s);
+        else if (lead != s && lead.together(s)) {
+            alike.add(AnyName.series(f));
+            // Better nothing than the wrong side of the car.
+            if (!wanted.equals(ANY)) refused.put(key, now);
+        }
+    }
+
+    /** Videos of this series come from two cameras at least, and their names do not tell which one is which. */
+    boolean alike(String series) {
+        return alike.contains(series);
+    }
+
+    /** Radar cannot read such videos, so they do not count for a while. Something else can grow beside them. */
+    void refuse(File f, long now) {
+        refused.put(key(f), now);
     }
 
     /** In the last look only videos have grown that Radar cannot read. */
@@ -164,8 +226,11 @@ final class VideoSearch {
 
     /** One series for each video that grows at the same time and can be read; only with {@link #ANY}. */
     List<String> cameras() {
-        List<String> out = new ArrayList<>(grew.keySet());
-        out.removeAll(refused);
+        List<String> out = new ArrayList<>();
+        for (String key : grew.keySet()) {
+            String series = key.substring(0, key.lastIndexOf('.'));
+            if (!refused.containsKey(key) && !out.contains(series)) out.add(series);
+        }
         return out;
     }
 
@@ -173,6 +238,7 @@ final class VideoSearch {
     void forget() {
         all = new HashMap<>();
         folders = new HashSet<>();
+        leads.clear();
         turn = 0;
     }
 

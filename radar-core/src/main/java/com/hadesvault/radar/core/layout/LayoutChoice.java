@@ -58,6 +58,9 @@ public final class LayoutChoice {
     }
 
     public final Layout layout;
+    private String series = "";
+    private int width;
+    private int height;
     public final List<View> views = new ArrayList<>();
 
     /** @param sense what moved in the same layout, or null */
@@ -73,6 +76,23 @@ public final class LayoutChoice {
         most = -1;
         choose(score, 0, 0, 0, new int[n], best);
         for (int i = 0; i < n; i++) if (best[i] >= 0) views.get(i).guess = SIDES[best[i]];
+    }
+
+    /** Which video this choice was made for, and the size of its picture. */
+    void of(String series, int width, int height) {
+        this.series = series;
+        this.width = width;
+        this.height = height;
+    }
+
+    /** See {@link SourceConfig#series}. */
+    public String series() {
+        return series;
+    }
+
+    /** The same for the video that this choice was made for, whatever is followed now. */
+    public List<SourceConfig> confirmed() {
+        return confirmed(series, width, height);
     }
 
     private static void moved(MoveSense s, int view, float[] score) {

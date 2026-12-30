@@ -367,6 +367,96 @@ public class RecorderLoopTest {
         assertTrue(gap(102_000, end) < 450);
     }
 
+    /** The first bytes of a new video come to the file in small pieces. That is no other kind of video. */
+    @Test
+    public void aVideoThatBeginsSlowlyIsNotTakenForAnotherKind() {
+        long end = record(name(1), 100_000, 60, 2000);
+        File next = new File(camera, name(2));
+        FakeVideo v = new FakeVideo().tables();
+        byte[] head = v.bytes();
+        at(end + 60, () -> write(next, head, 0, 100));
+        at(end + 400, () -> write(next, head, 100, 188));
+        at(end + 800, () -> write(next, head, 188, 200));
+        at(end + 1200, () -> write(next, head, 200, head.length));
+        long done = record(name(3), end + 10_000, 200, 2000);
+        runUntil(done);
+        assertFalse(events.toString(), events.contains("unknown_video"));
+        assertEquals("[OPENING, RUNNING, NOT_RECORDING, RUNNING]", states.toString());
+        assertTrue("" + gap(end + 12_000, done), gap(end + 12_000, done) < 450);
+    }
+
+    /** One damaged video must not end the work of Radar until the next start. */
+    @Test
+    public void afterAVideoOfAnotherKindTheNextOnesAreTriedAgain() {
+        File broken = new File(camera, name(1));
+        byte[] other = new byte[5000];
+        java.util.Arrays.fill(other, (byte) 'x');
+        for (int i = 0; i < 50; i++) at(100_000 + i * 100L, () -> write(broken, other, 0, other.length));
+        long end = record(name(2), 200_000, 200, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, UNAVAILABLE, NOT_RECORDING, RUNNING]", states.toString());
+        assertTrue("" + gap(203_000, end), gap(203_000, end) < 450);
+    }
+
+    /** The text tells the user to switch to TS. Then it must work at once, with the same names as before. */
+    @Test
+    public void afterTheUserHasSwitchedToTsItWorks() {
+        loop = loop(VideoSearch.ANY);
+        File film = new File(camera, "20260101_000000.mp4");
+        byte[] head = "\0\0\0\bfree\0\0\0\0mdatxxxxxxxxxxxx".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        for (int i = 0; i < 50; i++) at(100_000 + i * 100L, () -> write(film, head, 0, head.length));
+        long end = record("20260101_000010.ts", 110_000, 200, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, UNAVAILABLE, RUNNING]", states.toString().replace("NOT_RECORDING, ", ""));
+        assertTrue("" + gap(113_000, end), gap(113_000, end) < 450);
+    }
+
+    /** Many other folders with videos on the stick: the one of the recorder must still be looked at when the next video begins. */
+    @Test
+    public void theFolderOfTheVideoIsAlwaysLookedAt() {
+        for (int i = 10; i < 40; i++) {
+            File f = new File(roots.get(0), "Films/" + (char) ('a' + i % 20) + i);
+            assertTrue(f.mkdirs());
+            write(new File(f, "film.mp4"), new byte[500], 0, 500);
+        }
+        camera = new File(roots.get(0), "Z/z/z");
+        assertTrue(camera.mkdirs());
+        write(new File(camera, "20251231_000000.ts"), new byte[500], 0, 500);
+        loop = loop(AnyName.series(new File(camera, "20260101_000000.ts")));
+        long end = 100_000;
+        for (int i = 0; i < 5; i++) end = record("20260101_00000" + i + ".ts", end + 60, 200, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, RUNNING]", states.toString());
+        assertTrue("" + gap(104_000, end), gap(104_000, end) < 450);
+    }
+
+    /** Written so evenly that there is never a pause: the other cameras are seen all the same. */
+    @Test
+    public void allCamerasAreSeenWhileOneIsWatched() {
+        loop = loop(VideoSearch.ANY);
+        long end = record("20260101_000000_F.ts", 100_000, 400, 2000);
+        record("20260101_000000_B.ts", 103_000, 330, 2000);
+        List<String> seen = new ArrayList<>();
+        at(end - 1000, () -> seen.addAll(loop.cameras()));
+        runUntil(end);
+        assertEquals(seen.toString(), 2, seen.size());
+        assertFalse(loop.alike());
+    }
+
+    /** Nothing but the number of the folder keeps them apart. Then nobody can say which camera a video is from. */
+    @Test
+    public void camerasWithTheSameNamesAreNotMixedUp() {
+        loop = loop(VideoSearch.ANY);
+        File one = camera = new File(roots.get(0), "DVR/1");
+        File two = new File(roots.get(0), "DVR/2");
+        assertTrue(one.mkdirs() && two.mkdirs());
+        long end = record("20260101_000000.ts", 100_000, 400, 2000);
+        camera = two;
+        record("20260101_000000.ts", 100_010, 400, 2000);
+        runUntil(end);
+        assertTrue(loop.alike());
+    }
+
     @Test
     public void withoutAnyVideoInsideTheStickIsAskedFor() throws IOException {
         inside = folder.newFolder("inside");

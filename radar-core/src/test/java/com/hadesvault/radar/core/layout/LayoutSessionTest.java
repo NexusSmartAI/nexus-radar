@@ -198,4 +198,21 @@ public class LayoutSessionTest {
         assertFalse(c.mirror);
         assertTrue(SourceConfig.recorder(Place.REAR).mirror);
     }
+
+    /** The recorder has a video for each camera, and Radar has gone on with another one meanwhile. */
+    @Test
+    public void aChoiceBelongsToTheVideoThatWasSeen() {
+        LayoutSession s = new LayoutSession();
+        s.video("dvr/cam/@_f");
+        DrawnVideo v = new DrawnVideo(W, H, cell(0, 0, 12, 12, Way.OUT, 1));
+        for (int i = 0; i < LayoutSession.LEAST; i++, now += LayoutSession.APART_MS) s.picture(v.draw(i, 0), now, false);
+        assertEquals(State.FOUND, s.state());
+        LayoutChoice c = says(s.proposal(), Place.FRONT);
+        s.video("dvr/cam/@_b");
+        assertEquals(State.LOOKING, s.state());
+        assertEquals("nothing of the other camera counts", 0, s.pictures());
+        assertNull(s.proposal());
+        assertEquals("dvr/cam/@_f", c.confirmed().get(0).series);
+        assertEquals("dvr/cam/@_b", s.divided(1, 1).series());
+    }
 }

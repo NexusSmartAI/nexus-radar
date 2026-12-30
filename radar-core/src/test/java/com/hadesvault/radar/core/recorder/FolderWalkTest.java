@@ -103,4 +103,21 @@ public class FolderWalkTest {
         walk.again();
         assertTrue(walk.next(Collections.emptyList()).isEmpty());
     }
+
+    @Test
+    public void onlyFoldersOfTheWantedVideosAndTheirOwnOneFirst() throws IOException {
+        for (int i = 10; i < 40; i++) video("Films/" + i + "x/a.mp4");
+        for (int day = 1; day <= 20; day++) video(String.format("DVR/202612%02d/a.ts", day));
+        FolderWalk mine = new FolderWalk("dvr/#/a");
+        List<File> now = mine.next(tops);
+        while (!mine.done()) now = mine.next(tops);
+        for (File f : now) assertEquals("DVR", f.getParentFile().getName());
+        File old = new File(stick, "DVR/20261201");
+        mine.prefer(old);
+        for (int i = 0; i < 20; i++) assertEquals(old, mine.next(tops).get(0));
+        File today = video("DVR/20261221/a.ts");
+        mine.again();
+        do now = mine.next(tops); while (!mine.done());
+        for (int i = 0; i < 20; i++) assertTrue("the new one always", mine.next(tops).contains(today));
+    }
 }

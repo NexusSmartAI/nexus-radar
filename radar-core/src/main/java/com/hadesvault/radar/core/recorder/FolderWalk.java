@@ -41,8 +41,34 @@ final class FolderWalk {
     private final List<File> found = new ArrayList<>();
     private List<File> tops = Collections.emptyList();
     private boolean again;
+    /** All folders were gone through once; what comes later is new, so it is looked at first. */
+    private boolean known;
+    /** The begin of the wanted series, or "" for any folder. */
+    private final String wanted;
     private int visited;
     private int calls;
+
+    FolderWalk() {
+        this("");
+    }
+
+    /** @param series only folders in which such videos can lie, see {@link AnyName#series}; "" for all */
+    FolderWalk(String series) {
+        wanted = series.substring(0, series.lastIndexOf('/') + 1);
+    }
+
+    /** The videos come here now, so the next one is expected here too. */
+    void prefer(File folder) {
+        if (!found.isEmpty() && found.get(0).equals(folder)) return;
+        found.remove(folder);
+        found.add(0, folder);
+    }
+
+    private void found(File folder) {
+        if (found.contains(folder) || !AnyName.series(new File(folder, "x")).startsWith(wanted)) return;
+        if (known) found.add(0, folder);
+        else found.add(folder);
+    }
 
     /** The next calls look for folders again, for example because nothing grows in the known ones. */
     void again() {
@@ -58,6 +84,7 @@ final class FolderWalk {
     List<File> next(List<File> tops) {
         if (again || !tops.equals(this.tops)) begin(tops);
         for (int i = 0; i < EACH_CALL && !open.isEmpty(); i++) visit(open.poll());
+        known |= open.isEmpty();
         if (found.size() <= ALWAYS + IN_TURN) return new ArrayList<>(found);
         List<File> out = new ArrayList<>(found.subList(0, ALWAYS));
         int others = found.size() - ALWAYS;
@@ -102,10 +129,11 @@ final class FolderWalk {
         // The newest day first, when there is a folder for each day.
         below.sort((a, b) -> AnyName.natural(b.folder.getName(), a.folder.getName()));
         open.addAll(below);
-        if (videos && !found.contains(s.folder)) found.add(s.folder);
+        if (videos) found(s.folder);
         // The folder of the first call can be empty still: a video that comes there is seen at once.
-        if (!videos && s.depth == DEPTH && names.length == 0 && s.folder.getPath().replace('\\', '/').endsWith(USUAL[0])
-                && !found.contains(s.folder)) found.add(s.folder);
+        if (!videos && s.depth == DEPTH && names.length == 0 && s.folder.getPath().replace('\\', '/').endsWith(USUAL[0])) {
+            found(s.folder);
+        }
     }
 
     /** Most names with an ending are files, and asking the storage for each one would take long. */

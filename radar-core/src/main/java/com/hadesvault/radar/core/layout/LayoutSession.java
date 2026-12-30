@@ -38,6 +38,29 @@ public final class LayoutSession {
     private int width;
     private int height;
     private State state = State.LOOKING;
+    /** Of the pictures that were looked at. */
+    private String series = "";
+
+    /**
+     * Which video the next pictures are from. Another one can be from another camera, also with the same size, so all begins
+     * again; a choice that was made before still belongs to the old one.
+     */
+    public synchronized void video(String series) {
+        if (this.series.equals(series)) return;
+        this.series = series;
+        width = height = 0;
+        state = State.LOOKING;
+        takenMs = Long.MIN_VALUE / 2;
+        restart();
+    }
+
+    private void restart() {
+        finders[0] = new LayoutFinder();
+        finders[1] = new LayoutFinder();
+        sense = null;
+        guess = null;
+        pairOpen = false;
+    }
 
     /** Whether the next picture is needed; reading one costs time. */
     public synchronized boolean wants(long now) {
@@ -60,11 +83,7 @@ public final class LayoutSession {
         }
         if (width != p.width() || height != p.height()) {
             // Another video. What was seen before belongs to the old one.
-            finders[0] = new LayoutFinder();
-            finders[1] = new LayoutFinder();
-            sense = null;
-            guess = null;
-            pairOpen = false;
+            restart();
             width = p.width();
             height = p.height();
         }
@@ -129,6 +148,7 @@ public final class LayoutSession {
     }
 
     private LayoutChoice with(LayoutChoice c) {
+        c.of(series, width, height);
         for (LayoutChoice.View v : c.views) {
             boolean round = finders[0].roundPicture(v.part) && finders[1].roundPicture(v.part);
             c.lens(v, round ? LensShape.FISHEYE : LensShape.NORMAL);

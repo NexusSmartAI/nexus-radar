@@ -102,6 +102,12 @@ public final class RecorderLink {
         return l == null ? "" : l.series();
     }
 
+    /** See {@link RecorderLoop#alike}. */
+    boolean alike() {
+        RecorderLoop l = loop;
+        return l != null && l.alike();
+    }
+
     /** One for each video that grows at the same time, only with {@link #ANY}. */
     public List<String> cameras() {
         RecorderLoop l = loop;

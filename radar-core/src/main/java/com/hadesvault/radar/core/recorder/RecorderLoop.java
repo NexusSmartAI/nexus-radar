@@ -88,6 +88,8 @@ final class RecorderLoop implements Runnable {
     private static final long QUICK_LOOK_MS = 300, CALM_LOOK_MS = 2000;
     /** Nothing grows in the known folders: so often all are gone through again. Some recorders make a new one each day. */
     private static final long WALK_MS = 10_000;
+    /** In the set-up all videos are looked at so often, also while one is written without a pause. */
+    private static final long ALL_MS = 1000;
     /** A decoder that has worked so long was not the fault. */
     private static final long GOOD_MS = 20_000;
     private static final int NUMBERS = 64;
@@ -110,6 +112,9 @@ final class RecorderLoop implements Runnable {
     private volatile VideoKind refused;
     private volatile String series = "";
     private volatile List<String> cameras = Collections.emptyList();
+    private volatile boolean alike;
+    /** For the set-up: any video counts. */
+    private final boolean any;
 
     private SourceState told;
     private boolean everLive;
@@ -147,7 +152,8 @@ final class RecorderLoop implements Runnable {
     /** @param series which videos count, see {@link VideoSearch} */
     RecorderLoop(String series, Sticks sticks, Decoder.Factory decoders, Time time, Listener listener) {
         finder = new VideoSearch(series);
-        walk = series.equals(VideoSearch.USUAL) ? null : new FolderWalk();
+        walk = series.equals(VideoSearch.USUAL) ? null : new FolderWalk(series);
+        any = series.equals(VideoSearch.ANY);
         this.sticks = sticks;
         this.decoders = decoders;
         this.time = time;
@@ -182,6 +188,11 @@ final class RecorderLoop implements Runnable {
     /** Of the video that is followed, or was followed last. */
     String series() {
         return series;
+    }
+
+    /** Two videos of the same series grow at the same time, so their names do not tell the cameras apart. */
+    boolean alike() {
+        return alike;
     }
 
     /** See {@link VideoSearch#cameras}. */
@@ -261,6 +272,7 @@ final class RecorderLoop implements Runnable {
     private File scan(List<File> roots, File not) {
         File f = finder.scan(folders(roots), not, time.now());
         if (walk != null) cameras = finder.cameras();
+        if (walk != null && !series.isEmpty()) alike = finder.alike(series);
         return f;
     }
 
@@ -314,6 +326,8 @@ final class RecorderLoop implements Runnable {
             if (!open(f)) return null;
             long grewMs = time.now();
             long lookedMs = grewMs;
+            long allMs = grewMs;
+            if (walk != null) walk.prefer(f.getParentFile());
             while (!closed && !letGo) {
                 long now = alive();
                 if (slept) {
@@ -328,6 +342,10 @@ final class RecorderLoop implements Runnable {
                     long behind = reader.behind();
                     if (behind > TailReader.NEAR && reader.skip()) listener.event("skipped");
                     pump(0);
+                    if (any && now - allMs >= ALL_MS) {
+                        allMs = now;
+                        scan(sticks.roots(), f);
+                    }
                     continue;
                 }
                 if (reader.behind() < 0) return null; // Another video has got its name.
@@ -380,7 +398,7 @@ final class RecorderLoop implements Runnable {
             if (reader.otherVideo()) {
                 listener.event("unknown_video");
                 refused = reader.kind();
-                finder.refuse(f);
+                finder.refuse(f, time.now());
                 tell(SourceState.UNAVAILABLE);
                 return false;
             }

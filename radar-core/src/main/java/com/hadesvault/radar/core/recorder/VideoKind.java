@@ -50,18 +50,19 @@ public enum VideoKind {
 
     /** @return the ending of the video in small letters, without one that only says "not finished"; null when it is no video */
     static String ending(String name) {
-        String s = name.toLowerCase(Locale.ROOT);
-        for (String u : UNFINISHED) {
-            if (s.endsWith("." + u)) {
-                s = s.substring(0, s.length() - u.length() - 1);
-                break;
-            }
-        }
+        String s = finished(name).toLowerCase(Locale.ROOT);
         int dot = s.lastIndexOf('.');
         if (dot < 1) return null;
         String e = s.substring(dot + 1);
         for (String known : ENDINGS) if (known.equals(e)) return e;
         return null;
+    }
+
+    /** The name without an ending that only says "not finished". */
+    static String finished(String name) {
+        String s = name.toLowerCase(Locale.ROOT);
+        for (String u : UNFINISHED) if (s.endsWith("." + u)) return name.substring(0, name.length() - u.length() - 1);
+        return name;
     }
 
     /** @param head the begin of the file, count bytes of it */
@@ -70,21 +71,33 @@ public enum VideoKind {
         boolean zeros = true;
         for (int i = 0; i < count && zeros; i++) zeros = head[i] == 0;
         if (zeros) return NOT_YET; // The room is there, the video is not.
-        if (packets(head, count, 0, TsParser.PACKET)) return STREAM;
-        if (packets(head, count, 4, TsParser.PACKET + 4)) return STREAM_192;
+        int plain = packets(head, count, 0, TsParser.PACKET);
+        int longer = packets(head, count, 4, TsParser.PACKET + 4);
+        if (plain == YES) return STREAM;
+        if (longer == YES) return STREAM_192;
+        if (plain == PERHAPS || longer == PERHAPS) return NOT_YET;
         if (is(head, 4, "ftyp") || is(head, 4, "moov") || is(head, 4, "mdat") || is(head, 4, "free") || is(head, 4, "wide")
                 || is(head, 4, "styp")) {
             return mp4(head, count);
         }
         if (is(head, 0, "RIFF")) return is(head, 8, "AVI ") ? AVI : OTHER;
         if (number(head, 0) == 0x1A45DFA3) return MKV;
+        // Begins in the middle of a packet; the parser finds the next one.
+        for (int i = 1; i < TsParser.PACKET && i + 5 * TsParser.PACKET <= count; i++) {
+            if (packets(head, count, i, TsParser.PACKET) == YES) return STREAM;
+        }
         return OTHER;
     }
 
-    private static boolean packets(byte[] in, int count, int first, int size) {
+    private static final int NO = 0, PERHAPS = 1, YES = 2;
+
+    /** The begin of a new video comes in pieces, and where its size is known before its bytes there are zeros. */
+    private static int packets(byte[] in, int count, int first, int size) {
         int seen = 0;
-        for (int i = first; i < count && seen < 5; i += size, seen++) if (in[i] != 0x47) return false;
-        return seen >= 2;
+        for (int i = first; i < count && seen < 5; i += size, seen++) {
+            if (in[i] != 0x47) return seen > 0 && in[i] == 0 ? PERHAPS : NO;
+        }
+        return seen >= 2 ? YES : seen == 1 ? PERHAPS : NO;
     }
 
     private static VideoKind mp4(byte[] in, int count) {

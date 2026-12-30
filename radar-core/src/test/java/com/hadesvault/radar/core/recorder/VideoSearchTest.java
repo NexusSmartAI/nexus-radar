@@ -192,7 +192,7 @@ public class VideoSearchTest {
         any.scan(all, null, now += 300);
         File film = write("20260101_000000.mp4", 900);
         assertEquals(film, any.scan(all, null, now += 300));
-        any.refuse(film);
+        any.refuse(film, now);
         write(film.getName(), 900);
         assertNull(any.scan(all, null, now += 300));
         assertTrue(any.onlyRefused());
@@ -216,5 +216,44 @@ public class VideoSearchTest {
             f = any.scan(all, null, now += 300);
         }
         assertEquals("REC_0123.ts", f.getName());
+    }
+
+    /** Some recorders give a finished video its real name. It is complete at once, so it does not grow. */
+    @Test
+    public void aFinishedVideoWithItsRealNameIsNotNew() throws IOException {
+        File now1 = write("REC_0001.ts.tmp", 100);
+        VideoSearch mine = new VideoSearch(AnyName.series(now1));
+        mine.scan(all, null, now += 300);
+        write(now1.getName(), 100);
+        assertEquals(now1, mine.scan(all, null, now += 300));
+        assertTrue(now1.renameTo(new File(folder.getRoot(), "REC_0001.ts")));
+        assertNull(mine.scan(all, now1, now += 300));
+        assertNull("nothing is read now", mine.scan(all, null, now += 300));
+        File next = write("REC_0002.ts.tmp", 100);
+        assertEquals(next, mine.scan(all, now1, now += 300));
+    }
+
+    /** Better no picture than one of the wrong side. A new video that overlaps the old one shortly is no second camera. */
+    @Test
+    public void twoCamerasWithTheSameNamesAreNotFollowed() throws IOException {
+        File a = write("REC_0001.ts", 100);
+        File b = write("REC_0002.ts", 100);
+        VideoSearch mine = new VideoSearch(AnyName.series(a));
+        mine.scan(all, null, now += 300);
+        for (int i = 0; i < 5; i++) {
+            write(a.getName(), 10);
+            write(b.getName(), 10);
+            assertEquals(b, mine.scan(all, null, now += 300));
+        }
+        assertFalse(mine.alike(AnyName.series(a)));
+        for (int i = 0; i < 20; i++) {
+            write(a.getName(), 10);
+            write(b.getName(), 10);
+            mine.scan(all, null, now += 300);
+        }
+        assertTrue(mine.alike(AnyName.series(a)));
+        write(b.getName(), 10);
+        assertNull(mine.scan(all, null, now += 300));
+        assertTrue(mine.onlyRefused());
     }
 }
