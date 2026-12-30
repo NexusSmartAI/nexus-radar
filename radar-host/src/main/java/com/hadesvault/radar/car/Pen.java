@@ -42,6 +42,6 @@ interface Pen {
 
     float textWidth(String s, float size);
 
-    /** See {@link com.hadesvault.radar.Symbols}. */
+    /** See {@link com.hadesvault.radar.Symbols}; in the calm colours of {@link CarDrawing#CALM}. */
     void symbol(int symbol, float left, float top, float size);
 }

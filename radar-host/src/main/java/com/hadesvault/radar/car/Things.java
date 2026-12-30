@@ -121,6 +121,7 @@ final class Things {
             Scene scene = scenes[c];
             int i = next[c]++;
             int at = i * 4;
+            if (camera.onlyUrgent && scene.levels[i] == AlertLevel.NONE) continue;
             // A sign stands beside the road or above it; from above it says nothing. It is named in the live picture.
             if (scene.kinds[i].group == Kind.Group.SIGN) continue;
             // An alert about it is told, so then it is drawn as well.

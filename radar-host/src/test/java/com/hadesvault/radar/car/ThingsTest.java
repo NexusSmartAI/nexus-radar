@@ -100,6 +100,21 @@ public class ThingsTest {
         assertEquals(0, things.count);
     }
 
+    /** The words of the alert still stand there, but the answers come too late for all other marks. */
+    @Test
+    public void onASideThatIsTooSlowOnlyTheThingOfTheAlertStands() {
+        add(scene, 1, Kind.CAR, 0.1f, 0.3f, 0.3f, 0.5f);
+        add(scene, 2, Kind.PERSON, 0.6f, 0.3f, 0.8f, 0.9f);
+        scene.levels[1] = AlertLevel.WARNING;
+        CarState s = state(new CarState.Camera("rec:rear", Place.REAR, true, Watch.NOT, scene, true, AlertLevel.WARNING, false));
+        things.update(s, stage, 0);
+        assertEquals(1, things.count);
+        assertEquals(Kind.PERSON, things.all[0].kind);
+        scene.levels[1] = AlertLevel.NONE;
+        things.update(s, stage, 10);
+        assertEquals("with the alert it goes too", 0, things.count);
+    }
+
     @Test
     public void theSameNumberFromTwoCamerasIsNotTheSameThing() {
         add(scene, 1, Kind.CAR, 0.4f, 0.3f, 0.6f, 0.5f);

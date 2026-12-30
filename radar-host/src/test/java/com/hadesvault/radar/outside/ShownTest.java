@@ -9,7 +9,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.client.RadarContract;
+import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.core.Banner;
+import com.hadesvault.radar.core.Scene;
+import com.hadesvault.radar.core.detect.Kind;
+import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.feature.Motion;
 
 import org.junit.Test;
@@ -27,6 +31,24 @@ public class ShownTest {
         assertEquals(RadarContract.DETECTION_STOPPED, Shown.detection(Arrays.asList(Banner.DETECTION_OFF)));
         assertEquals(RadarContract.DETECTION_STOPPED, Shown.detection(Arrays.asList(Banner.WATCHING, Banner.TOO_SLOW)));
         assertEquals(RadarContract.DETECTION_STOPPED, Shown.detection(Arrays.asList(Banner.WARNING, Banner.STOPPED)));
+    }
+
+    /** One thing, one symbol. */
+    @Test
+    public void theAlertHasASymbolOnlyWhenItsThingHasNoMark() {
+        Scene s = new Scene();
+        int person = Kind.PERSON.ordinal();
+        assertFalse("behind the car, and its picture is not shown", Shown.marked(s, person, AlertLevel.DANGER));
+        s.count = 2;
+        s.kinds[0] = Kind.CAR;
+        s.levels[0] = AlertLevel.NONE;
+        s.kinds[1] = Kind.PERSON;
+        s.levels[1] = AlertLevel.DANGER;
+        assertTrue(Shown.marked(s, person, AlertLevel.DANGER));
+        assertFalse("something moved", Shown.marked(s, Symbols.MOVED, AlertLevel.DANGER));
+        s.levels[1] = AlertLevel.NONE;
+        assertFalse("this person is not the one", Shown.marked(s, person, AlertLevel.DANGER));
+        assertFalse("another picture", Shown.marked(s, person, AlertLevel.NONE));
     }
 
     @Test

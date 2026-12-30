@@ -64,6 +64,8 @@ final class Painter {
     private float least;
     private int nextLine;
     private Shown last;
+    /** The thing of the alert was drawn in one of the pictures. */
+    private boolean marked;
     private String reading;
 
     Painter(Context c) {
@@ -107,6 +109,7 @@ final class Painter {
         }
         int columns = ViewChoice.columns(n, w, h);
         int rows = ViewChoice.rows(n, columns);
+        marked = false;
         for (int i = 0; i < n; i++) {
             int row = i / columns;
             // The last row can have fewer views; they share its whole width.
@@ -152,6 +155,7 @@ final class Painter {
                 t.scene.copyTo(scene);
                 float mark = Math.max(32, size * 1.6f);
                 marks.draw(c, scene, target.left, target.top, fw, fh, mark, mark * 1.8f, Math.max(1.5f, size * 0.1f));
+                marked |= Shown.marked(scene, last.symbol, t.level);
             }
         } else {
             // Also when the source says it is live: the last picture is too old to be shown.
@@ -169,9 +173,9 @@ final class Painter {
         c.restore();
     }
 
-    /** The symbol, and the words beside it, at the lower edge. */
+    /** The words at the lower edge, and the symbol beside them unless its thing has a mark in a picture. */
     private void alert(Canvas c, Shown s, int w, int h, float size) {
-        float symbol = s.symbol == Symbols.NONE ? 0 : size * SYMBOL;
+        float symbol = s.symbol == Symbols.NONE || marked ? 0 : size * SYMBOL;
         Line l = fit(s.alert, s.alertBrief, w - size * 1.5f - symbol, size);
         float height = Math.max(symbol, size * 1.4f);
         float left = (w - l.width - symbol) / 2;
