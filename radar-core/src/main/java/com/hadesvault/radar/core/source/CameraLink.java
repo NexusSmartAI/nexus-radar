@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * One use of one camera: open() once, close() once. It never takes the camera from another app: it opens only after
  * Android has said that the camera is free. After an error it releases the camera and stays closed; there is no
- * automatic second try, because the factory reversing view may need the camera.
+ * automatic second try, because the factory reversing view may need the camera. {@link CameraGuard} has the last word.
  */
 final class CameraLink {
     interface Listener {
@@ -128,7 +128,8 @@ final class CameraLink {
     private final CameraManager.AvailabilityCallback free = new CameraManager.AvailabilityCallback() {
         @Override
         public void onCameraAvailable(String id) {
-            if (waiting && id.equals(info.id)) openNow();
+            // The news about the other cameras can come just after this one.
+            if (waiting && id.equals(info.id)) handler.postDelayed(CameraLink.this::openNow, CameraGuard.NEWS_MS + 50);
         }
     };
 
@@ -145,6 +146,7 @@ final class CameraLink {
         }
         waiting = true;
         try {
+            CameraGuard.of(context).listen(manager);
             manager.registerAvailabilityCallback(free, handler);
             handler.postDelayed(notFree, FREE_WAIT_MS);
         } catch (RuntimeException e) {
@@ -160,12 +162,17 @@ final class CameraLink {
     }
 
     private void openNow() {
+        if (!waiting) return;
         stopWaiting();
         if (closed) return;
         opening = true;
         asked = true;
         try {
-            manager.openCamera(info.id, deviceEvents, handler);
+            SourceState no = CameraGuard.of(context).open(manager, info.id, deviceEvents, handler, end);
+            if (no == null) return;
+            opening = false;
+            asked = false;
+            fail(no, null);
         } catch (CameraAccessException e) {
             opening = false;
             fail(state(e.getReason()), e);
@@ -271,6 +278,15 @@ final class CameraLink {
         }
     };
 
+    /** The guard says that all cameras must be closed. Any thread. */
+    private final Runnable end = this::endNow;
+
+    private void endNow() {
+        handler.postAtFrontOfQueue(() -> {
+            if (!closed && !released) fail(SourceState.GUARDED, null);
+        });
+    }
+
     /** Always takes the newest picture out at once; a full reader would stop the camera. */
     private void onImage(ImageReader r) {
         if (closed || released) return;
@@ -305,6 +321,7 @@ final class CameraLink {
         close(reader);
         device = null;
         reader = null;
+        CameraGuard.of(context).closed(info.id, end);
         // While Android is still opening the camera, onOpened() must arrive so that it can be closed again.
         if (!opening) handler.postDelayed(thread::quitSafely, THREAD_REST_MS);
     }

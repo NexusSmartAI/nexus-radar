@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "nexus-radar"
-include ":radar-core", ":radar-app", ":radar-client"
+include ":radar-core", ":radar-app", ":radar-client", ":radar-host"

@@ -6,6 +6,7 @@ package com.hadesvault.radar.core.source;
 
 import com.hadesvault.radar.core.Zone;
 
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -17,6 +18,10 @@ public final class SourceConfig {
     public static final String CAMERA = "cam:";
     /** "screen:" and a number: a part of the screen. */
     public static final String SCREEN = "screen:";
+    /** "rec:" and the place: one of the four views in the video that the player's recorder writes. */
+    public static final String RECORDER = "rec:";
+    /** The four views, in the order of the picture: front and rear above, left and right below. */
+    public static final Place[] RECORDER_PLACES = {Place.FRONT, Place.REAR, Place.LEFT, Place.RIGHT};
     public static final int MAX_ID = 72;
     /** Smallest side of a screen part, in thousandths of the screen. */
     public static final int MIN_PART = 50;
@@ -55,8 +60,33 @@ public final class SourceConfig {
         return c;
     }
 
+    /** A view of the recorder. Its place is known, so there is nothing to confirm. */
+    public static SourceConfig recorder(Place place) {
+        SourceConfig c = new SourceConfig(RECORDER + place.name().toLowerCase(Locale.ROOT));
+        c.checked = true;
+        // The wide pictures show the ground around the car nearly from edge to edge.
+        c.zoneWidth = 80;
+        c.zoneTop = 30;
+        c.clean();
+        return c;
+    }
+
     public boolean isCamera() {
         return id.startsWith(CAMERA);
+    }
+
+    public boolean isRecorder() {
+        return id.startsWith(RECORDER);
+    }
+
+    public boolean isScreen() {
+        return id.startsWith(SCREEN);
+    }
+
+    /** Which view of the recorder this ID means, or null. */
+    private static Place recorderPlace(String id) {
+        for (Place p : RECORDER_PLACES) if (id.equals(RECORDER + p.name().toLowerCase(Locale.ROOT))) return p;
+        return null;
     }
 
     /** Only for {@link #isCamera()}. */
@@ -156,9 +186,15 @@ public final class SourceConfig {
         anchorTop = limit(anchorTop, 0, 1000 - MIN_PART);
         anchorRight = limit(anchorRight, anchorLeft + MIN_PART, 1000);
         anchorBottom = limit(anchorBottom, anchorTop + MIN_PART, 1000);
-        if (isCamera() || Anchor.read(anchor) == null) anchor = "";
+        if (!isScreen() || Anchor.read(anchor) == null) anchor = "";
+        if (isRecorder()) {
+            place = recorderPlace(id);
+            turn = 0;
+            // The recorder keeps the picture as the camera sees it; everywhere here the right edge of the rear is the right side.
+            mirror = place == Place.REAR;
+        }
         // Without it nobody could tell the 360 picture from anything else at this place.
-        if (!isCamera() && anchor.isEmpty()) checked = false;
+        if (isScreen() && anchor.isEmpty()) checked = false;
         zoneCenter = limit(zoneCenter, 20, 80);
         zoneWidth = limit(zoneWidth, 20, 100);
         zoneTop = limit(zoneTop, 0, 80);
@@ -202,7 +238,7 @@ public final class SourceConfig {
 
     private static boolean validId(String id) {
         return id.length() <= MAX_ID && (id.startsWith(CAMERA) && id.length() > CAMERA.length()
-                || id.startsWith(SCREEN) && id.length() > SCREEN.length());
+                || id.startsWith(SCREEN) && id.length() > SCREEN.length() || recorderPlace(id) != null);
     }
 
     private static boolean flag(Map<String, ?> m, String key) {

@@ -38,6 +38,8 @@ public class CameraPlanTest {
     private Refusal refusal = Refusal.LIMIT;
     private int most;
     private long now;
+    /** What the player says about the car. */
+    private Reversing car = Reversing.UNKNOWN;
 
     private final CameraPlan plan = new CameraPlan(new CameraPlan.Act() {
         @Override
@@ -105,6 +107,7 @@ public class CameraPlanTest {
                 plan.picture(id, now);
             }
             for (String id : pictures) openMs.merge(id, 50L, Long::sum);
+            plan.reversing(car, now);
             plan.step(now);
         }
     }
@@ -391,6 +394,154 @@ public class CameraPlanTest {
         run(5_000);
         assertEquals(2, pictures.size());
         assertFalse(plan.otherApp(now));
+    }
+
+    /** A player whose 360 app holds one camera all the time, and that tells whether the car drives backwards. */
+    @Test
+    public void startedWithTheCarBesideAnAppThatAlwaysHasACamera() {
+        car = Reversing.NO;
+        plan.startsAlone();
+        otherApp.add("x");
+        start("a", "b");
+        plan.busy("x", now);
+        run(CameraPlan.FORWARD_MS - 100);
+        assertTrue("first it must be sure", opened.isEmpty());
+        run(5_000);
+        assertEquals(2, pictures.size());
+        assertFalse(plan.otherApp(now));
+        run(60_000);
+        assertEquals(1, (int) opened.get("a"));
+    }
+
+    @Test
+    public void withoutAWordFromThePlayerThatNeedsATap() {
+        plan.startsAlone();
+        otherApp.add("x");
+        start("a");
+        plan.busy("x", now);
+        run(120_000);
+        assertTrue(opened.isEmpty());
+        assertEquals(SourceState.PAUSED, told.get("a"));
+    }
+
+    @Test
+    public void startedWithTheCarWhileItDrivesBackwards() {
+        for (boolean another : new boolean[]{true, false}) {
+            CameraPlanTest t = new CameraPlanTest();
+            t.car = Reversing.YES;
+            t.plan.startsAlone();
+            t.plan.reversing(t.car, t.now);
+            t.start("a", "b");
+            if (another) {
+                t.otherApp.add("x");
+                t.plan.busy("x", t.now);
+            }
+            t.run(40_000);
+            assertTrue(t.opened.isEmpty());
+            assertTrue(t.plan.otherApp(t.now));
+            assertEquals(SourceState.PAUSED, t.told.get("a"));
+            t.car = Reversing.NO;
+            t.run(CameraPlan.FORWARD_MS - 200);
+            assertTrue("the view may still be on the screen", t.opened.isEmpty());
+            t.run(5_000);
+            assertEquals(2, t.pictures.size());
+        }
+    }
+
+    /** The owner has tested that; Radar may help while the car drives backwards. */
+    @Test
+    public void onceBegunReversingAloneClosesNothing() {
+        car = Reversing.NO;
+        plan.startsAlone();
+        start("a", "b");
+        run(5_000);
+        car = Reversing.YES;
+        run(20_000);
+        assertEquals(2, pictures.size());
+        assertEquals(1, (int) opened.get("a"));
+    }
+
+    @Test
+    public void anAppThatComesLaterPausesRadarOnlyUntilTheCarGoesForward() {
+        car = Reversing.NO;
+        start("a", "b");
+        run(5_000);
+        car = Reversing.YES;
+        otherAppTakes("x");
+        run(30_000);
+        assertTrue(open.isEmpty());
+        assertEquals(SourceState.PAUSED, told.get("a"));
+        car = Reversing.NO;
+        run(CameraPlan.FORWARD_MS - 200);
+        assertTrue(open.isEmpty());
+        run(5_000);
+        assertEquals("it goes on although the other app keeps its camera", 2, pictures.size());
+    }
+
+    @Test
+    public void aCameraThatWasTakenFromUsNeedsATapInAnyCase() {
+        car = Reversing.NO;
+        start("a", "b");
+        run(5_000);
+        otherAppTakes("a");
+        opened.clear();
+        run(60_000);
+        assertTrue(opened.isEmpty());
+        assertEquals(SourceState.LOST, told.get("a"));
+        assertEquals(SourceState.PAUSED, told.get("b"));
+    }
+
+    /** The camera card of the launcher that Radar is built into. */
+    @Test
+    public void theCameraOfOurOwnLauncherIsNoOtherApp() {
+        start("a", "b");
+        run(5_000);
+        for (int i = 0; i < 3; i++) {
+            plan.own("x", now);
+            otherAppTakes("x");
+            run(20_000);
+            assertFalse(plan.otherApp(now));
+            plan.own(null, now);
+            run(400); // The launcher has said it before the camera was really closed.
+            otherAppGives("x");
+            run(3_000);
+        }
+        assertEquals(2, pictures.size());
+        assertEquals(1, (int) opened.get("a"));
+        otherAppTakes("x");
+        run(5_000);
+        assertTrue("now it is another app", open.isEmpty());
+    }
+
+    @Test
+    public void theWordAboutOurOwnCameraMayComeLate() {
+        start("a", "b");
+        run(5_000);
+        otherAppTakes("x");
+        run(300);
+        assertTrue(open.isEmpty());
+        plan.own("x", now);
+        run(8_000);
+        assertEquals(2, pictures.size());
+        otherAppTakes("y");
+        assertTrue("every other camera still counts", plan.otherApp(now));
+        plan.own("z", now);
+        run(8_000);
+        assertTrue(open.isEmpty());
+    }
+
+    @Test
+    public void ourOwnCameraIsNotOpenedTwice() {
+        plan.own("a", now);
+        otherApp.add("a");
+        plan.watching(now);
+        plan.add("a", Place.REAR, now);
+        plan.add("b", Place.FRONT, now);
+        plan.busy("a", now);
+        now += CameraPlan.SETTLE_MS;
+        run(10_000);
+        assertEquals(SourceState.IN_USE, told.get("a"));
+        assertEquals(SourceState.RUNNING, told.get("b"));
     }
 
     @Test

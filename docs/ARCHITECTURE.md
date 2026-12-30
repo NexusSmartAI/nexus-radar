@@ -7,16 +7,17 @@ The Java sources are the exact contract; this is the map to them.
 
 | Command | Result |
 |---|---|
-| `gradle testDebugUnitTest` | all unit tests |
-| `gradle :radar-app:assembleDebug` | debug APK |
-| `gradle :radar-app:assembleRelease` | shrunk release APK |
-| `gradle :radar-client:assembleRelease :radar-core:assembleRelease` | libraries (AAR) for launchers |
+| `./gradlew testDebugUnitTest` | all unit tests |
+| `./gradlew :radar-app:assembleDebug` | debug APK |
+| `./gradlew :radar-app:assembleRelease` | shrunk release APK |
+| `./gradlew :radar-client:assembleRelease :radar-core:assembleRelease :radar-host:assembleRelease` | libraries (AAR) for launchers |
 
-- Needs Gradle 8.11, Java 17, Android SDK 35 with build-tools 34.0.0.
-- Several builds at once: `-PradarBuildDir=<folder>/build --project-cache-dir <folder>/cache`, one folder per task.
+- Needs Java 17 and Android SDK 35 with build-tools 34.0.0. `./gradlew` brings the right Gradle. Versions are in `gradle/libs.versions.toml`.
+- Several builds at once: `-PradarBuildDir=<folder>/build --project-cache-dir <folder>/cache`, one folder per task. A project that includes this one must name an own folder
+  too, with `gradle.ext.radarBuildDir` in its `settings.gradle`; its lock does not cover the folders here.
 - Release signing is used only when `RADAR_KEYSTORE`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS` and `RADAR_KEY_PASSWORD` are all
   set. Otherwise the release APK is unsigned.
-- `LICENSE`, `NOTICE` and the folder `licenses` are copied into the APK as assets (`legal/`); the page behind "About" shows them.
+- `LICENSE`, `NOTICE` and the folder `licenses` are copied by `radar-host` into the APK of each app that has Radar built in, as assets (`legal/`); the page behind "About" shows them.
 - One runtime dependency: `com.microsoft.onnxruntime:onnxruntime-android` in `radar-core`, for the detector. No other without an issue. Only arm64-v8a and
   armeabi-v7a go into the APK, compressed; Android unpacks them when it installs the app.
 - `check<Variant>Privacy` stops the build when the merged manifest contains `INTERNET`, `ACCESS_NETWORK_STATE` or anything of onnxruntime. It runs with each
@@ -30,32 +31,51 @@ The Java sources are the exact contract; this is the map to them.
 
 ## 2. Modules and owners
 
-`radar-core` (library) <- `radar-app` (application) -> `radar-client` (library, knows nothing of the other two).
+`radar-core` (library) <- `radar-host` (library) <- `radar-app` (application); `radar-client` (library, knows nothing of the
+other three) is used by `radar-host` (compile only) and by `radar-app` (runtime). `radar-host` is the shared radar host: all
+pages, the foreground service, the live panel, the widget, the floating window and the drawing. Both `radar-app` and the NexusDrive
+launcher build it in, so the launcher runs Radar by itself while this app stays separate. `radar-host` re-exports `radar-core`
+(`api`) so its users get the engine, ONNX Runtime and the model; it depends on `radar-client` as `compileOnly`, so the app that
+builds it in brings the one copy of the AIDL contract (no duplicate classes).
 
 | Owner | Files |
 |---|---|
-| architect | Gradle files, manifests, `core/*.java`, `core/detect/`, `radar-app`: `RadarApp`, `Names`, `Symbols`, `Marks`, resources starting with `kind_`, `strings_shared.xml`, `colors.xml`, `themes.xml`, this file |
-| sources | `core/source/` |
-| features | `core/feature/` |
-| surfaces | `radar-app`: `ui/`, `strings_ui.xml`, resources starting with `ui_` |
-| outside | `radar-app`: `outside/`, `strings_outside.xml`, resources starting with `outside_`; the whole `radar-client/` |
+| architect | Gradle files, manifests, `core/*.java`, `core/detect/`, `radar-host`: `Names`, `Symbols`, `Marks`, `RadarHost`, resources starting with `kind_`, `strings_shared.xml`, `colors.xml`, `themes.xml`; `radar-app`; this file |
+| sources | `core/source/`, `core/recorder/`, `core/Stats*.java`, `core/AutoSetUp.java` |
+| features | `core/feature/`, `core/car/` |
+| surfaces | `radar-host`: `ui/`, `strings_ui.xml`, resources starting with `ui_` |
+| car | `radar-host`: `car/`, the drawing of the car from above |
+| outside | `radar-host`: `outside/`, `strings_outside.xml`, resources starting with `outside_`; the whole `radar-client/` |
 
-`core` stands for `radar-core/src/main/java/com/hadesvault/radar/core`. Tests are in the same package below `src/test`; each owner has the
-tests of the own package. The names in this table only say which files belong together.
-`ui` may call `RadarService.start/stop`; `outside` may open `MainActivity`. Otherwise these two do not use each other.
+`core` stands for `radar-core/src/main/java/com/hadesvault/radar/core`. Tests are in the same package below `src/test`; each owner
+has the tests of the own package. All classes of `radar-host` kept their Java packages
+(`com.hadesvault.radar`, `.car`, `.ui` and `.outside`) but live in `radar-host`, so they name their resources with
+`com.hadesvault.radar.host.R`. `radar-app` holds only its manifest, `RadarApp` and its icon.
+`ui` may call `RadarService.start/stop`.
+
+**What differs between the apps** is in `RadarHost`; the class itself stands for the separate app. A launcher calls `RadarHost.use()` in `Application.onCreate()`:
+- `ownApp()` false: no choice of colours, no approvals, no name, version or licence of a separate app on the pages. The launcher opens them with `RadarPages.intent()`, which says
+  the colours and the wanted page; the separate app ignores such extras, because its activity is exported. The floating window hides while the card of the launcher shows the picture.
+- `otherRadar()`: the separate app is installed too. Then nothing starts here, and the live page says why.
+- `started()` and `startsWithCar()` tell the launcher about a start and about the owner's switch.
+- Words: a text of the launcher with the same name replaces the one here. Renaming a text here needs the same change there; a test of NexusDrive finds it.
+
+A launcher should run all of Radar in a process of its own (`android:process`), because native code can end the whole process. Then nothing else may read Radar's settings.
 
 ## 3. One engine
 
 ```
- SourceHub --RawFrame--> Radar --> Engine.offer --(newest only, in turns)--> worker thread
- (one thread             |                                                   detector, tracker, features, arbiter
-  per camera)            +-------> PictureSink: app screen, widget, panel, floating window
+ SourceHub --RawFrame--> Radar --> Engine.offer --(newest only, Turns)-----> worker thread
+ (one thread             |                     |                             follow the objects, features, arbiter
+  per camera)            |                     +--(newest only, LookPlan)--> detector thread --(answer)--> worker thread
+                         +-------> PictureSink: app screen, widget, panel, floating window
                                                                                       |
  RadarState <--- main thread, on each change and 4 times a second <--------------------+
 ```
 
 - `Radar.get(context)` is the only engine of the process. **Main thread only.** A camera is opened once, whatever shows it.
-- `Engine` has one worker, one RGB buffer and one grey buffer for all sources. While it is busy, pictures are dropped.
+- `Engine` has a worker and a thread for the detector. Each has its own buffers for all sources and takes only the newest picture; while it is busy, pictures are dropped, never queued.
+  So a slow detection holds up neither the plain features nor the marks.
 - **Everybody gets copies of the picture; nobody gives a Surface to the camera.** So one camera output feeds analysis and all displays, old
   players with few camera outputs work, and screen parts work the same way as cameras. The price is processor time for converting: take small
   sizes and low rates. Whether this is fast enough on the first player has to be measured there.
@@ -67,8 +87,9 @@ tests of the own package. The names in this table only say which files belong to
 | Thread | Calls |
 |---|---|
 | main | everything without another note |
-| source (one per camera) | `SourceHub.Listener.onFrame`, `PictureSink.onPicture`, reading a `RawFrame` |
-| worker | `Feature.look/reset`, `Arbiter`, `Detector` |
+| source (one per camera, one for the recorder) | `SourceHub.Listener.onFrame`, `PictureSink.onPicture`, reading a `RawFrame` |
+| worker | `Feature.look/reset`, `Arbiter`, `Tracker`, `BoxMover` |
+| detector | `Detector`, `WideView`; the library has 2 to 4 threads of its own that sleep between two looks |
 | io (`Base.io`) | short disk work, camera list; never long work |
 
 Do not add threads or timers without a reason in a comment. Faults go to `Base.report(tag, throwable)`; tags are fixed words, because the
@@ -82,6 +103,8 @@ class SourceHub {                      // main thread
     void apply(List<SourceConfig> wanted);   // open new ones, close missing ones, use changed values
     void retry(String id);  void forgetError(String id);  void forgetErrors();   // only after a tap
     void startsAlone();                      // started with the car, not by a tap
+    void car(Supplier<Reversing> car);       // who knows whether the car drives backwards; UNKNOWN in the separate app
+    void ownCamera(String cameraId);         // the camera that the launcher around Radar shows itself, or null
     boolean otherApp();                      // another app uses a camera: maybe the reversing view
     void prefer(Set<Place> places);          // these views rest last; REAR while reversing is chosen
     void screenAllowed(int resultCode, Intent data);
@@ -93,11 +116,17 @@ class Turns { void offered(id, now); boolean due(id, now); void finished(startMs
 - `apply` with an empty list returns after the cameras are closed, or after 400 ms at most.
 - Every opened source must tell each change of its state. After `needsTap()` it stays closed until `retry` or `forgetError(s)`.
 - `RawFrame` is upright and mirrored as the user chose; it is valid only inside the call.
-- Source IDs: `cam:<Android ID>` and `screen:<number>`. A camera that Android calls "front" gets `mirror = true` as first value, because
+- Source IDs: `cam:<Android ID>`, `screen:<number>` and `rec:front`, `rec:rear`, `rec:left`, `rec:right`. A camera that Android calls "front" gets `mirror = true` as first value, because
   Android shows such cameras like a mirror and Radar must not swap left and right.
+- `CameraGuard` is the only place that calls `openCamera`. It refuses on a player with a 360 app of its maker (`MakerApp`: a property of the player or a known package, add new ones there and in the manifest), on a
+  player whose camera service has crashed after our opening (`CameraWatch`: all cameras busy, then all free within a second; remembered until the system of the player changes), and while another app uses any camera.
+- `RawFrame.takenMs()` is the latest moment at which the picture can have been taken, or 0.
 - `CameraPlan` (no Android, tested against a simulated player) opens cameras one after the other, measures how many fit, and lets them take turns of
   at least 4 s (`RESTING`). When another app takes one of our cameras, or uses any camera that was free at the start, **all** cameras are closed at once
   (`PAUSED`), because some players refuse one camera too many instead of taking ours away. Only a tap opens them again. Any camera app triggers this, a dashcam too.
+  Where the player tells whether the car drives backwards (`Reversing`, only through a `RadarHost` that can read it), a clear "no" for 5 s counts like that tap, except when one of our
+  own cameras was taken or refused. Started without a tap, no camera is opened while it says "yes" and for 5 s after it. A Radar that has begun does not close for it: the owner has tested that.
+  The camera of the launcher itself (`ownCamera`) is no other app.
   If the very first opening of the factory app is refused, Radar hears nothing; only the test in the car shows that.
 - Only sources that the user has confirmed (`RadarSettings.confirmed()`) are opened and shown. An unfinished one is open only inside its set-up.
 - Started with the car, cameras that are busy from the start count too, because the car may have been started in reverse gear.
@@ -107,8 +136,74 @@ class Turns { void offered(id, now); boolean due(id, now); void finished(startMs
   in the settings, and `AnchorWatch` compares it before each picture. When it does not fit, the state is `NOT_SHOWN` and nobody gets a picture. A part without a
   print cannot be confirmed. **Limits:** something that covers only the part and not its fixed place is not noticed, and other day or night colours of the 360 app
   look like another picture. The limits of the print were tried with drawn screens only.
+- `MemoryCare` hears Android's `onTrimMemory` for the whole process: conversion tables are made anew, and after a serious warning the pictures for the screen have half of their sides for a minute. The detection stays as it is.
 - `StrainMeter` lowers the rate, and leaves one camera open when the player is hot (known from Android 10) or short of memory.
 - **Limit:** a reversing view that does not use Android's camera system cannot be noticed.
+
+### Recorder: `core/recorder`
+The player's recorder writes one H.264 video in a transport stream after the other, with four views in one picture. `RecorderLink` owns one thread; `RecorderLoop` does everything on it and knows no Android.
+- `VideoFinder` looks at names and sizes only. A video counts when it **grows**, so neither the clock nor the counter in the names matters; empty ones are left out. It looks again only when the present one has stopped growing.
+- `TailReader` reads the tables at the begin once, then goes to the last key picture. When it is more than about 1.2 MB behind it skips to a newer one. Without new bytes it sleeps 15 ms.
+- `TsParser` copies each coded picture once into one buffer. A picture is complete by its length or by the filled up last packet, so it need not wait for the next one.
+- `HardDecoder` gets every picture, because each one needs those before it, but at most four wait in it (more only for a decoder that needs it). Only the newest one is read out.
+- `PartReader` takes only the pixels that the wanted small size needs, right from the memory of the decoder. An unknown form of that memory is a fault, never a guess.
+- Pictures older than 1 s are not handed over. `VideoClock` knows the age only from below: the fastest picture counts as not late at all, so the time in the recorder's own buffers is missing. `hiddenMs` says how much
+  that can be, when the clock of the player and the name of the video fit together.
+- **The player sleeps** instead of starting again: all threads stand still, and the clocks jump by hours. `VideoFinder.forget()` begins again after a gap, so growth from before the night is not taken for a running recording, and the
+  loop opens a video that goes on again, because its clock may have stood still. `HangWatch` and the engine count only the time awake, and `Nap` keeps such times out of the averages. `DriveTest` plays whole days with all of this.
+- States: `BLOCKED` (permission), `NO_STICK` (see below), `NOT_RECORDING`, `UNAVAILABLE` (cannot be read or another form), `FAILED` (decoder; again after 1, 2, 4 ... 60 s). After three faults Android's own decoder shows only key pictures; after 20 s, then 40, 80 ... s the usual one is tried again, and when it works everything is as before.
+- Without a recorder the folders are looked at every 0.3 s for one minute, then every 2 s.
+- When Android tells that a stick goes, the file is closed at once: Android ends apps that keep one open.
+- `MakerApp` is the one rule for "a player with a 360 app of its maker", for Radar and for a launcher that it is built into.
+- `AutoSetUp` puts the four views in on a player with a maker's 360 app and lets the notice come once more, because it is another one now, unless a notice about the recorder was read already (`recorderNoticeRead`); `SettingsStore.read` calls it. A launcher with a welcome page of its own shows the notice there and tells `SetUpReceiver`, which it declares in the process of Radar; Radar saves it and starts. The rear view is mirrored there, because the video is not.
+
+- `Sticks.roots()` are the sticks and cards, `Sticks.inside()` is the storage of the player itself (`/storage/emulated/0`). A video that grows in `DCIM/Camera` counts on any of them, so a recorder that writes inside of
+  the player needs no stick. `NO_STICK` is told only when none is in **and** no video of the recorder lies inside. Whether the first player can record inside is not known.
+
+#### Videos or live view?
+Radar looks at the live view, but it gets it through the recorder's video. "Live" means here: Radar reads the video stream **while it is being written**. It never waits for a finished file, always jumps to the newest
+picture, drops everything older than 1 s, and stores nothing.
+
+How late is it? In tests on a PC with real videos the reader itself needed about a tenth of a second. The time that the recorder keeps a picture in its own buffers comes on top. It is not known, and
+Radar cannot measure all of it (`hiddenMs` is the most that it can be). Nothing of this has been measured on the player yet.
+
+| Other way | Why it is not used |
+|---|---|
+| Open the cameras (`camera2`) beside the 360 app | tried on the first player: the camera service crashed, and all cameras failed for a moment. Radar opens none there |
+| Copy the window of the 360 app from the screen | works only while that window is visible, and shows only the small picture from above, not the four cameras. Android 9 asks at each start and allows one copy at a time. It is still there as "Part of the screen" |
+| Private services of the maker | not public and not known. A wrong call could disturb the reversing view. Radar never talks to them |
+
+What remains bad: the recorder must run, and it needs its stick unless it can write inside of the player; the delay; and an update of the 360 app can change the form of the video. A library such as OpenCV would not change this:
+it also needs pictures from somewhere. The recognising itself is done by a small trained network, see [Detector](#detector-coredetect).
+
+### The live page: `ui.LivePane`
+One large picture with a box and a name for each found thing, and a small picture of each view to choose from. Or all of them side by side.
+- **Boxes on the right place.** The answer of the detector belongs to an older picture than the one on the screen. Drawing that old picture would fit exactly, but it would jump a few times in a second and be later than it has to be. So the
+  newest picture is drawn, and the engine keeps the boxes with it: `BoxMover` moves them with each grey picture. The view that stands large (`Radar.watched`) gets such a picture in between the turns of the others (`Turns`), so its boxes are
+  about one or two pictures behind at the most. **Only the engine moves boxes.** The live page, the car from above and the panel draw the same `Scene`: `placedMs` is the time of the picture that the places belong to, `seenMs` the
+  last time the detector saw the thing. What was not seen for 1 s gets paler (`Scene.strength`), and after 2.5 s it is left out, for all of them; after 0.5 s already when `BoxMover` has lost it, because then nobody knows where it is. `BoxPlaces` only lets boxes get old: paler from 0.5 s on, gone after 1 s.
+- `NamePlan` places the names: above the box, else inside, below, or at the right end. Never outside of the picture, on another name or under the border of an alert. Without room only the name is left out. The most urgent thing comes first.
+- Colours are those of `Marks`. A near thing without an alert is drawn as "seen". There is no green, because it could be read as "all is well".
+- **Cost.** `ReadPlan`: a large picture at most every 80 ms, a small one every 250 ms, and never more than about a quarter of one core for a picture. The picture is read in its real size, or a half, a third and so on, straight into 16 bits a point
+  (`RawFrame.rgb565`), and the graphics chip brings it to its size. Two bitmaps take turns, so no memory is taken for a picture. A large one comes after the detector has taken its small one (`PictureSink.last`).
+  Drawing the decoder's memory with an own OpenGL program would cost less processor time, but needs a second drawing thread and the player's own graphics code for its private picture forms. It can come later when the numbers from the car ask for it.
+- `Page.stop()` takes all panes out of `Radar.addSink`; then nothing is read out any more.
+- **Which view.** `ViewChooser`: a tap wins for 20 s, then `RadarHost.wantedView()` decides: rear while reversing, the side of the turn signal, else front. It holds a side for 1.5 s, because the lamp blinks. The signal comes from
+  Radar itself (`RadarState.turn`); a launcher that knows more about reversing overrides only `reversing()`. With "Stays" the page never changes by itself.
+- **Not live:** the cover says why. The pane covers a picture older than 1 s by itself, and writes "late" beside the name of the view from 0.5 s on. The real age can be higher, see above.
+
+### Numbers: `Stats`
+One line of JSON a minute in `files/radar/stats.jsonl`, at most 1 MB. Pairs are middle and worst. `cpu` is in percent of one core. `age_ms` is the age of a picture when it was used, from below; `age_hidden_max` is the most that can be missing. `road_ms` is one look for the lines of the lane.
+
+`UnsureLog` makes the lines for `files/radar/unsure.jsonl`, also at most 1 MB: a thing that stayed "vehicle", "animal" or "object", changed its name, or vanished near the car. A line has the time of the picture, the view, the box, the best three names with their values and the speed band; no picture and no place. At most 8 lines a minute, and 3 of them are kept for people, animals and two-wheelers that vanished. The app around Radar must also make the file `files/radar/unsure.on`; without it nothing is written. The training cuts these moments out of the videos, see `training/README.md`.
+
+### Signals of the car: `core/car`
+- `PlayerProps` is the one reader of system properties in a process: an answer is used again for 0.2 s, and nothing is read while nobody asks.
+- `TurnSignal` reads `sys.xy.backcar.lrstatus` with each tick of `Radar`, 0.25 s, only while Radar runs. "0" is rest. What the other values mean is **not known**, so `TurnSides` learns it: a value that was on
+  while the car turned a corner (`CornerWatch`: 50 degrees or more in 12 s of driving, 8 to 70 km/h, not backwards) gets one vote. Three votes without a contradiction make the side known; one contradiction deletes them.
+  Until then, and with two values in turn (hazard lights), it is `Turn.ON`. After 3 minutes without a change it counts as no signal. The votes are kept in the preferences `radar_car`.
+- `Radar.attention()` gives `Attention`: which views are urgent now. The rear while reversing, the side of the signal, both sides while it is not known. It is only a hint for the order of the looks, see `LookPlan`.
+- `RadarState.turn` is for the drawing: a small blinking arrow on the bonnet of the own car (`CarDrawing.signal`), only for a known side.
 
 ### Features: `core/feature`
 ```java
@@ -134,37 +229,92 @@ interface Hints { void add(AlertLevel level, Kind kind, int objectId); }
 - A feature that throws three times in a row is stopped until the next start, and is shown as "it had a fault".
 - `Motion`: speed or NaN, plus the driver's choice PARKING or REVERSING. A known speed counts more than the choice. The choice replaces a missing speed
   for slow features, but not for "standing". GPS does not know the direction, so crossing traffic needs REVERSING.
-- Conditions of each feature are in `package-info.java`. `LOW_OBSTACLE` has a rule but waits for the classes cone, pole and kerb in `Kind`; `TIRED_DRIVER` is not built.
+- Conditions of each feature are in `package-info.java`. `LOW_OBSTACLE` works only with a model that has such classes, see `LabelMap.knowsLowThings`; `TIRED_DRIVER` is not built.
 - **Open:** a model trained for car cameras, and tuning every threshold with pictures from a car.
 
+### Road: `core/road`
+Finds the painted lines of the own lane in the recorder's front view, without set-up and without the model.
+- `RoadWatch` belongs to the view (`Slot.road`). The source thread reads only the grey rows 170 to 335 of a view of exactly 960x540, on average every 200 ms and after the detector had its chance; the worker does the rest. A worker that was still busy as the picture came gets none; the plain part of the same picture does not count as busy. It rests 19 times as long as it worked, so it takes at most a twentieth of one core. It runs only while somebody uses the lines, forward: from 20 km/h when the front view stands large on the live page (`Radar.watched`), or from 50 km/h when the warning is on. Its buffers are made at the first look. `road_ms` in `Stats` is reading and looking together.
+- `GroundView`: the road from straight above, in heights of the camera (22 degrees down at first). `LineFinder`: narrow bright ridges, a vote for straight lines, a fit; `paint()` keeps what is surely paint. `LaneWatch`: three looks before a line counts, not shown 300 ms after the last look that saw it; learns the angle from two parallel lines, at most 4 degrees.
+- `LaneCross`: a line was 1.9 or more to the side for 2 s and is then at 1.25 or less for 0.2 s (half the car is about 1.3). `LaneLeaving` makes the warning of it over 60 km/h. For other cameras `LaneLeaving` works as before, with `LaneFinder` and a drawn horizon.
+- `RoadMarks` is filled again and again, so each side has its own one and copies; `ui.LanePainter` draws it on the large live picture when both belong to nearly the same moment.
+- Measured on 4018 pictures of one drive (16 minutes, daylight, partly wet; judged by eye): a line in 32 % of all pictures, with every picture looked at in a row. Of 96 random ones 42 had usable paint and 30 of these got a right line; 3 had a line in a wrong place. So one of 11 shown lines was wrong. One leaving was told: the car did cross the line, but to overtake. One drive over a middle line was not told. That is why `LANE_LEAVING` is experimental and off at first. The speed of that drive is not known.
+- **Rear view:** more pictures had a line than in front (33 % against 22 % of the same single pictures, each looked at alone and without the memory of `LaneWatch`), but about a quarter of 58 were barriers, fences or buses. Not used.
+
+**Tried and left out**
+- *Road signs by colour and shape:* 41 finds in 4017 pictures, none of them a sign; for yellow diamonds up to 84 finds, none right, and the only real one was missed. In 161 moments looked at there were two signs. The published model said "stop sign" never and "traffic light" 6 times, once right, in 1005 pictures: so do not expect them; as they need no extra work, a sure one is still shown. A model needs many pictures of each Sri Lankan sign, also small, tilted and blurred.
+- *Standing obstacles by movement:* how the ground moves between two pictures, from above, in 280 pairs of slow driving. Smooth walls behind the car, gates and bushes counted as ground, flat concrete as an obstacle. Needs a model trained for "free ground" with slow parking by day, at night and in rain, at walls, posts, gates, bars and kerbs; or distance sensors.
+
 ### Detector: `core/detect`
+From the values of the model to a name: `Naming` (one line: group and exact kind) - `PostProcess` (one box for one thing, a rider and his two-wheeler are one) - `SizeProof` (a bus must be big, a car low and not tiny, a person not a wall; also notes in `Detection` what a thing is surely not and how much surer the model must be) - `InTheWay` (an Object must be near; works in the strip, so before `toPicture`) -
+`Tracker` and `Name` (the word is voted over the looks). `Kind.plain` is the word of a group.
+
 ```java
-interface DetectorRuntime { String name(); Detector open(ModelFile model); static DetectorRuntime installed(); }   // now OrtRuntime
-interface Detector { int width(); int height(); boolean keepsShape(); int detect(byte[] rgb, int width, int height, Detection[] out); }
+interface DetectorRuntime { String name(); Detector open(Assets assets, ModelFile model, Way way, int width, int height); static DetectorRuntime installed(); }   // now OrtRuntime
+interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); int detect(byte[] rgb, int width, int height, Detection[] out);
+    default void shape(int width, int height); default void calm(boolean now); default String way(); default int threads(); }
 ```
 - `ModelFile` checks the files in the assets, see [models/README.md](../models/README.md). With `fit=letterbox` the engine gives a picture in its own shape, and the detector fills
   the rest; boxes are always shares of the picture.
-- `OrtRuntime`: processor only, two threads that rest between pictures, buffers made once. ONNX Runtime sends reports about its use to its maker by default. Here
+- **Straight pictures** (`WideView`): a view of the player's recorder (`rec:`) is made into a strip of 480x160 with a table: 176 degrees wide, upright things upright. It costs less than half of 416x416 and finds
+  more than twice as many near objects; the numbers are in the [model card](../models/MODEL_CARD.md). Boxes come back as shares of the picture, and boxes on the own car are left out. Other cameras have unknown lenses:
+  their picture goes to the network as it is, in an input of 480x256. Only when all sources are strips the input is 480x160.
+- **Which view when** (`LookPlan`): each view has a wanted time between two looks, 250 to 700 ms, from place, speed and reversing; half of it with something near or with new movement (`Stir`). The view that is most
+  behind goes next, and after 1.2 s it goes before all others. After each look the detector rests until all threads of the app stay below 40 % of all cores on average; at most 10 looks a second.
+- **The urgent view** (`Attention.first()`): while reversing the rear is wanted three times as often as any other view, also when everything moves nearby. With a known signal side that side is wanted twice as often. With an unknown side or hazard lights both sides
+  only get the shortest wanted time. The view that stands large on the live page (`Radar.watched`) is wanted at least every 300 ms. The first view gets at least every second look as soon as it is due, also when slow looks bring all views to the limit. Then the others wait longer, and say honestly when it is too long.
+- **Between two looks** `BoxMover` moves the known objects with each grey picture, and an answer is moved from its own picture to the newest one. On recordings of a drive this raised the overlap with a new detection
+  from 0.64 to 0.69 after 0.4 s. Moving is not seeing: `Track.lastMs` and `Scene.seenMs` only change with a look, and an object that is not seen for 0.6 s, or 1.5 times of the pace if that is longer, vanishes. One that a look does not find again and that `BoxMover` has lost (`Track.lost`) vanishes with that look.
+- **First sight**: what is 0.1 above the least score is drawn after the first look (`Track.shown`): in traffic many things are gone before the second one. Alerts wait for the second look (`Track.confirmed`), except for something near (a quarter of the picture) with a score from 0.65. An answer that is up to 0.15 below the least score keeps a known object
+  alive but starts none, so marks do not blink.
+- **The fastest way** (`AutoDetector`, `Way`, `WayTrial`, `WayStore`): the processor code of ONNX Runtime with 2, 3 or 4 threads, or XNNPACK with 2, 3 or 4. The first start uses `cpu2`. One minute after the detector is ready, and not
+  while reversing, each way runs 6 ordinary looks, slow ones 3; the detection goes on meanwhile. The fastest is kept in `radar_ways.txt` with the version of the app and the checksum of the model. A way with more threads must be 15 %
+  faster. It is measured again when 25 looks need more than twice the usual time. A way that fails, or that ended the app twice, is not used again; `cpu2` takes over.
+- A look that does not come back after 20 s means a hanging library: the detection is `FAILED`, the plain features go on.
+- `OrtRuntime`: processor only, threads that sleep between pictures, buffers made once, the file is read into memory outside of Java's heap. ONNX Runtime sends reports about its use to its maker by default. Here
   `ORT_DISABLE_TELEMETRY` is set **before** the library is loaded, and `setTelemetry(false)` after it; if the first fails, there is no detection. Its provider and its
   two internet permissions are taken out of the manifest. The library works without them.
-- **A library cannot take them out for the app that includes it.** Who uses `radar-core` must copy the three lines with `tools:node="remove"` from the manifest of `radar-app`.
+- **A library cannot take them out for the app that includes it.** `radar-host` carries the `tools:node="remove"` for the
+  onnxruntime provider, so every app that builds the host in gets it. For the two internet permissions, each app decides:
+  `radar-app` removes both in its own manifest (it has no network); the NexusDrive launcher keeps them (maps and weather) but
+  keeps the provider removal, so nothing from the detector leaves the player. The `check<Variant>Privacy` guard runs only on
+  `radar-app`, so there is no automatic guard on the launcher side.
 - `ModelGuard`: native code can end the whole app. A file is on the disk only while the model is opened and during each of the first 10 detections, never between them, so a
-  player that loses its power without a picture is no reason. If the app ended while the file was there, the next start
-  leaves detection off (`Banner.DETECTION_OFF`), the plain features run, and only "Try again" uses the model again. So the app cannot fall into a loop. The player
+  player that loses its power without a picture is no reason. If the app ended while the file was there, the way that the file names
+  is suspected; the second time it is given up. When that was the safe way itself, detection stays off (`Banner.DETECTION_OFF`), the plain features run, and only "Try again" or another version uses the model again.
+  Once is no proof, because the power goes off with the engine. So the app cannot fall into a loop. The player
   may also end the app for another reason in that moment; then detection is off without need.
-- The pace: pictures go to the sinks first. `Engine` has its own turns for detections, which rest longer after a slow one, up to 1.5 s. The plain features go on between them.
-- The sources share one detector. `Engine.pace` measures the time between two looks at the same source and gives 1.5 times of it, at least 700 ms and at most 4 s, to `Tracker` and
+- The sources share one detector. `Engine.pace` measures the time between two looks at the same source and gives 1.5 times of it to `Tracker` (but always enough until the answer of the next look is there), and 2.5 times, at least 1 s and at most 4 s, to
   `TrackMemory`; with a fixed time a slow player would never see an object twice and so never show one. Above `USEFUL_MS` (2 s) the flow is `TOO_SLOW`: `Banner.TOO_SLOW` instead of
-  "running", no boxes, and the model features say "Too slow". Their warnings still come, but late or not at all. With four sources that is about 300 ms for one detection.
+  "running", no boxes, and the model features say "Too slow". Their warnings still come, but late or not at all. With four sources that is about 450 ms for one detection.
   Below that limit, something that moves fast can still be missed, because it is somewhere else at the next look.
 
 ### Symbols
 - `Symbols` has one drawing for each `Kind` (`kind_*.xml`, own work), and one for "something moved". `Marks` draws boxes and symbols on Radar's screen, in panel, window and widget,
   so all look the same. `MarkSpot` decides the place: on a big box, beside a small one.
+- `Scene.placedMs` is the time of the picture that the boxes fit to, `seenMs` the last look at each object. A surface can compare them with the picture it draws.
 - `Scene` has the most urgent object first; it is drawn last, on top. The level shows in the colour **and** in the width of the line.
-- No text of `Painter` is smaller than 18 sp. `TextFit` first makes a text smaller, then takes the brief one of `Names.brief`, and only then cuts it. The reason for missing boxes
+- No text of `Painter` and `CarDrawing` is smaller than 18 sp. `TextFit` first makes a text smaller, then takes the brief one of `Names.brief`, and only then cuts it. The reason for missing boxes
   stands once for all views; it gives way to an alert when there is no room.
 - `onDraw` and `Painter.draw` allocate nothing for a picture of the same size and content.
+
+### The car from above: `car`
+```
+RadarState --CarReading--> CarState --+--> CarDrawing.ground (cones, own car)  --> kept bitmap --+--> Canvas
+                                      +--> Things (places) --> CarDrawing.live ------------------+
+```
+- The normal display of panel, widget and window (`RadarSettings.display`). The live page shows it after a tap on **Car view**. `Shown.car` is null for camera pictures. With the car, `Shown.ids()` is empty, so no picture is
+  converted for the surface; `Shown.tiles` has all outside views, so `STATE_LIVE`, `STATE_NO_PICTURE` and `onDetection` speak of all of them.
+- Whether a side glows comes only from `SourceView.live()`: at most 1 s without a picture and the next tick, 0.25 s, then the cone is dark. `CarState.Light` has the cases. A live camera that recognises nothing now glows weaker,
+  and the note says why (`Names.note`, with the name of the view when others are fine). During an alert the note stands on the ground, below the things. INSIDE never appears. TOP is a glow all around, and its fault is the fault of each side that has no camera of its own.
+  When all four have one, it is said on the own car.
+- `CarState`, `Stage` (places for one size), `Things`, `Words`, `Shape` and `CarDrawing` have no Android classes. They draw through `Pen`; `CanvasPen` is the one for Android, and a test or a tool on a PC can bring another.
+- **Places are rough.** `Things` says which edge of the picture is which side of the car. The boxes come from the picture that the driver has confirmed, so turn and mirror are done already. A big or low box is near. Three things for each side,
+  the most urgent of all its cameras first; a small surface shows two, only as symbols. The others are counted ("+2"). The urgent ones get their place first, and the others move aside.
+  In the view from above a vehicle over the middle of the picture is the own car (`Scene.ownCar`) and is left out. The first sight is at once, later movement is smoothed (250 ms), and a thing without a track is gone at once.
+- `CarPainter` keeps the ground as a bitmap and draws it again only when a camera, an alert or the size changes. While something moves the surface is drawn again at its usual rate; otherwise only when `CarState.same` says that something differs, and every 2 s. `Scene.changes` counts what can be seen. `Radar` tells its listeners at most every 60 ms.
+- "Something moved" comes from the one alert (`MOVED_NEAR`). While a more urgent alert is shown, its edge is not.
+- `ui.CarScene` is the still picture for an app that has Radar built in: `new CarScene(context)`, `setDim(0..1)`, and the colours `GROUND`, `TEXT` and `TEXT_DIM`. It needs no running Radar and no process of Radar.
 
 ### Surfaces and outside: what they get
 ```java
@@ -184,7 +334,7 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 - `state.otherApp`: do not cover the screen now. The floating window goes away then, and also while the driver has chosen reversing.
 - Texts for a source come from `Names.of(SourceView)`, because a part of the screen needs other words than a camera.
 - The camera set-up does not open, and closes, while the speed is known and above `STANDING_MAX`.
-- `RadarService.startWithScreen` hands over the answer to Android's screen question. `startSetUp` does it for an open set-up while Radar is stopped; nothing is saved for that. `Radar.start(false)` is only for "start with the car" and `startRadar()`.
+- `RadarService.startWithScreen` hands over the answer to Android's screen question. `startSetUp` does it for an open set-up while Radar is stopped; nothing is saved for that. `Radar.start(false, ...)` is only for "start with the car" and `startRadar()`.
 - A player that uses only a part of the screen works without the camera permission.
 - **Not done:** no screen, widget, panel or window has been seen on a device yet; see [TEST_ON_CAR.md](TEST_ON_CAR.md).
 
@@ -198,6 +348,12 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 - Treat surface, size and callback as untrusted: limits for the size, released surfaces, dead callers (`linkToDeath`), one panel per app.
 - `startRadar()` (version 3) starts Radar only for an approved caller and only as "start with the car" would: `RunPlan.withCar` decides. That needs the owner's switch
   **and** `RadarSettings.reverseChecked`, his word that the reversing picture came every time while Radar ran. A new camera takes that word back.
+- For the launcher that Radar is built into (same UID, since version 4): no approval; `startNow()` starts after a tap without the owner's switch; `ownCamera()` names the camera that the launcher opens itself; `startRadar()` works once in
+  each start of the car (`StartOnce`; a sleep of the player of a minute or more counts as one), because Android's message about the start and the card both ask; `night()` says the colours. `onSetUp()` tells every launcher whether anything is set up.
+- **Radar comes back.** The service is `START_STICKY`. When the process was ended while Radar ran, by Android, a pulled stick or an update, Radar goes on without a tap (`StartOnce.mayComeBack`), at most five times in ten minutes.
+  A stop by the user, or by Radar itself, clears that. After it no camera is opened that "start with the car" would not open.
+- When Radar's process ends, `PanelLink` unbinds and binds again after a pause of 1 s that grows to 30 s. A connection left alone would start the process again at once, each time.
+- Two screens of one app share one session, and the newest surface counts. `closeMine()` (version 4) ends the panel only when it is still the caller's own, and waits until his surface is not drawn any more (`DrawLoop.awaitGone`).
 - Draw with a `PictureSink` into the surface, at a low rate.
 - `RadarPanel` in `radar-client` binds without lifting the priority of Radar, so that Android can still give the camera to the app with the reversing view, reconnects and hands over a `SurfaceView`; the sample is in [LAUNCHER_API.md](LAUNCHER_API.md).
 
@@ -208,7 +364,8 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 
 | Permission | Why |
 |---|---|
-| `CAMERA` | pictures |
+| `CAMERA` | pictures; not asked for and not used with the recorder |
+| `READ_EXTERNAL_STORAGE` (up to Android 12) | the newest video of the player's recorder; `RadarNeeds.atFirst` tells a launcher what its first page has to ask for |
 | `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` | speed, only while Radar runs; Android wants both together |
 | `FOREGROUND_SERVICE`, `..._CAMERA`, `..._LOCATION`, `..._MEDIA_PROJECTION` | the visible service and what it may use |
 | `POST_NOTIFICATIONS` | its notification with Stop, from Android 13 |

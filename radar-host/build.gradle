@@ -1,0 +1,28 @@
+plugins {
+    id "com.android.library"
+}
+
+android {
+    namespace "com.hadesvault.radar.host"
+    androidResources {
+        // The model that radar-core ships is hardly smaller when it is compressed.
+        noCompress += ["onnx"]
+    }
+}
+
+dependencies {
+    // The engine, ONNX Runtime and the model assets, re-exported to whoever uses the host.
+    api project(":radar-core")
+    // The AIDL contract. Not bundled: the app that uses the host brings its own copy (radar-app, and each launcher).
+    compileOnly project(":radar-client")
+    // The tests touch classes that use the contract, so they need it on the test classpath.
+    testImplementation project(":radar-client")
+}
+
+// The licences go into each app that has Radar built in, as assets; "About" in the pages of Radar shows them.
+def legalFiles = tasks.register("legalFiles", Sync) {
+    from(rootProject.file("LICENSE"), rootProject.file("NOTICE"), rootProject.fileTree("licenses"))
+    into layout.buildDirectory.dir("generated/legalAssets/legal")
+}
+android.sourceSets.main.assets.srcDir layout.buildDirectory.dir("generated/legalAssets")
+tasks.named("preBuild") { dependsOn legalFiles }

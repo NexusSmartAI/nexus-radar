@@ -18,6 +18,8 @@ public final class FeatureGate {
         public boolean running;
         /** The detector can never work in this build. */
         public boolean noModel;
+        /** It works, but its model has no class for things that stand low in the way. */
+        public boolean noLowThings;
         public boolean modelLoading;
         public boolean modelFailed;
         /** It ended the app the last time and waits for a tap. */
@@ -41,6 +43,7 @@ public final class FeatureGate {
     public static FeatureStatus status(FeatureId id, Feature feature, boolean on, boolean broken, Facts f) {
         if (feature == null) return no(Reason.NOT_BUILT);
         if (id.model && f.noModel) return no(Reason.NO_MODEL);
+        if (id == FeatureId.LOW_OBSTACLE && f.noLowThings) return no(Reason.NOT_BUILT);
         if (!on) return stopped(Reason.SWITCHED_OFF);
         Reason setUp = Reason.NO_VIEW;
         boolean usable = false;

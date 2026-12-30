@@ -9,12 +9,13 @@ names; labels/checked.txt has the IDs that a person has looked at, one per line.
 import math
 from pathlib import Path
 
-from .classes import LABEL_CLASSES, TAG_CLASSES, TAG_VIEWS
+from .classes import GROUPS, LABEL_CLASSES, PLATE, TAG_CLASSES, TAG_VIEWS
 from .common import Problem, by_id, read_lines, read_text, write_text
 
 MAX_BOXES = 200
 EDGE = 0.002
 SMALLEST = 0.004
+BIG = 0.3
 
 
 def parse(text, where):
@@ -104,9 +105,9 @@ def check(data):
         except Problem as e:
             faults.append(str(e))
             continue
-        note = compare_tag(crops[key], found[key])
-        if note:
-            notes.append(f"{key}: {note}")
+        for note in (compare_tag(crops[key], found[key]), plate_missing(crops[key], found[key])):
+            if note:
+                notes.append(f"{key}: {note}")
     for path in sorted(folder.glob("*.txt")):
         if path.stem not in crops and path.name not in ("classes.txt", "checked.txt"):
             faults.append(f"{path.name} belongs to no picture")
@@ -122,6 +123,15 @@ def compare_tag(crop, boxes):
     if any(b[0] in wanted for b in boxes):
         return None
     return f"the tag says {tag['what']} here, but there is no such box"
+
+
+def plate_missing(crop, boxes):
+    """A hint only: a big vehicle in front or behind mostly shows its number plate."""
+    if crop["view"] not in ("front", "rear") or any(b[0] == PLATE for b in boxes):
+        return None
+    if any(GROUPS.get(b[0]) == "vehicle" and b[4] - b[2] > BIG for b in boxes):
+        return "a big vehicle without a drawn number plate. Can it be read?"
+    return None
 
 
 def listed(data):

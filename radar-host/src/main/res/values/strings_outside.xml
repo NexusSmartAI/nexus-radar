@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="outside_channel">Radar is running</string>
+    <string name="outside_running">Radar is running</string>
+    <string name="outside_running_text">Radar is looking around the car. This is only an aid.</string>
+    <string name="outside_running_note">Radar is running. %1$s</string>
+    <string name="outside_stopped">Radar is stopped</string>
+    <string name="outside_setting_up">A camera is being set up</string>
+    <string name="outside_setting_up_text">Radar reads the screen only until the set-up is closed.</string>
+    <string name="outside_no_picture">No live picture</string>
+    <string name="outside_no_camera">No camera is set up</string>
+    <string name="outside_no_camera_hint">Open Radar to set one up</string>
+    <string name="outside_stopped_hint">Nothing is watched now</string>
+    <string name="outside_start">Start</string>
+    <string name="outside_stop">Stop</string>
+
+    <string name="outside_start_channel">Start with the car</string>
+    <string name="outside_start_title">Tap to start Radar</string>
+    <string name="outside_start_text">Android does not let Radar use the cameras without a tap.</string>
+
+    <string name="outside_widget_name">Radar status</string>
+    <string name="outside_last">Last: %1$s (%2$s)</string>
+
+    <string name="outside_window">Radar picture. Tap to open Radar, drag to move.</string>
+    <string name="outside_hide">Hide this window until the next start</string>
+
+    <string name="outside_ask_title">Show the camera pictures in \"%1$s\"?</string>
+    <string name="outside_ask_text">This app will receive the live pictures of the outside views and the alerts while Radar runs, and it can stop Radar. It can start Radar only if you switched on \"Start with the car\". If you use a part of the screen, other things that appear at that place can be in the pictures too. What it does with the pictures is not under the control of Radar. Allow it only if you trust it. You can take this back in Radar.</string>
+    <string name="outside_allow">Let \"%1$s\" see the cameras</string>
+    <string name="outside_not_now">Not now</string>
+    <string name="outside_not_allowed">This was not possible. The app has changed, or too many apps are allowed.</string>
+    <string name="outside_covered">Another window covers this button. Close it first.</string>
+    <string name="outside_partly_covered">Another window lies over this screen. It may have covered a part of the question. Do you want \"%1$s\" to get the live camera pictures?</string>
+    <string name="outside_list_title">Apps that may show the pictures</string>
+    <string name="outside_list_empty">No app is allowed.</string>
+    <string name="outside_remove">Remove</string>
+    <string name="outside_done">Done</string>
+</resources>

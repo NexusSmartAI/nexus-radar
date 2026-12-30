@@ -5,8 +5,11 @@
 package com.hadesvault.radar.core.detect;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 /**
  * A fault inside a native library ends the whole app, and no Java code can catch it. So a small file is written just
@@ -28,10 +31,21 @@ public final class ModelGuard {
         return !mine && mark.exists();
     }
 
+    /** Which way was working when the app was ended, see {@link Way}; empty when it cannot be read. */
+    synchronized String cutOffIn() {
+        byte[] b = new byte[16];
+        try (InputStream in = new FileInputStream(mark)) {
+            int n = in.read(b);
+            return n < 1 ? "" : new String(b, 0, n, StandardCharsets.US_ASCII);
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
     /** Writes the disk. Without the mark there would be no protection, so then the library must not be used. */
-    synchronized int begin() throws DetectorException {
+    synchronized int begin(String way) throws DetectorException {
         try (FileOutputStream out = new FileOutputStream(mark)) {
-            out.write('1');
+            out.write(way.getBytes(StandardCharsets.US_ASCII));
             out.getFD().sync();
             mine = true;
             return ++trial;

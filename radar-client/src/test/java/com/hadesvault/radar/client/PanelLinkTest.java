@@ -73,6 +73,11 @@ public class PanelLinkTest {
         }
 
         @Override
+        public void setUp(int setUp) {
+            done.add("set up " + setUp);
+        }
+
+        @Override
         public void later(long ms) {
             wait = ms;
         }
@@ -153,11 +158,62 @@ public class PanelLinkTest {
         live();
         link.onAlert(RadarContract.LEVEL_WARNING, "x");
         expect("alert 2x");
-        link.onDisconnected();
-        expect("cover", "alert 0", "state 100");
-        link.onConnected(5);
-        link.onSurface(400, 300, 5);
+        link.onEnded(10);
+        // Let go, or Android starts the ended process again by itself, at once and each time.
+        expect("cover", "unbind", "alert 0", "state 102");
+        assertEquals(1000, wait);
+        link.onConnected(11);
+        link.onTime(1009);
+        expect();
+        link.onTime(1010);
+        expect("bind", "state 100");
+        link.onConnected(1100);
+        link.onSurface(400, 300, 1100);
         expect("uncover", "open 400x300");
+    }
+
+    /** Also when it works for a moment each time, and when home is left and opened again in between. */
+    @Test
+    public void aRadarThatEndsAgainAndAgainIsStartedMoreAndMoreSlowly() {
+        live();
+        long now = 0;
+        long before = 0;
+        for (int i = 0; i < 10; i++) {
+            now += 2000;
+            link.onEnded(now);
+            assertTrue(wait >= before && wait <= 30_000);
+            before = wait;
+            done.clear();
+            link.onTime(now + wait - 1);
+            expect();
+            now += before;
+            link.onTime(now);
+            link.onConnected(now);
+            link.onSurface(400, 300, now);
+            link.onState(RadarContract.STATE_LIVE, now);
+            if (i == 5) {
+                link.stop();
+                link.onClosed(now);
+                link.start(now);
+                link.onConnected(now);
+                link.onSurface(400, 300, now);
+            }
+        }
+        assertEquals(30_000, before);
+        now += PanelLink.STEADY_MS;
+        link.onEnded(now);
+        assertEquals("it has run well for a while", 1000, wait);
+    }
+
+    @Test
+    public void tellsWhetherAnythingIsSetUpOnlyWhileOpen() {
+        live();
+        link.onSetUp(RadarContract.SET_UP_NEEDED);
+        expect("set up 0");
+        link.stop();
+        done.clear();
+        link.onSetUp(RadarContract.SET_UP_DONE);
+        expect();
     }
 
     @Test
@@ -234,10 +290,12 @@ public class PanelLinkTest {
     @Test
     public void deadConnectionIsMadeAgain() {
         live();
-        link.onDead(10);
-        expect("cover", "state 100", "unbind");
+        link.onEnded(10);
+        expect("cover", "unbind", "state 102");
+        link.onEnded(11);
+        expect();
         link.onTime(1010);
-        expect("bind");
+        expect("bind", "state 100");
     }
 
     @Test

@@ -52,7 +52,8 @@ TEXTS = ("pictures.jsonl", "tags.jsonl", "timeline.jsonl")
 GROWING = ("tags.jsonl", "timeline.jsonl")  # Written line by line, so a loss of power can cut one off.
 # Known, but of no use for the training.
 NOT_NEEDED = ("trial.json", "report.json", "report.txt", "camera-form.json", "camera-tests.jsonl", "car.json",
-              "speed-test.json", "player.jsonl", "diagnostics.txt")
+              "speed-test.json", "player.jsonl", "diagnostics.txt",
+              "radar-stats.jsonl", "radar-unsure.jsonl")  # The last one is for the step moments.
 NOT_NEEDED_FOLDERS = ("360-app-pages/", "camera-test-pictures/")
 
 

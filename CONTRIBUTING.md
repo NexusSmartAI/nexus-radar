@@ -18,7 +18,7 @@ Thank you for helping. All changes come in as **pull requests**, and the owner r
 ## A good pull request
 1. One subject, with a short text: what changes and why.
 2. Tests for each new rule. Existing tests are not weakened to make a change pass.
-3. `gradle testDebugUnitTest :radar-app:assembleRelease` succeeds.
+3. `./gradlew testDebugUnitTest :radar-app:assembleRelease` succeeds.
 4. Say what you tried on a real device: player, Android version, cameras. "Not tried" is a fine answer; a wrong one is not.
 
 By sending a pull request you agree that your contribution is under the [Apache License 2.0](LICENSE), as its section 5 says.

@@ -1,0 +1,94 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.hadesvault.radar.core;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.List;
+
+public class StatsTest {
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void oneLineHoldsTheMinute() {
+        Stats s = new Stats();
+        s.begin(1000, 500);
+        s.source("recorder");
+        s.way("cpu 2 threads 416x416");
+        for (int i = 0; i < 1320; i++) s.picture("rec:front");
+        for (int i = 1; i <= 300; i++) s.used("rec:front", i, 40_000 - i, true);
+        s.used("rec:front", 5, 1, false); // For the movement; the answer belongs to the one before.
+        s.answer(80, 40_100);
+        s.event("live");
+        s.event("a \"b\"\n");
+        s.hidden(700);
+        Stats.Usage u = new Stats.Usage();
+        u.cpuMs = 30_500;
+        u.javaKb = 9000;
+        u.nativeKb = 40_000;
+        u.threads = 31;
+        assertEquals("{\"t\":7,\"up\":61,\"ms\":60000,\"source\":\"recorder\",\"age_hidden_max\":700,\"views\":{\"rec:front\":"
+                + "{\"pictures_s\":22.0,\"age_ms\":[150,300],\"looks_s\":0.0,\"answer_ms\":[400,400]}},"
+                + "\"detector\":{\"way\":\"cpu 2 threads 416x416\",\"run_ms\":[80,80]},\"cpu\":50,\"java_kb\":9000,"
+                + "\"native_kb\":40000,\"threads\":31,\"events\":[\"live\",\"a \\\"b\\\" \"]}", s.line(7, 61_000, u));
+        String next = s.line(8, 121_000, u);
+        assertTrue(next, next.contains("\"views\":{}") && next.contains("\"events\":[]") && next.contains("\"cpu\":0"));
+    }
+
+    @Test
+    public void manyValuesKeepTheirMiddleAndTheirWorst() {
+        Stats s = new Stats();
+        s.begin(0, 0);
+        for (int i = 0; i < 100_000; i++) s.answer("a", i == 777 ? 5000 : 100 + i % 3, 0, i);
+        assertTrue(s.line(0, 1, new Stats.Usage()).contains("\"run_ms\":[101,5000]"));
+    }
+
+    @Test
+    public void tellsTheCostOfTheLinesOnlyWhenTheyWereLookedFor() {
+        Stats s = new Stats();
+        s.begin(0, 0);
+        assertFalse(s.line(0, 1, new Stats.Usage()).contains("road_ms"));
+        s.road(12);
+        assertTrue(s.line(0, 1, new Stats.Usage()).contains("},\"road_ms\":[12,12],\"cpu\":"));
+    }
+
+    @Test
+    public void theFileStaysSmall() throws IOException {
+        StatsFile f = new StatsFile(new File(folder.getRoot(), "radar"), 2000);
+        for (int i = 0; i < 500; i++) f.add("{\"n\":" + i + "}");
+        File file = new File(folder.getRoot(), "radar/stats.jsonl");
+        assertTrue(file.length() <= 2000 && file.length() > 900);
+        List<String> lines = Files.readAllLines(file.toPath());
+        assertEquals("{\"n\":499}", lines.get(lines.size() - 1));
+        for (String l : lines) assertTrue(l, l.matches("\\{\"n\":\\d+\\}"));
+        assertEquals(1, file.getParentFile().list().length);
+    }
+
+    /** The app around Radar runs in another process and says with a file whether it wants the notes. */
+    @Test
+    public void notesOnlyWhileTheyAreWanted() throws Exception {
+        File radar = folder.newFolder("notes");
+        StatsFile f = new StatsFile(radar, "unsure.jsonl", 2000, "unsure.on");
+        File file = new File(radar, "unsure.jsonl");
+        File on = new File(radar, "unsure.on");
+        f.add("a");
+        assertFalse(file.exists());
+        assertTrue(on.createNewFile());
+        f.add("b");
+        assertTrue(on.delete() && file.delete());
+        f.add("c");
+        assertFalse("nothing comes back after it was deleted", file.exists());
+    }
+}

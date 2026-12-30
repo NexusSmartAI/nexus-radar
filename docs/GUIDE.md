@@ -9,7 +9,7 @@ in a car, and it recognises people, vehicles and animals only with a small [gene
 2. Copy it to a USB stick, open it with the file manager of the player and allow the installation. Android may ask you to let the file manager install apps.
 3. Play Protect may ask or warn, because the app does not come from the Play Store and Google does not know it. That is no sign that the app is good or bad.
    Go on only if the file is from the page above and you trust it.
-4. Open **NexusRadar** and read the first notice.
+4. Open **NexusRadar**, read the first notice and tap **Agree and start**.
 
 A newer version is installed over the old one and keeps your settings. Android refuses that when the two are signed with different keys, for example your own build and a release;
 then remove the old one first, which also removes its settings.
@@ -18,15 +18,27 @@ then remove the old one first, which also removes its settings.
 
 Only while parked.
 
+**Players with a 360 app of their own.** Nothing has to be set up. Read the notice, tap **Agree and start**, and answer Android's questions about files and location once. Then Radar starts by itself. Radar opens no camera there, so the
+360 app works as before. Radar reads the video that the recorder of the player writes, and it starts with the car.
+- The recorder must be switched on, and its USB stick must be in. If your recorder can write inside of the player, Radar finds the video there too, and no stick is needed; whether a player can do that is up to its maker. If not, Radar says so: "Put the recorder's USB stick in" or "The recorder does not write a video now".
+- The picture comes from a file, so it is a little late. On a PC with real videos it was about 0.1 seconds. On a player it is not measured yet, and Radar cannot measure all of it itself.
+- Cameras that were chosen by hand in an older version are replaced by the four views. Under **Cameras** you can change the area of each view or take one out.
+- It was made for a recorder that writes `.ts` videos with H.264 to `DCIM/Camera`, four views in one picture. On Android 10 and newer, Android may keep such files closed for other apps.
+
+**Players with free cameras:**
+
 1. Open **Cameras** and allow the camera. Tap a camera in the list.
 2. Follow the steps: where it looks, whether it is upright, whether left and right are swapped, and which area counts. Confirm while the picture is live.
 3. For a 360 system whose cameras are not listed: show its picture as a small window, then choose **Add a part of the screen**. Android asks each time.
    Also mark a fixed place of that picture, such as a button or the drawn car, so that Radar notices when something else is on the screen.
-4. For the lane, also draw the horizon and confirm that straight things look straight. In a strongly bent (fisheye) picture this feature cannot be used.
+4. For the lane, also draw the horizon and confirm that straight things look straight. In a strongly bent (fisheye) picture this feature cannot be used. The front view of the recorder is different: Radar knows its lens and needs no set-up.
 5. Allow the location. Without it, "Something moved near the car" and "Leaving the lane" do not work, because they need the speed.
 6. **Test your reversing camera**, as described in [TEST_ON_CAR.md](TEST_ON_CAR.md#5-reversing-view-the-most-important-test). If the factory reversing picture is late or missing
    while Radar runs, remove that camera in Radar or do not use the app.
 7. Go to **Live** and tap **Start**. While Radar runs there is a notification with **Stop**.
+
+If Radar finds four like cameras, it proposes the usual order on one page: tap two pictures to swap them, then confirm. If the camera service of the player fails right after Radar has opened a camera, Radar
+never opens one there again.
 
 ## Features
 
@@ -35,8 +47,8 @@ not made for car cameras, so all of them are **experimental**: they miss things,
 
 | Feature | Camera | Speed | Kind | Status |
 |---|---|---|---|---|
-| Something moved near the car | any outside | standing | plain | written, tested with drawn pictures only |
-| Leaving the lane | front | over 60 km/h | plain | written, tested with drawn pictures only; warns at wanted lane changes too |
+| Something moved near the car | any outside | standing | plain | needs no set-up with the recorder; in recordings of a standing car all 36 reports were real movement, but small or far things are missed |
+| Leaving the lane | front | over 60 km/h | plain | experimental: **off** until you switch it on under **Features**; never tried at this speed |
 | Lens dirty, covered, dazzled or too dark | all | any | plain | written, tested with drawn pictures only |
 | Picture frozen or camera lost | all | any | plain | written, tested with drawn pictures only |
 | People, animals, vehicles close to the car | any outside | up to 15 km/h | model | experimental, never tried with a real car camera |
@@ -52,11 +64,31 @@ not made for car cameras, so all of them are **experimental**: they miss things,
 The speed comes from GPS, if you allow it, also to know that the car stands. Without it, for example in a garage, features that need the speed stop and say that it is not known.
 Of the plain features only the two about the camera itself (lens, frozen or lost) work at any speed and without GPS.
 
-**Symbols.** Each person, vehicle or animal that Radar finds gets a frame and a symbol: walking person, bicycle, motorcycle, car, bus, truck, train, dog, cat, cow, elephant, horse
-or sheep. The symbol stands on the object, or beside it when it is small. A thicker frame in another colour means more urgent. A question mark with lines behind it means that something moved
-and Radar does not know what it is. The model has no three-wheeler; it may be shown as a car or a truck, or not at all. No symbol never means that nothing is there.
+**The plain words.** Radar says an exact name only when it is likely right. Else it says what kind of thing it is:
 
-**"Detection is off: it closed the app last time."** The detection library ended the app soon after it began. Radar leaves it off then, and everything else runs. Tap **Try again** on **Live** to
+| Word | It means | Examples |
+|---|---|---|
+| **Vehicle** | something that drives, but Radar is not sure what | three-wheeler, van, small lorry, bus from behind, every vehicle that is far away |
+| **Animal** | an animal, but not sure which | goat, calf, monkey |
+| **Road sign** | a sign or a light beside the road. Radar cannot read it. The word is prepared for a later model; with this one it does not appear | |
+| **Object** | something stands low and near, and Radar does not know what: up to about 2.5 m before or behind the car in its way, or beside a door | box, chair, flower pot |
+
+Vehicle and Animal warn just like an exact name. A plain word is no fault: more exact names come with a model that is trained with pictures from the car.
+
+**Symbols.** Each person, vehicle or animal that Radar finds gets a frame and a symbol: walking person, bicycle, motorcycle, car, bus, lorry, train, dog, cat, cow, elephant, horse
+or sheep. The plain words have symbols of their own. The symbol stands on the object, or beside it when it is small. A thicker frame in another colour means more urgent. A question mark with lines behind it means that something moved
+and Radar does not know what it is. The model does not know three-wheelers and vans: they are shown as Vehicle, sometimes wrongly as a car, a bus or a lorry, or not at all. About one of nine exact names of vehicles is wrong, mostly a van called Car, and such a mistake can stay as long as the thing is seen.
+An exact name can come a moment after the plain one.
+An Object never gives an alert, and this model finds no road signs. In moving traffic Radar misses many things: in a test with recordings only about half of the near ones had a frame at a given moment. No symbol never means that nothing is there.
+
+**Lines of the lane.** With the recorder nothing has to be set up. Three things are needed: Radar may use the location, the front picture stands large on **Live**, and the car drives at least 20 km/h. Then Radar puts thin light lines over the painted lines of your lane in the large front picture, and only while it surely sees them. One line is enough.
+The warning **Leaving the lane** is off at first. Switch it on under **Features** if you want to try it. Over 60 km/h it then warns once when the car runs over such a line, **also when you overtake or change the lane on purpose**. It is silent when the turn signal to that side is on, or was on in the last 5 seconds, if your player tells Radar the signal.
+In one daylight drive it found the lines in about 7 of 10 pictures that had some; about one of 11 shown lines was in a wrong place, mostly on a kerb. Wet roads, worn paint, short dashes and bends are often missed. Night was not tested. No line, or no warning, says nothing about the road.
+
+**Road signs and other obstacles.** Do not count on Radar for road signs, walls, posts, gates or kerbs: it finds nearly none of them. Simple ways to find them were tried with real recordings: the sign finder marked shop boards and vehicles and no real sign, and walls behind the car were taken for ground. This needs a model trained with such pictures.
+Do not wait for a mark when you park.
+
+**"Detection is off: it closed the app last time."** The detection library ended the app twice soon after it began. Radar leaves it off then, and everything else runs. Tap **Try again** on **Live** to
 use it once more. If this comes again, leave it off and report it.
 
 **"Detection is too slow. Fewer cameras can help."** All cameras share one detection. When each camera is looked at less than about every 2 seconds, Radar shows no frames and says this.
@@ -64,14 +96,49 @@ A warning can still come, but late or not at all. Remove a camera that you do no
 
 Radar does not stitch single cameras into a top view, does not show distances in metres, and controls nothing in the car.
 
+## The live picture
+
+**Live** shows one large camera picture with a box around each found thing and its name above it: Car, Vehicle, Person and so on. In NexusDrive a tap on the card of Radar opens it.
+
+![Drawing of the live page: a large picture of a road with boxes around cars, a truck, a motorcycle and a person, and four small pictures beside it](pictures/live-boxes.png)
+
+*A drawing, not a screenshot.*
+
+- **Another view:** tap a small picture, or swipe over the large one. **All** shows the pictures side by side.
+- **Larger:** tap the large picture. Tap it again to go back.
+- **By itself:** rear while reversing, the side of the turn signal, else front, as far as the player tells Radar. A view that you tap stays for 20 seconds. Tap **By itself** to switch it off; then it says **Stays**.
+- **Colours:** white: found. Blue: near. Amber or red with a thicker line: careful or danger.
+- Recognising takes longer than showing a picture, so the boxes are moved along with the things. They can be a bit beside them. An old box gets paler and goes away.
+- "late" beside the name of the view means that the picture is more than half a second old. A picture that is not live is covered, and the text says why.
+- No box never means that nothing is there.
+
+## The car from above
+
+The normal display of panel, widget and floating window: your car in the middle, front up, and a cone of light for each camera with a live picture.
+
+| You see | It means |
+|---|---|
+| a cone that glows | this camera gives a live picture. It does **not** mean that nothing is there |
+| a cone that glows only weakly | the picture is live, but Radar recognises nothing now; the line of text says why |
+| a hatched cone, "No picture" | a camera is chosen, but its picture is missing |
+| "Not watched" | no camera looks there |
+| a figure in a dashed frame, with a symbol | something was recognised, which is experimental |
+| a solid amber edge and a question mark | something moved there, and Radar does not know what |
+| a wide amber or red edge | "Careful" or "Danger" at this side; the line below says why |
+
+**The places are rough.** Radar guesses them from the picture; they are no distances. At most three things are drawn on each side, or two in a small window, the most urgent first.
+"+2" there means that two more were recognised.
+
+**Settings**, **Display** changes panel, widget and floating window to the camera pictures. On **Live**, tap **Car view** to see the car, and **Cameras** to go back.
+
 ## Widget, floating window and panel
 
 - **Widget:** add "Radar status" on any home screen that supports Android widgets. It shows the state, the last alert, Start or Stop and, when it is
-  large enough, a small picture and the symbol of the last alert.
+  large enough, a small car from above or picture, and the symbol of the last alert.
 - **Floating window:** for launchers without widgets. Switch it on in Settings; Android asks for its permission.
 - **Start with the car** (Settings) also allows the launchers that you approved to start Radar. Radar first asks you whether you have tested the reversing camera. After you add
   a camera, test it again. On Android 11 and later you must tap a notification.
-- **Live panel:** launchers that support it can show the live picture and the alerts inside their own screen. You approve each app once. Developers:
+- **Live panel:** launchers that support it can show the car from above, or the live pictures, and the alerts inside their own screen. You approve each app once. Developers:
   [LAUNCHER_API.md](LAUNCHER_API.md) and the small library `radar-client`.
 
 All of them share one engine, so Radar never opens a camera twice.
@@ -91,12 +158,12 @@ All of them share one engine, so Radar never opens a camera twice.
 
 ## Build and sign
 
-Needs JDK 17, Gradle 8.11 and the Android SDK 35 with build-tools 34.0.0.
+Needs JDK 17 and the Android SDK 35 with build-tools 34.0.0.
 
 ```sh
-gradle testDebugUnitTest
-gradle :radar-app:assembleDebug
-gradle :radar-app:assembleRelease
+./gradlew testDebugUnitTest
+./gradlew :radar-app:assembleDebug
+./gradlew :radar-app:assembleRelease
 ```
 
 The debug APK can be installed as it is. A release APK that you build yourself is unsigned, and Android does not install it, unless the signing variables are set;
@@ -105,7 +172,8 @@ see [ARCHITECTURE.md](ARCHITECTURE.md#1-build).
 | Folder | What |
 |---|---|
 | `radar-core` | engine, features, cameras (Android library) |
-| `radar-app` | the app, widget, panel service, floating window |
+| `radar-host` | pages, service, widget, panel, floating window; also built into NexusDrive |
+| `radar-app` | the app: its manifest and icon |
 | `radar-client` | small library for launchers, no dependencies |
 | `models` | the detection model and its description |
 | `licenses` | licences of the works of others in the app |

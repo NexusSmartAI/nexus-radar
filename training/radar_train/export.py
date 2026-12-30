@@ -1,18 +1,19 @@
 # Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
 # SPDX-License-Identifier: Apache-2.0
 
-"""Steps 9 and 11: PyTorch to ONNX, and the folder that goes into the app with its checksums."""
+"""Steps 8 and 9: PyTorch to ONNX, and the folder that goes into the app with its checksums."""
+import os
 import re
 import shutil
 from pathlib import Path
 
 import numpy as np
 
-from . import card
-from .classes import MODEL_CLASSES
+from . import card, free_shape
+from .classes import MODEL_CLASSES, plain
 from .common import REPO, Problem, load_picture, read_bytes, read_json, sha256, write_bytes, write_text
 from .detect import INPUT, OUTPUT, OnnxModel, TorchModel, to_input
-from .prepare import SIZE
+from .prepare import read_form
 
 ASSETS = REPO / "models" / "assets" / "detector"
 SUMS = "SHA256SUMS"
@@ -25,16 +26,19 @@ def model_mark(model):
     return sha256(model)
 
 
-def to_onnx(checkpoint, out):
-    """Not run yet: needs torch and YOLOX."""
+def to_onnx(checkpoint, out, size):
+    """@param size (width, height) of the training. Not run yet: needs torch and YOLOX."""
     from .train import EXP
+    os.environ["RADAR_SIZE"] = f"{size[0]}x{size[1]}"  # Read by radar_nano.py.
     model = TorchModel(checkpoint, exp_file=EXP)
     out.mkdir(parents=True, exist_ok=True)
     path = out / "radar.onnx"
     with model.torch.no_grad():
-        model.torch.onnx.export(model.model.cpu(), model.torch.zeros(1, 3, SIZE, SIZE), str(path), opset_version=17,
+        model.torch.onnx.export(model.model.cpu(), model.torch.zeros(1, 3, size[1], size[0]), str(path), opset_version=17,
                                 input_names=[INPUT], output_names=[OUTPUT], dynamo=False)
     check_onnx(path)
+    # The app asks for another size when a view is not from the player's recorder.
+    free_shape.run(path, path)
     return path
 
 
@@ -50,14 +54,15 @@ def largest_difference(a, b):
 
 def compare(data, checkpoint, exported, pictures=20):
     """The exported model must give the same answers as the trained one. Not run yet."""
+    size = tuple(read_form(data)["size"])
     from .train import EXP
-    first, second = TorchModel(checkpoint, exp_file=EXP), OnnxModel(exported, SIZE)
+    first, second = TorchModel(checkpoint, exp_file=EXP), OnnxModel(exported, size)
     files = sorted((data / "coco" / "val").glob("*.jpg"))[:pictures]
     if not files:
         raise Problem("There are no validation pictures")
     worst = [0.0, 0.0]
     for f in files:
-        x, _ = to_input(load_picture(f), SIZE, keep_shape=False)
+        x, _ = to_input(load_picture(f), size, keep_shape=False)
         d = largest_difference(first(x), second(x))
         worst = [max(w, v) for w, v in zip(worst, d)]
     if worst[0] > 0.1 or worst[1] > 0.05:
@@ -74,10 +79,13 @@ def check_onnx(path):
         raise Problem(f"{path} has no {INPUT} and {OUTPUT}")
 
 
-def package(model, report, facts, target=ASSETS):
+def package(model, report, facts, instead=(), target=ASSETS):
     """
     Writes the asset folder, the model card and the checksums. Refuses a model without a test report of exactly
     this model. target is models/assets/detector; card and checksums go into models. What was in target is removed.
+    @param instead classes that were trained as their plain word. The app must not believe that the model knows them: with
+                   three-wheeler and van it would no longer ask for the size, and with kerb and pole it would call the
+                   warning of low obstacles working.
     """
     size = Path(model).stat().st_size if Path(model).is_file() else 0
     if not 0 < size <= MAX_FILE:
@@ -88,12 +96,12 @@ def package(model, report, facts, target=ASSETS):
     if not isinstance(result, dict) or result.get("model") != mark:
         raise Problem("The test report is of another model. Run predict and report with this file.")
     models = target.parent.parent
-    text = card.fill(models / "MODEL_CARD_TEMPLATE.md", result, facts, mark)
+    text = card.fill(models / "MODEL_CARD_TEMPLATE.md", result, facts, mark, instead)
     content = read_bytes(model, MAX_FILE)
     shutil.rmtree(target, ignore_errors=True)
     write_bytes(target / "radar.onnx", content)
-    write_text(target / "labels.txt", "\n".join(MODEL_CLASSES))
-    # stretch: prepare fills the whole square with each view, so the app must do the same.
+    write_text(target / "labels.txt", "\n".join(plain(c) if c in instead else c for c in MODEL_CLASSES))
+    # stretch: prepare fills the whole input with each view, so the app must do the same.
     write_text(target / "model.properties", "\n".join([
         "format=1", "runtime=onnxruntime", "fit=stretch", "labels=labels.txt",
         f"labels.sha256={sha256(target / 'labels.txt')}",

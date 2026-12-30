@@ -27,6 +27,7 @@ file.1=yolox_nano.onnx
 sha256.1=<...>
 ```
 
+- `python -m radar_train free-shape --model a.onnx --out b.onnx` in `training` makes the sizes of a YOLOX file free. It changes no weight.
 - `fit=letterbox` keeps the shape of the picture and fills the rest at the right or bottom with grey (114). `fit=stretch` fills the whole input. Take what the
   model was trained with; ours will use `stretch`. Without this line it is `stretch`.
 - `labels.txt` has one class name per line; line n, counted from 0, names class n **of this model's output**. Names that the app uses are
@@ -36,14 +37,16 @@ sha256.1=<...>
 
 `OrtRuntime` runs any model of this form, whatever the names inside are:
 
-- One input of 1 x 3 x height x width, float, 0 to 255 without any scaling, **blue first**. Here `images`, 416x416. At most 1024 each, and a multiple of 32.
-- One output of 1 x lines x (5 + number of labels), float. Here `output`, 3549 x 85. The lines are the cells of three grids, row by row: 52x52 with step 8,
-  26x26 with step 16, 13x13 with step 32.
+- One input of 1 x 3 x height x width, float, 0 to 255 without any scaling, **blue first**. At most 1024 each, and a multiple of 32. The two sizes are fixed numbers,
+  or free with the names `height` and `width`; then the app chooses them: 480x160 for the views of the player's recorder, 480x256 for all others. Here `images`, both free.
+- One output of 1 x lines x (5 + number of labels), float. Here `output`. The lines are the cells of three grids, row by row, with step 8, 16 and 32. For 480x160 that is
+  60x20, 30x10 and 15x5 cells, so 1575 lines.
 - In each line x, y, w, h, object, then one value for each class. Object and classes are already 0 to 1; the boxes are **not** decoded:
   - Centre: `(x + column) * step`, `(y + row) * step`. Size: `exp(w) * step`, `exp(h) * step`. In pixels of the input.
-  - Score: object * highest class value.
+  - Score: object * the sum of the best group of classes, see `Naming`.
 - The same in Python, with tests: `decode` in `training/radar_train/detect.py`. In Java: `YoloxOutput`.
-- The labels `cone`, `pole` and `kerb` are not in `Kind.java` yet, so the app ignores them.
+- The names in the label file are those of `Kind.java`, with `_` or a blank between words: also `van`, `three_wheeler`, `vehicle`, `animal`, `road_sign`, `cone`, `pole`, `kerb`, `barrier`, `pothole`, `speed_hump`
+  and `object`. The app uses them as soon as a model has them. With `van` and `three_wheeler` it believes the exact names without a proof by size; with `cone`, `pole`, `kerb` or `barrier` the low obstacle feature works.
 
 ## Another model or library
 

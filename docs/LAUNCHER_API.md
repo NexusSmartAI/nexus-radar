@@ -1,6 +1,6 @@
 # NexusRadar in a launcher
 
-A launcher can show the live panel of the separately installed app **NexusRadar**: camera pictures, boxes and alerts, drawn by Radar into a
+A launcher can show the live panel of the separately installed app **NexusRadar**: the car from above with what its cameras see, or the camera pictures with boxes, and the alerts, drawn by Radar into a
 surface of the launcher. The launcher needs no camera permission, and the cameras are opened only once, by Radar.
 
 Launchers that only support Android widgets need nothing of this: the user adds the widget "Radar status".
@@ -102,27 +102,31 @@ from Android 10 on. Otherwise Android may refuse a camera to the app with the re
 | `close()` | yes, 0.4 s at most | Radar has stopped drawing; call it in `surfaceDestroyed` |
 | `stopRadar()` | no | stops Radar with its notification |
 | `startRadar()` | yes, short | since version 3; false: the owner has not allowed it, or no camera is set up. Open Radar itself then |
+| `startNow()`, `night(on)`, `ownCamera(id)` | yes, short / no / no | since version 4, only for a launcher that has Radar built in; for others `startNow()` gives false |
+| `closeMine(events)` | yes, 0.4 s at most | since version 4; as `close()`, but nothing happens to a newer panel of your app. `RadarPanel` uses it |
 
 | State | What to do |
 |---|---|
 | `STATE_NOT_APPROVED` | hide the surface; after a tap ask for the approval, then `open` again |
 | `STATE_STOPPED` | after a tap call `startRadar()`; if it says false, open Radar |
-| `STATE_LIVE` | pictures are drawn |
+| `STATE_LIVE` | at least one camera gives a live picture, and it or the car from above is drawn |
 | `STATE_NO_PICTURE` | Radar runs and draws the reason |
 | `STATE_CLOSED` | hide the surface; `open` again after a pause that grows, 1 to 30 s |
 
 `onAlert(level, text)` comes when the alert changes. `onDetection(detection)` comes since version 2, when it changes and while there is a live picture: `DETECTION_NOT_AVAILABLE`, `DETECTION_STARTING`,
 `DETECTION_RUNNING` or `DETECTION_STOPPED`. The worst of the shown pictures counts. Detection that is too slow for the number of cameras counts as stopped. Radar has a general model that misses things,
 so `DETECTION_RUNNING` does not mean that everything is found.
+`onSetUp(setUp)` comes since version 4, before the first state and after a change: with `SET_UP_NEEDED` no camera is chosen in Radar yet, so open Radar instead of calling `startRadar()`. With `SET_UP_NOTICE` everything is
+chosen, but the user has not yet read what Radar cannot do: open Radar, it shows that first and does not start before. An older helper library takes it for `SET_UP_DONE`.
 
 What you must handle:
 - While Radar runs, `onState` comes about every second. If nothing comes for 3 seconds, or the connection is lost, **hide the surface and drop the alert**: the last picture stays on it.
-- The connection ends whenever Radar ends or is updated. After `onBindingDied` unbind and bind again. After a new connection call `open` again.
+- The connection ends whenever Radar ends or is updated. After `onServiceDisconnected` and `onBindingDied` unbind, and bind again after a pause that grows: if you stay bound, Android starts an ended Radar again at once, each time. `RadarPanel` does this and says `STATE_ENDED`. After a new connection call `open` again.
 - Callbacks come on Binder threads. Calls with a wait may block, so do not make them on the main thread without a limit.
 - `close()` that ran into its limit: Radar ends drawing as soon as your surface lets go. Until then `open` gives `STATE_CLOSED`.
 
 Limits: sides from 64 to 2048 pixels and at most 1920 x 1200 pixels together; about 800 x 480 is enough, because the pictures are not bigger. One panel for each app, three in all,
-at most 10 pictures a second. Radar shows up to four views, as many as get at least 160 pixels of width, the most important ones first; below about 320 x 240 that is one or two. The format must allow drawing with `Surface.lockCanvas`.
+at most 10 pictures a second. The owner chooses in Radar between the car from above, which always shows all outside views, and camera pictures. As pictures Radar shows up to four views, as many as get at least 160 pixels of width, the most important ones first; below about 320 x 240 that is one or two. The format must allow drawing with `Surface.lockCanvas`.
 
 ## Starting Radar
 

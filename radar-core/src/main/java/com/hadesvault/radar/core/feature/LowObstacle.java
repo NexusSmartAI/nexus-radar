@@ -12,8 +12,8 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * Cone, pole or kerb stone on the way of the slow car; experimental. It is part of a version only when {@link Kind} has
- * such things. Until then it is shown as "not in this version", and never as working.
+ * Cone, pole or kerb stone on the way of the slow car; experimental. It works only with a model that has such classes. With
+ * any other it is shown as "not in this version", and never as working.
  */
 final class LowObstacle implements Feature {
     private final Set<Kind> kinds;
@@ -24,13 +24,12 @@ final class LowObstacle implements Feature {
         this.kinds = kinds;
     }
 
-    /** The low obstacles that this version knows; empty at present. */
+    /**
+     * What stands low in the way. A plain "Object" is not one of them: it has no name because the model is not sure, so it is
+     * drawn but never warned about. The present model knows none of these, see {@link FeatureGate.Facts#noLowThings}.
+     */
     static Set<Kind> known() {
-        Set<Kind> found = EnumSet.noneOf(Kind.class);
-        for (Kind k : Kind.values()) {
-            if (k.name().equals("CONE") || k.name().equals("POLE") || k.name().equals("KERB")) found.add(k);
-        }
-        return found;
+        return EnumSet.of(Kind.CONE, Kind.POLE, Kind.KERB, Kind.BARRIER, Kind.POTHOLE);
     }
 
     @Override

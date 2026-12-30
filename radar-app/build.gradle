@@ -14,12 +14,13 @@ android {
     defaultConfig {
         applicationId "com.hadesvault.radar"
         targetSdk 35
-        versionCode 3
-        versionName "0.2.0"
+        versionCode 6
+        versionName "0.4.1"
         resourceConfigurations += ["en"]
         ndk {
             // Car players. Other processors would only make the app bigger.
-            abiFilters "arm64-v8a", "armeabi-v7a"
+            // For a smaller APK with one of them only: -PradarAbi=armeabi-v7a
+            abiFilters(*((project.findProperty("radarAbi") ?: "arm64-v8a,armeabi-v7a").toString().split(",")))
         }
     }
     androidResources {
@@ -60,6 +61,8 @@ android {
 dependencies {
     implementation project(":radar-core")
     implementation project(":radar-client")
+    // The shared radar host: the pages, the foreground service, the live panel, the widget and the floating window.
+    implementation project(":radar-host")
 }
 
 // NexusRadar promises that nothing leaves the player. A library could break that with its own manifest, so look each time.
@@ -86,11 +89,3 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
         tasks.named("check") { dependsOn check }
     }
 }
-
-// The licence goes into the app as an asset; "About" shows it.
-def legalFiles = tasks.register("legalFiles", Sync) {
-    from(rootProject.file("LICENSE"), rootProject.file("NOTICE"), rootProject.fileTree("licenses"))
-    into layout.buildDirectory.dir("generated/legalAssets/legal")
-}
-android.sourceSets.main.assets.srcDir layout.buildDirectory.dir("generated/legalAssets")
-tasks.named("preBuild") { dependsOn legalFiles }

@@ -4,6 +4,7 @@
  */
 package com.hadesvault.radar.core.feature;
 
+import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.Zone;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.detect.Track;
@@ -27,7 +28,7 @@ final class CloseObjects implements Feature {
         for (int i = 0; i < s.objects.count; i++) {
             Track t = s.objects.tracks[i];
             AlertLevel level = s.source.place == Place.TOP ? fromAbove(t) : AlertRules.level(t, zone);
-            if (standing && t.kind.group == Kind.Group.VEHICLE && t.growth < Thresholds.SLOW_GROWTH
+            if (standing && t.kind.group == Kind.Group.VEHICLE && !t.kind.vulnerable && t.growth < Thresholds.SLOW_GROWTH
                     && level != AlertLevel.NONE) level = AlertLevel.NOTICE;
             t.raise(level);
             if (level != AlertLevel.NONE) out.add(level, t.kind, t.id);
@@ -36,9 +37,7 @@ final class CloseObjects implements Feature {
 
     /** In a view from above all things are near, and their size says nothing about the distance. */
     private static AlertLevel fromAbove(Track t) {
-        // The drawn own car in the middle can look like a vehicle too.
-        boolean own = t.kind.group == Kind.Group.VEHICLE && t.left < 0.5f && t.right > 0.5f && t.top < 0.5f && t.bottom > 0.5f;
-        if (!t.confirmed || own) return AlertLevel.NONE;
+        if (!t.confirmed || !t.kind.moves() || Scene.ownCar(t.kind, t.left, t.top, t.right, t.bottom)) return AlertLevel.NONE;
         return t.kind.vulnerable ? AlertLevel.WARNING : AlertLevel.NOTICE;
     }
 }

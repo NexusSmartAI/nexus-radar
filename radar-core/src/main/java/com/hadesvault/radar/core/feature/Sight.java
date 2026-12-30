@@ -6,6 +6,7 @@ package com.hadesvault.radar.core.feature;
 
 import com.hadesvault.radar.core.StallWatch;
 import com.hadesvault.radar.core.detect.Tracker;
+import com.hadesvault.radar.core.road.RoadMarks;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.core.source.SourceState;
 
@@ -27,4 +28,6 @@ public final class Sight {
     public long keepMs = Tracker.KEEP_MS;
     /** GREY_W * GREY_H brightness values 0 to 255, upright and row by row; null on a tick. The whole picture is stretched to it. */
     public byte[] grey;
+    /** The lines of the own lane; null when nobody looks for them in this view. */
+    public RoadMarks road;
 }

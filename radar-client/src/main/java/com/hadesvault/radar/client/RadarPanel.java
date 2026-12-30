@@ -33,9 +33,11 @@ public final class RadarPanel {
     public static final int STATE_CONNECTING = 100;
     /** Not a value of the interface: NexusRadar is not installed, or its panel is not available. It is tried again. */
     public static final int STATE_NOT_INSTALLED = 101;
+    /** Not a value of the interface: Radar's process has ended. It is connected again after a pause, which grows. */
+    public static final int STATE_ENDED = 102;
 
     public interface Listener {
-        /** @param state RadarContract.STATE_... or one of the two values above */
+        /** @param state RadarContract.STATE_... or one of the values above */
         void onState(int state);
 
         /** @param text empty with LEVEL_NONE, which never means that the way is clear */
@@ -49,6 +51,14 @@ public final class RadarPanel {
          */
         default void onDetection(int detection) {
         }
+
+        /**
+         * Whether anything is chosen that Radar can watch. Comes before the state. Not called by a Radar before version 4.
+         *
+         * @param setUp RadarContract.SET_UP_...
+         */
+        default void onSetUp(int setUp) {
+        }
     }
 
     /** The surface is made smaller than the view when the view has more pixels. */
@@ -58,17 +68,31 @@ public final class RadarPanel {
     private final Context context;
     private final SurfaceView view;
     private final Listener listener;
+    /** Which app's panel to bind. The separate NexusRadar by default, or the launcher's own when it runs Radar itself. */
+    private final String targetPackage;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable time = this::onTime;
     private final PanelLink link = new PanelLink(new Doing());
     private Connection connection;
     private IRadarPanel panel;
+    /** What the launcher has said about its colours, or null. */
+    private Boolean night;
+    private String ownCamera;
 
-    /** Call it before the view is shown for the first time. */
+    /** Binds the separate NexusRadar app. Call it before the view is shown for the first time. */
     public RadarPanel(Context c, SurfaceView view, Listener listener) {
+        this(c, view, listener, RadarContract.PACKAGE);
+    }
+
+    /**
+     * @param targetPackage which app's panel to bind: {@link RadarContract#PACKAGE} for the separate app, or the
+     *                      launcher's own package when it has the radar host built in. Call it before the view is shown.
+     */
+    public RadarPanel(Context c, SurfaceView view, Listener listener, String targetPackage) {
         context = c.getApplicationContext();
         this.view = view;
         this.listener = listener;
+        this.targetPackage = targetPackage;
         // No camera pictures in screenshots and in the list of recent apps.
         view.setSecure(true);
         view.setVisibility(View.INVISIBLE);
@@ -130,12 +154,52 @@ public final class RadarPanel {
      *               after a tap open {@link #radarIntent} then
      */
     public void startRadar(Consumer<Boolean> answer) {
+        start(answer, false);
+    }
+
+    /**
+     * Only for a launcher that has Radar built in, after a tap: starts it also without "Start with the car".
+     *
+     * @param answer called later on the main thread. False: something is missing, so open the pages of Radar
+     */
+    public void startNow(Consumer<Boolean> answer) {
+        start(answer, true);
+    }
+
+    /** Only for a launcher that has Radar built in: the colours for the pages of Radar. */
+    public void night(boolean on) {
+        night = on;
+        tellNight();
+    }
+
+    /**
+     * Only for a launcher that has Radar built in: the camera that it is about to open itself, or null when it lets it go.
+     * Without this word Radar would take the launcher for another app, and close its own cameras.
+     */
+    public void ownCamera(String cameraId) {
+        ownCamera = cameraId;
+        try {
+            if (panel != null) panel.ownCamera(cameraId);
+        } catch (RemoteException | RuntimeException e) {
+            // Told again with the next connection.
+        }
+    }
+
+    private void tellNight() {
+        try {
+            if (panel != null && night != null) panel.night(night);
+        } catch (RemoteException | RuntimeException e) {
+            // Told again with the next connection.
+        }
+    }
+
+    private void start(Consumer<Boolean> answer, boolean tapped) {
         IRadarPanel p = panel;
         // An own thread, because the call waits for Radar.
         new Thread(() -> {
             boolean done = false;
             try {
-                done = p != null && p.version() >= 3 && p.startRadar();
+                done = p != null && (tapped ? p.version() >= 4 && p.startNow() : p.version() >= 3 && p.startRadar());
             } catch (RemoteException | RuntimeException e) {
                 // Radar has ended.
             }
@@ -182,24 +246,24 @@ public final class RadarPanel {
         public void onServiceConnected(ComponentName name, IBinder service) {
             if (connection != this) return;
             panel = IRadarPanel.Stub.asInterface(service);
+            tellNight();
+            if (ownCamera != null) ownCamera(ownCamera);
             link.onConnected(now());
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
-            if (connection != this) return;
-            panel = null;
-            link.onDisconnected();
+            if (connection == this) link.onEnded(now());
         }
 
         @Override
         public void onBindingDied(ComponentName name) {
-            if (connection == this) link.onDead(now());
+            if (connection == this) link.onEnded(now());
         }
 
         @Override
         public void onNullBinding(ComponentName name) {
-            if (connection == this) link.onDead(now());
+            if (connection == this) link.onEnded(now());
         }
     }
 
@@ -225,6 +289,13 @@ public final class RadarPanel {
                 if (events == this) link.onDetection(detection);
             });
         }
+
+        @Override
+        public void onSetUp(int setUp) {
+            main.post(() -> {
+                if (events == this) link.onSetUp(setUp);
+            });
+        }
     }
 
     private Events events;
@@ -236,7 +307,7 @@ public final class RadarPanel {
             connection = c;
             boolean done = false;
             try {
-                done = context.bindService(new Intent(RadarContract.ACTION_PANEL).setPackage(RadarContract.PACKAGE), c,
+                done = context.bindService(new Intent(RadarContract.ACTION_PANEL).setPackage(targetPackage), c,
                         bindFlags(Build.VERSION.SDK_INT));
             } catch (SecurityException e) {
                 // Another app uses the name, or Radar does not offer the panel.
@@ -284,12 +355,14 @@ public final class RadarPanel {
         @Override
         public void close() {
             IRadarPanel p = panel;
+            Events mine = events;
             events = null;
             CountDownLatch done = new CountDownLatch(1);
             // An own thread, because a Radar that hangs must not hold up the launcher.
             new Thread(() -> {
                 try {
-                    if (p != null) p.close();
+                    if (p != null && p.version() >= 4 && mine != null) p.closeMine(mine);
+                    else if (p != null) p.close();
                 } catch (RemoteException | RuntimeException e) {
                     // Then it draws no more.
                 }
@@ -321,6 +394,11 @@ public final class RadarPanel {
         @Override
         public void detection(int detection) {
             listener.onDetection(detection);
+        }
+
+        @Override
+        public void setUp(int setUp) {
+            listener.onSetUp(setUp);
         }
 
         @Override

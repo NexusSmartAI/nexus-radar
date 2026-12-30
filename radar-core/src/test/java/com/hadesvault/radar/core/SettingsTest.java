@@ -45,6 +45,7 @@ public class SettingsTest {
         assertTrue(s.put(left) && s.put(part));
         s.muted = s.noticeRead = s.startWithCar = s.reverseChecked = s.floating = true;
         s.theme = RadarSettings.THEME_NIGHT;
+        s.display = RadarSettings.DISPLAY_PICTURES;
         s.setOn(FeatureId.LENS, false);
         s.setOn(FeatureId.LOW_OBSTACLE, true);
         RadarSettings back = RadarSettings.from(s.toMap());
@@ -53,8 +54,15 @@ public class SettingsTest {
         assertTrue(back.source("screen:1").same(part));
         assertFalse(back.source("cam:2").same(part));
         assertEquals(new RadarSettings().toMap(), RadarSettings.from(new HashMap<>()).toMap());
+        assertEquals("the car from above, also after an update", RadarSettings.DISPLAY_CAR,
+                RadarSettings.from(new HashMap<>()).display);
         assertFalse("experimental", new RadarSettings().isOn(FeatureId.LOW_OBSTACLE));
         assertTrue(new RadarSettings().isOn(FeatureId.LENS));
+        Map<String, Object> old = new HashMap<>();
+        old.put("feature_LANE_LEAVING", true);
+        assertFalse("nobody had chosen it", RadarSettings.from(old).isOn(FeatureId.LANE_LEAVING));
+        s.setOn(FeatureId.LANE_LEAVING, true);
+        assertTrue(RadarSettings.from(s.toMap()).isOn(FeatureId.LANE_LEAVING));
     }
 
     @Test
@@ -63,6 +71,7 @@ public class SettingsTest {
         m.put("theme", "night");
         m.put("muted", 1);
         m.put("sensitivity", 99);
+        m.put("display", 9);
         m.put("s0_id", "x".repeat(65));
         m.put("s1_id", "cam:" + "x".repeat(SourceConfig.MAX_ID));
         m.put("s2_id", "cam:");

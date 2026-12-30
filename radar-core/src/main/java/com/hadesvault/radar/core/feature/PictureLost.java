@@ -58,7 +58,10 @@ final class PictureLost implements Feature {
         boolean driving = s.motion.known() && s.motion.kmh > Thresholds.REVERSE_MAX;
         // A 360 window is often closed while driving, by the user or by itself, and another app may read the screen. That is
         // never loud.
-        boolean loud = driving && s.state != SourceState.NOT_SHOWN && s.state != SourceState.SCREEN_TAKEN
+        // The recorder writes to a stick, and a slow one holds it up for more than a second now and then. The picture is covered
+        // meanwhile; the tone waits until the recorder counts as stopped, which its source tells by another state.
+        boolean pause = s.source.isRecorder() && s.state == SourceState.RUNNING && s.flow == StallWatch.State.NO_FRAMES;
+        boolean loud = driving && !pause && s.state != SourceState.NOT_SHOWN && s.state != SourceState.SCREEN_TAKEN
                 && s.now - since <= Thresholds.LOST_LOUD_MS;
         out.add(loud ? AlertLevel.WARNING : AlertLevel.NOTICE, null, 1);
     }
@@ -66,6 +69,7 @@ final class PictureLost implements Feature {
     /** Not for sources that only wait for the user or for their turn. */
     private static boolean lost(SourceState s) {
         return s != null && (s.needsTap() || s == SourceState.MISSING || s == SourceState.PAUSED
+                || s == SourceState.NO_STICK || s == SourceState.NOT_RECORDING
                 || s == SourceState.BLOCKED || s == SourceState.NOT_SHOWN || s == SourceState.SCREEN_TAKEN);
     }
 

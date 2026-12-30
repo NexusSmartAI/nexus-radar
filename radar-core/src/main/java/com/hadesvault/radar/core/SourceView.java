@@ -4,6 +4,7 @@
  */
 package com.hadesvault.radar.core;
 
+import com.hadesvault.radar.core.road.RoadWatch;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.core.source.SourceState;
 
@@ -17,13 +18,20 @@ public final class SourceView {
     public final Banner banner;
     /** Read it with copyTo, and only while banner.live(). */
     public final Scene scene;
+    /** Has the newest lines of the lane; null when nobody looks for them in this view. */
+    public final RoadWatch road;
 
     SourceView(SourceConfig config, SourceState state, StallWatch.State flow, Banner banner, Scene scene) {
+        this(config, state, flow, banner, scene, null);
+    }
+
+    SourceView(SourceConfig config, SourceState state, StallWatch.State flow, Banner banner, Scene scene, RoadWatch road) {
         this.config = config;
         this.state = state;
         this.flow = flow;
         this.banner = banner;
         this.scene = scene;
+        this.road = road;
     }
 
     public boolean live() {

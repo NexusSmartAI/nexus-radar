@@ -18,6 +18,10 @@ import android.util.DisplayMetrics;
 import android.view.Display;
 
 import com.hadesvault.radar.core.Base;
+import com.hadesvault.radar.core.Stats;
+import com.hadesvault.radar.core.recorder.RecorderLink;
+import com.hadesvault.radar.core.recorder.RecorderPicture;
+import com.hadesvault.radar.core.recorder.ViewFrame;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,10 +32,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Supplier;
 
 /**
  * Opens and closes the sources, each one only once for the whole app. Main thread only, except for the frames.
- * {@link CameraPlan} decides which cameras are open; this class does it. All screen parts share one screen capture.
+ * {@link CameraPlan} decides which cameras are open; this class does it. All screen parts share one screen capture, and all
+ * views of the recorder one {@link RecorderLink}.
  */
 public final class SourceHub {
     public interface Listener {
@@ -50,7 +56,9 @@ public final class SourceHub {
     private static final class Entry {
         volatile SourceConfig config;
         SourceState state;
-        final FrameGate gate = new FrameGate();
+        final FrameGate gate;
+        /** Views of the recorder. A new thread of the recorder gets a new one. */
+        volatile ViewFrame view;
         // Cameras.
         CameraLink link;
         /** Grows with each opening and closing, so that late answers are ignored. */
@@ -65,6 +73,8 @@ public final class SourceHub {
 
         Entry(SourceConfig config) {
             this.config = config;
+            gate = new FrameGate(config.isRecorder());
+            if (config.isRecorder()) view = new ViewFrame(config.place);
         }
     }
 
@@ -98,6 +108,7 @@ public final class SourceHub {
             }
         }
     });
+    private Supplier<Reversing> car = () -> Reversing.UNKNOWN;
     private volatile int displayTurn;
     private boolean watchesDisplay;
     private boolean watchesCameras;
@@ -109,6 +120,9 @@ public final class SourceHub {
     /** Android has ended the capture. It is not asked for again by itself, so two apps never fight for the screen. */
     private boolean screenTaken;
     private volatile Entry[] parts = {};
+    private volatile Entry[] views = {};
+    private RecorderLink recorder;
+    private SourceState recorderState = SourceState.OPENING;
     /** Grows with each capture, because what was seen in the last one says nothing about the next. */
     private volatile int capture;
 
@@ -147,6 +161,7 @@ public final class SourceHub {
         watchCameras(!wanted.isEmpty());
         List<Entry> fresh = new ArrayList<>();
         List<Entry> onScreen = new ArrayList<>();
+        List<Entry> recorded = new ArrayList<>();
         for (SourceConfig c : wanted) {
             Entry e = entries.get(c.id);
             if (e == null) {
@@ -157,14 +172,18 @@ public final class SourceHub {
                 e.config = c;
                 plan.place(c.id, c.place);
             }
-            if (!c.isCamera()) onScreen.add(e);
+            if (c.isScreen()) onScreen.add(e);
+            if (c.isRecorder()) recorded.add(e);
         }
         parts = onScreen.toArray(new Entry[0]);
+        views = recorded.toArray(new Entry[0]);
         for (Entry e : fresh) {
             if (e.config.isCamera()) plan.add(e.config.id, e.config.place, now());
         }
+        askCar();
         plan.step(now());
         applyScreen();
+        applyRecorder();
         main.removeCallbacks(beat);
         if (!entries.isEmpty()) main.postDelayed(beat, BEAT_MS);
     }
@@ -174,6 +193,10 @@ public final class SourceHub {
         if (id.startsWith(SourceConfig.CAMERA)) {
             infos.remove(id);
             plan.retry(id, now());
+        } else if (id.startsWith(SourceConfig.RECORDER)) {
+            closeRecorder();
+            for (Entry e : views) e.view = new ViewFrame(e.config.place);
+            applyRecorder();
         } else {
             screenFailed = false;
             applyScreen();
@@ -183,7 +206,7 @@ public final class SourceHub {
     /** After a tap on this source, when it is not open yet. */
     public void forgetError(String id) {
         if (id.startsWith(SourceConfig.CAMERA)) plan.forgetError(id);
-        else screenFailed = false;
+        else if (id.startsWith(SourceConfig.SCREEN)) screenFailed = false;
     }
 
     /** After a tap on "start". Also measures again how many cameras can be open. */
@@ -201,6 +224,26 @@ public final class SourceHub {
     /** Another app has taken a camera, or uses one since Radar has started. It may be the factory reversing view. */
     public boolean otherApp() {
         return plan.otherApp(now());
+    }
+
+    /** Who knows whether the car drives backwards. Asked about twice a second while a source is wanted. */
+    public void car(Supplier<Reversing> car) {
+        this.car = car;
+    }
+
+    /** The car drives backwards now, as far as the player tells it. */
+    public boolean reversing() {
+        return car.get() == Reversing.YES;
+    }
+
+    /** @param cameraId the camera that the app around Radar shows itself, or null; it does not count as another app */
+    public void ownCamera(String cameraId) {
+        CameraGuard.of(context).host(cameraId);
+        plan.own(cameraId == null ? null : sourceId(cameraId), now());
+    }
+
+    private void askCar() {
+        plan.reversing(car.get(), now());
     }
 
     /** Views that matter most now, for example the rear while reversing. They stay open while others take turns. */
@@ -259,6 +302,7 @@ public final class SourceHub {
 
     private void onBeat() {
         main.postDelayed(beat, BEAT_MS);
+        askCar();
         plan.step(now());
         if (beats++ % BEATS_PER_METER != 0) return;
         Base.of(context).io(() -> {
@@ -294,7 +338,9 @@ public final class SourceHub {
 
         @Override
         public void onCameraUnavailable(String cameraId) {
-            if (watchesCameras) plan.busy(sourceId(cameraId), now());
+            if (!watchesCameras) return;
+            askCar();
+            plan.busy(sourceId(cameraId), now());
         }
     };
 
@@ -417,6 +463,66 @@ public final class SourceHub {
             listener.onFrame(e.config.id, frame);
         } finally {
             e.gate.finished(start, now(), strain);
+        }
+    }
+
+    // --- Recorder
+
+    private void applyRecorder() {
+        if (views.length == 0) {
+            closeRecorder();
+            return;
+        }
+        if (recorder == null) {
+            recorderState = SourceState.OPENING;
+            recorder = new RecorderLink(context, new RecorderLink.Listener() {
+                @Override
+                public void onRecorder(SourceState state) {
+                    recorderState = state;
+                    for (Entry e : views) if (e.state != state) tell(e, state);
+                }
+
+                @Override
+                public void onPicture(RecorderPicture picture) {
+                    SourceHub.this.onRecorded(picture);
+                }
+
+                @Override
+                public void onEvent(String what) {
+                    Stats.get().event(what);
+                }
+            });
+            recorder.open();
+        }
+        for (Entry e : views) if (e.state != recorderState) tell(e, recorderState);
+    }
+
+    private void closeRecorder() {
+        if (recorder != null) recorder.close();
+        recorder = null;
+    }
+
+    /** For the numbers of the performance: the part of a picture's age that cannot be measured, at the most, or -1. */
+    public long hiddenAgeMs() {
+        return recorder == null ? -1 : recorder.hiddenMs();
+    }
+
+    /** Thread of the recorder. All four views are from the same moment. */
+    private void onRecorded(RecorderPicture picture) {
+        for (Entry e : views) {
+            Stats.get().picture(e.config.id);
+            if (!e.gate.due(now())) continue;
+            ViewFrame view = e.view;
+            view.set(picture, e.config.mirror);
+            long begin = now();
+            try {
+                handOver(e, view);
+                if (view.read()) {
+                    Stats.get().used(e.config.id, begin - picture.takenMs(), picture.takenMs(), view.detected());
+                }
+            } finally {
+                view.set(null, false);
+            }
         }
     }
 

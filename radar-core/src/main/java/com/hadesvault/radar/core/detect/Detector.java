@@ -21,6 +21,27 @@ public interface Detector extends AutoCloseable {
     }
 
     /**
+     * The shape that fits the pictures best. A detector that can change its input does it before it returns; the sizes
+     * above are valid afterwards.
+     */
+    default void shape(int width, int height) throws DetectorException {
+    }
+
+    /** Threads that work during a picture. */
+    default int threads() {
+        return 1;
+    }
+
+    /** Whether it may do something now that takes a moment, for example measure itself. Before each picture. */
+    default void calm(boolean now) {
+    }
+
+    /** How it runs, for the numbers of the performance. */
+    default String way() {
+        return "";
+    }
+
+    /**
      * @param rgb    width * height * 3 bytes from index 0, row by row, red first, values 0 to 255. Reused after the call
      * @param width  as the engine has made the picture, see {@link #keepsShape()}
      * @param out    filled from index 0; boxes are shares of this picture. Reused after the call

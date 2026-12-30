@@ -9,7 +9,8 @@ import java.nio.FloatBuffer;
 /**
  * Reads the answer of a YOLOX model that was exported without its last step. Each line belongs to one cell of three grids
  * (step 8, 16 and 32, row by row) and holds x, y, log width, log height, object, and one value for each class.
- * The model gives object and classes as 0 to 1 already. The same in Python: decode() in training/radar_train/detect.py.
+ * The model gives object and classes as 0 to 1 already. What a line means is said by {@link Naming}. The boxes in Python:
+ * decode() in training/radar_train/detect.py.
  */
 final class YoloxOutput {
     private static final int[] STEPS = {8, 16, 32};
@@ -22,12 +23,14 @@ final class YoloxOutput {
     private final int inputWidth;
     private final int inputHeight;
     private final int lineLength;
+    private final Naming naming;
     final int lines;
 
-    YoloxOutput(int inputWidth, int inputHeight, int classes) {
+    YoloxOutput(int inputWidth, int inputHeight, LabelMap labels) {
         this.inputWidth = inputWidth;
         this.inputHeight = inputHeight;
-        lineLength = BEFORE_CLASSES + classes;
+        lineLength = BEFORE_CLASSES + labels.size();
+        naming = new Naming(labels);
         lines = lines(inputWidth, inputHeight);
     }
 
@@ -55,18 +58,10 @@ final class YoloxOutput {
                     int at = line * lineLength;
                     float object = answer.get(at + 4);
                     if (Float.isNaN(object)) throw new DetectorException("output values");
-                    if (object < FLOOR) continue; // No class value is above 1.
-                    int label = 0;
-                    float best = Float.NEGATIVE_INFINITY;
-                    for (int i = BEFORE_CLASSES; i < lineLength; i++) {
-                        float v = answer.get(at + i);
-                        if (v > best) {
-                            best = v;
-                            label = i - BEFORE_CLASSES;
-                        }
-                    }
-                    float score = object * best;
-                    if (!(score >= FLOOR)) continue;
+                    if (object < FLOOR) continue; // Nothing is surer than that there is a thing at all.
+                    naming.read(answer, at + BEFORE_CLASSES, object);
+                    float score = object * naming.sure;
+                    if (naming.kind == null || !(score >= FLOOR)) continue;
                     int to = found;
                     if (found < out.length) {
                         found++;
@@ -74,7 +69,9 @@ final class YoloxOutput {
                         to = weakest(out);
                         if (out[to].score >= score) continue;
                     }
-                    put(out[to], answer, at, column, row, step, width, height, label, score);
+                    put(out[to], answer, at, column, row, step, width, height, naming.label, score);
+                    out[to].kind = naming.kind;
+                    naming.best(answer, at + BEFORE_CLASSES, out[to]);
                 }
             }
         }

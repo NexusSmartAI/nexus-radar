@@ -16,8 +16,10 @@ public interface DetectorRuntime {
      * Called on the worker thread; may be slow.
      *
      * @param model its status is READY, so its files are complete and unchanged
+     * @param way   how to use the processor
+     * @param width and height: wanted size of the input; a model that allows only one size keeps its own
      */
-    Detector open(ModelFile.Assets assets, ModelFile model) throws DetectorException;
+    Detector open(ModelFile.Assets assets, ModelFile model, Way way, int width, int height) throws DetectorException;
 
     /** The runtime of this build, or null when there is none. Does not load the library yet. */
     static DetectorRuntime installed() {

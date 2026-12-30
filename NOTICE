@@ -8,7 +8,7 @@ The app contains these works of others:
 
 - ONNX Runtime 1.32.0 for Android, Copyright (c) Microsoft Corporation, MIT License. It runs the detection model. Its licence is
   in licenses/onnxruntime.txt, and the notices of the parts inside it are in licenses/onnxruntime_third_party.txt.
-- YOLOX-Nano, the detection model (yolox_nano.onnx, not changed), Copyright (c) 2021-2022 Megvii Inc. All rights reserved.
+- YOLOX-Nano, the detection model (yolox_nano.onnx; only its notes about sizes were changed, see models/MODEL_CARD.md), Copyright (c) 2021-2022 Megvii Inc. All rights reserved.
   Apache License, Version 2.0. https://github.com/Megvii-BaseDetection/YOLOX
   It was trained by its makers with the COCO data set, https://cocodataset.org. No pictures of COCO are included.
 

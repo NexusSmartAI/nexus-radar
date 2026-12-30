@@ -20,17 +20,24 @@ import java.util.Set;
  */
 public final class RadarSettings {
     public static final int THEME_AUTO = 0, THEME_DAY = 1, THEME_NIGHT = 2;
+    /** What panel, widget and window show. */
+    public static final int DISPLAY_CAR = 0, DISPLAY_PICTURES = 1;
     public static final int MAX_SOURCES = 8;
 
     public boolean noticeRead;
+    /** That notice spoke of the video of the player's own recorder, so {@link AutoSetUp} does not ask for it again. */
+    public boolean recorderNoticeRead;
     public boolean muted;
     /** 0 fewer alerts, 1 normal, 2 more alerts. */
     public int sensitivity = 1;
     public int theme = THEME_AUTO;
-    /** Start when the player starts, as far as Android allows it; also asks for {@link #reverseChecked}. */
+    public int display = DISPLAY_CAR;
+    /** Start when the player starts, as far as Android allows it; with cameras it also asks for {@link #reverseChecked}. */
     public boolean startWithCar;
     /** The owner has tested that the reversing picture of the car comes while Radar runs. A new camera needs a new test. */
     public boolean reverseChecked;
+    /** The views of the recorder were put in once, see {@link AutoSetUp}. */
+    public boolean recorderSetUp;
     /** Small window over other apps while Radar runs. */
     public boolean floating;
     /** In the order of the screen; at most MAX_SOURCES, each ID once. */
@@ -46,12 +53,15 @@ public final class RadarSettings {
     public static RadarSettings from(Map<String, ?> m) {
         RadarSettings s = new RadarSettings();
         s.noticeRead = flag(m, "notice_read", s.noticeRead);
+        s.recorderNoticeRead = flag(m, "notice_recorder_read", false);
         s.muted = flag(m, "muted", s.muted);
         s.sensitivity = number(m, "sensitivity", s.sensitivity, 0, 2);
         s.theme = number(m, "theme", s.theme, THEME_AUTO, THEME_NIGHT);
+        s.display = number(m, "display", s.display, DISPLAY_CAR, DISPLAY_PICTURES);
         s.startWithCar = flag(m, "start_with_car", s.startWithCar);
+        s.recorderSetUp = flag(m, "recorder_set_up", false);
         s.floating = flag(m, "floating", s.floating);
-        for (FeatureId f : FeatureId.values()) s.setOn(f, flag(m, "feature_" + f.name(), s.isOn(f)));
+        for (FeatureId f : FeatureId.values()) s.setOn(f, flag(m, key(f), s.isOn(f)));
         for (int i = 0; i < MAX_SOURCES; i++) {
             SourceConfig c = SourceConfig.read(m, "s" + i + "_");
             if (c != null && s.source(c.id) == null) s.put(c);
@@ -60,19 +70,33 @@ public final class RadarSettings {
         return s;
     }
 
+    /** The warning about lanes was saved as switched on while it could not work yet; that was nobody's choice. */
+    private static String key(FeatureId f) {
+        return "feature_" + f.name() + (f == FeatureId.LANE_LEAVING ? "_2" : "");
+    }
+
     /** Values are Boolean, Integer or String. */
     public Map<String, Object> toMap() {
         Map<String, Object> m = new HashMap<>();
         m.put("notice_read", noticeRead);
+        m.put("notice_recorder_read", recorderNoticeRead);
         m.put("muted", muted);
         m.put("sensitivity", sensitivity);
         m.put("theme", theme);
+        m.put("display", display);
         m.put("start_with_car", startWithCar);
         m.put("reverse_checked", reverseChecked);
+        m.put("recorder_set_up", recorderSetUp);
         m.put("floating", floating);
-        for (FeatureId f : FeatureId.values()) m.put("feature_" + f.name(), isOn(f));
+        for (FeatureId f : FeatureId.values()) m.put(key(f), isOn(f));
         for (int i = 0; i < sources.size(); i++) sources.get(i).write(m, "s" + i + "_");
         return m;
+    }
+
+    /** @param recorder the notice spoke of the video of the player's own recorder */
+    public void readNotice(boolean recorder) {
+        noticeRead = true;
+        recorderNoticeRead |= recorder;
     }
 
     /** Copies; put a changed one back with {@link #put}. */
@@ -113,6 +137,12 @@ public final class RadarSettings {
 
     public void removeSource(String id) {
         sources.removeIf(c -> c.id.equals(id));
+    }
+
+    /** Radar opens cameras of the player, so nobody can know without a test whether the reversing picture still comes. */
+    public boolean needsReverseTest() {
+        for (SourceConfig c : sources) if (c.checked && c.isCamera()) return !reverseChecked;
+        return false;
     }
 
     public boolean isOn(FeatureId f) {

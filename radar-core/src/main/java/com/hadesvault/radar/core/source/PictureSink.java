@@ -14,4 +14,9 @@ public interface PictureSink {
      * picture if your last one is not drawn yet or came a moment ago.
      */
     void onPicture(String sourceId, RawFrame frame);
+
+    /** True for one that reads big pictures: it gets each picture after the detection has taken its small one. Any thread. */
+    default boolean last() {
+        return false;
+    }
 }

@@ -4,6 +4,8 @@
  */
 package com.hadesvault.radar.core;
 
+import com.hadesvault.radar.core.source.MakerApp;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -14,11 +16,21 @@ public final class SettingsStore {
     private SettingsStore() {
     }
 
-    public static RadarSettings read(Context c) {
-        return RadarSettings.from(prefs(c).getAll());
+    /** Also sets up by itself what this player allows, see {@link AutoSetUp}, and saves that. */
+    public static synchronized RadarSettings read(Context c) {
+        RadarSettings s = RadarSettings.from(prefs(c).getAll());
+        AutoSetUp.Done done = AutoSetUp.apply(s, MakerApp.find(c) != null);
+        if (done == AutoSetUp.Done.NOTHING) return s;
+        write(c, s);
+        if (done == AutoSetUp.Done.REPLACED) {
+            // One line in the report instead of a question.
+            Base.of(c).report("chosen cameras replaced by the video of the recorder", null);
+            Stats.get().event("chosen_cameras_replaced_by_recorder");
+        }
+        return s;
     }
 
-    public static void write(Context c, RadarSettings o) {
+    public static synchronized void write(Context c, RadarSettings o) {
         SharedPreferences.Editor e = prefs(c).edit().clear(); // Values that are no longer in the map go away.
         for (Map.Entry<String, Object> x : o.toMap().entrySet()) {
             Object v = x.getValue();

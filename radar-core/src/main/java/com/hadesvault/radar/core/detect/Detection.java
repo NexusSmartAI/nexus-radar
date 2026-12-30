@@ -9,11 +9,26 @@ public final class Detection {
     /** Class number of the model; {@link LabelMap} gives it a meaning. */
     public int label;
     public float score;
+    /** What it is, by all values of the model together; null when the detector gives only one class number. */
+    public Kind kind;
+    /** So many classes with the highest values are remembered, for {@link UnsureLog}. */
+    static final int BEST = 3;
+    /** Their numbers, the best first; -1 when not known. */
+    final int[] best = {-1, -1, -1};
+    final float[] bestValues = new float[BEST];
+    /** So much surer than others it must be to begin something new. Set by {@link PostProcess}. */
+    float doubt;
+    /** Its size rules out a car, or a bus and a lorry. */
+    boolean notCar, notBig;
     /** Box as a share of the upright picture, 0 to 1. */
     public float left, top, right, bottom;
 
     public void set(int label, float score, float left, float top, float right, float bottom) {
         this.label = label;
+        kind = null;
+        doubt = 0;
+        notCar = notBig = false;
+        best[0] = -1;
         this.score = score;
         this.left = left;
         this.top = top;

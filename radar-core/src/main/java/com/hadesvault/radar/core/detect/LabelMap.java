@@ -5,7 +5,6 @@
 package com.hadesvault.radar.core.detect;
 
 import java.util.Arrays;
-import java.util.Locale;
 
 /**
  * Translates the class numbers of a model. COCO models count in different ways (80 or 90 classes, from 0 or 1), so
@@ -14,9 +13,20 @@ import java.util.Locale;
 public final class LabelMap {
     public static final int MAX_LABELS = 1000;
     private final Kind[] kinds;
+    private final String[] names;
+    /**
+     * Trained for the roads of this app, so its exact names can be believed. Others know no three-wheeler, call it a bus, and
+     * are sure of it.
+     */
+    public final boolean knowsTheRoads;
+    /** Whether it has any class for things that stand low in the way. */
+    public final boolean knowsLowThings;
 
-    private LabelMap(Kind[] kinds) {
+    private LabelMap(Kind[] kinds, String[] names) {
         this.kinds = kinds;
+        this.names = names;
+        knowsTheRoads = has(Kind.THREE_WHEELER) && has(Kind.VAN);
+        knowsLowThings = has(Kind.CONE) || has(Kind.POLE) || has(Kind.KERB) || has(Kind.BARRIER);
     }
 
     /** @return null if the text is not a usable label list; without "person" it is surely the wrong file */
@@ -28,15 +38,24 @@ public final class LabelMap {
         Kind[] kinds = new Kind[lines.length];
         boolean person = false;
         for (int i = 0; i < lines.length; i++) {
-            kinds[i] = Kind.byName(lines[i].trim().toLowerCase(Locale.ROOT));
+            kinds[i] = Kind.byName(lines[i]);
             person |= kinds[i] == Kind.PERSON;
         }
-        return person ? new LabelMap(kinds) : null;
+        return person ? new LabelMap(kinds, lines) : null;
     }
 
     /** Classes of the model, also those that the app does not use. */
     public int size() {
         return kinds.length;
+    }
+
+    public boolean has(Kind kind) {
+        return Arrays.asList(kinds).contains(kind);
+    }
+
+    /** As it stands in the label file. */
+    String name(int label) {
+        return names[label];
     }
 
     public Kind kind(int label) {

@@ -26,7 +26,7 @@ final class ClosingIn implements Feature {
         for (int i = 0; i < s.objects.count; i++) {
             Track t = s.objects.tracks[i];
             TrackMemory.Entry m = memory.of(s.source.id, t, s.keepMs);
-            AlertLevel level = t.confirmed && Boxes.onTheWay(t, zone) && Boxes.size(t) >= Thresholds.CLOSING_MIN_SIZE
+            AlertLevel level = t.confirmed && t.kind.moves() && Boxes.onTheWay(t, zone) && Boxes.size(t) >= Thresholds.CLOSING_MIN_SIZE
                     && straightAt(t, m) ? level(t, s.motion.kmh) : AlertLevel.NONE;
             if (!m.lasts(level != AlertLevel.NONE, s.now, Thresholds.CLOSING_HOLD_MS)) continue;
             t.raise(level);

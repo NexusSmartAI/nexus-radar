@@ -32,7 +32,7 @@ public final class Base {
         return one;
     }
 
-    /** For Radar's own app only; a launcher that includes radar-core has its own crash handling. */
+    /** Only for a process that belongs to Radar alone. A launcher keeps the faults of its home screen itself. */
     public void catchCrashes() {
         Thread.UncaughtExceptionHandler next = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, t) -> {

@@ -14,7 +14,11 @@ Every feature shows one of: working, needs set-up, not possible here (with the r
 ## Cameras: 0 to 8, whatever the player has
 Sources: (1) cameras Android exposes, also USB ones; (2) a chosen part of the screen through Android's screen capture, for 360 systems whose picture is only on the screen,
 with Android's own question each time and only that part processed. The user gives each source a place: front, rear, left, right, inside, top view (stitched), and checks it is not mirrored.
-Never open a camera Android reports as in use. Never disturb the factory reversing view: give the camera up at once, reopen only after a tap.
+(3) the video that the player's own recorder writes while driving, to a USB stick, a memory card or the storage of the player: its newest picture holds four views, front and rear above, left and right below. Read only, nothing is written there.
+On a player with a 360 app of its maker only (2) and (3) are used, and (3) is set up by itself: no question, no choice of cameras. Opening a camera beside such an app ends the camera service of the first tested player, so Radar never does it.
+When the camera service of a player crashes just after Radar has opened a camera, Radar never opens one on that player again. With four like and free cameras Radar proposes the usual order, and the user checks it on one page.
+Every minute one line of numbers about speed, processor time and memory is kept in the private storage, at most 1 MB, without pictures, places or anything that was seen.
+Never open a camera Android reports as in use. Never disturb the factory reversing view: give the camera up at once, reopen only after a tap. (Built into a launcher that can read from the player whether the car drives backwards, also some seconds after a clear "no".)
 Only one or two cameras may open at a time on many players: measure, then take turns or say so.
 
 ## Features
@@ -29,29 +33,39 @@ Each is separate, can be switched off, and has written conditions. "Model" needs
 | Car ahead has driven off | front | standing | model |
 | Closing in fast on what is ahead | front | over 20 | model |
 | Too close behind the vehicle ahead, as a time gap estimate class (low, very low), only after set-up | front | over 40 | model |
-| Leaving the lane | front, straight view | over 60 | plain, lane lines seen |
+| Leaving the lane | front: the recorder's view without set-up, another camera only when straight | over 60 | plain, lane lines seen; off until switched on |
 | Low obstacle (cone, pole, kerb stone), experimental | any outside | 0-10 | model |
 | Tired driver, experimental | inside | over 20 | separate face model, not in version 1: show as not available |
 | Lens dirty, covered, dazzled or too dark | all | any | plain |
 | Picture frozen or camera lost | all | any | plain |
-Speed from GPS if allowed; without it features that need speed are off and say so. Fisheye views need their own set-up (area of interest and horizon lines drawn by the user).
+Speed from GPS if allowed; without it features that need speed are off and say so. The recorder's views need no set-up; other fisheye views need their own (area of interest and horizon lines drawn by the user).
+Lines of the own lane: in the recorder's front view, from 20 km/h, thin lines on the large live picture only while they are surely seen. Never a filled or green lane, and never on a late picture. No line never means that there is none.
+Leaving the lane there: one line is enough, silent with the turn signal to that side and 5 s after it (if the player tells the signal), once for each time.
+Not in this version, because tests with real recordings failed: a search of our own for road signs and for standing obstacles such as walls, posts and gates. What the model itself is sure of is shown, see Names; with the present model that is hardly ever a sign. Both need a trained model, see ARCHITECTURE.md. Speed limits are never read.
 Alerts: one at a time, the most urgent first; border and place sign plus short tone; cool-down; tones by urgency; mute. Thresholds in one documented file.
 
+**Names.** An exact name is shown only when it is likely right. Else the word of the group: Vehicle, Animal, Road sign, Object. A wrong exact name is worse than a plain one. Vehicle and Animal count for alerts like
+their group; when it can be a two-wheeler, the careful limits count. A plain Object is shown only near and in the way (2.5 m before and behind, 1.8 m beside), and like a sign it never gives an alert. A measured size that does not fit takes an exact name away. Low obstacle needs a model with such classes.
+
 ## Ways to use it
-1. Full app: 1, 2 or 4 pictures or top view, status and alerts.
+1. Full app: one large live picture with a box and a name for each found thing, and all views as small pictures to choose from; or all pictures side by side; or the car from above; status and alerts.
+   The view changes by itself (rear while reversing, the side of the turn signal, else front) unless the user has chosen one. Boxes belong to the picture that is shown; old ones vanish. A picture that is not live is never shown as live.
 2. Android home screen widget (AppWidget) for any launcher that supports widgets: status, last alert, start/stop, small picture at a low rate only while running. Sizes from 2x1 to 4x3.
 3. Live panel for launchers that support it: a documented bound service. The launcher gives a Surface and size, Radar draws the live picture and alerts into it. Needs an approval by the user per calling app
    (package and signing certificate). Versioned interface, small client library module `radar-client` without dependencies, with a sample in the docs.
 4. Small floating window, if the user allows it, for launchers without widgets.
+Panel, widget and window show **the car from above** at first; a setting changes them to camera pictures. Always dark. A side glows only while its camera gives a live picture; a camera without a picture is hatched and says so; a side
+without a camera says "Not watched". Found things stand around the car with their symbol in a dashed frame; "something moved" is a solid amber edge. The places are rough, never distances, and nothing in the drawing may suggest that a side is clear.
 Radar runs in a visible foreground service only after the user starts it (or chose "start with the car"), with a Stop button. All ways share one engine; the cameras are never opened twice.
 
 ## Modules
-`radar-core` (Android library: engine, features, sources), `radar-app` (application `com.hadesvault.radar`), `radar-client` (Android library for launchers). So a launcher can bundle it or use the separate app.
+`radar-core` (Android library: engine, features, sources), `radar-host` (Android library: pages, service, panel, widget, floating window), `radar-app` (application `com.hadesvault.radar`), `radar-client` (Android library for launchers). So a launcher can bundle it or use the separate app.
 
 ## Model
 Behind the `Detector` interface. Weights live in `models/` in this repository with a model card (what it was trained on, classes, test results including misses, limits, licence) and a SHA-256 checked at load time.
 Now: the published YOLOX-Nano for the 80 COCO classes, run with ONNX Runtime, experimental. A model of our own is not trained yet. Without a model that can be used the app says so for the model features, and the plain ones work.
-Each found object has a box and a symbol of its kind, on every surface the same. If the library ends the app, the next start leaves detection off until the user tries again. Detection gets slower before the live picture does; when it looks at a camera less than about every 2 seconds, the app says that it is too slow and does not call it running.
+With four views the detector chooses the view that needs it most: none waits more than about 1.2 seconds if the player is fast enough, and Radar uses less than half of the processor. The views of the player's recorder are made straight first. The fastest way to run the network is measured once on the player, without the user.
+Each found object has a box and a symbol of its kind, on every surface the same; on the large live picture its name instead of the symbol. Between two looks the box moves with the picture; without a new sight it vanishes after a short time. If the library ends the app twice with one way, that way is given up; when it was the safest one, detection stays off until the user tries again. Detection gets slower before the live picture does; when it looks at a camera less than about every 2 seconds, the app says that it is too slow and does not call it running.
 `training/`: scripts to import recorded pictures, blur faces and number plates, pre-label, split by session, train, test (misses per class, view, light) and export; plus a guide. Planned: YOLOX-Nano fine-tuned. No AGPL code or non-commercial datasets.
 Private pictures are never put in the repository, only the weights and results.
 

@@ -4,6 +4,7 @@
  */
 package com.hadesvault.radar.core.feature;
 
+import com.hadesvault.radar.core.road.RoadMarks;
 import com.hadesvault.radar.core.source.SourceConfig;
 
 import java.util.HashMap;
@@ -11,7 +12,11 @@ import java.util.Map;
 
 /**
  * Leaving the lane. It warns only after the car was in the middle of a well visible lane for a while, once for each time
- * it leaves. Radar does not know the indicator, so a wanted change of the lane warns too. Without lines it is silent.
+ * it leaves. Without lines it is silent.
+ *
+ * <p>In the front view of the recorder RoadWatch finds the lines by itself, one of them is enough, and a turn signal to that side
+ * keeps it silent, if the player tells the signal. For other cameras the driver has drawn the horizon, and Radar does not look
+ * at the signal, so a wanted change of the lane warns too.
  */
 final class LaneLeaving implements Feature {
     private static final class Lane {
@@ -24,6 +29,8 @@ final class LaneLeaving implements Feature {
         boolean ready;
         long warnedMs = Long.MIN_VALUE;
         int number;
+        /** The last one that RoadWatch has told. */
+        int told;
     }
 
     private final Map<String, Lane> lanes = new HashMap<>();
@@ -36,18 +43,37 @@ final class LaneLeaving implements Feature {
 
     @Override
     public boolean linesReady(SourceConfig s) {
-        return s.straight && s.horizon != SourceConfig.NO_LINE;
+        return s.isRecorder() || s.straight && s.horizon != SourceConfig.NO_LINE;
     }
 
     @Override
     public void look(Sight s, Hints out) {
         if (s.grey == null) return;
         Lane l = lanes.computeIfAbsent(s.source.id, k -> new Lane());
+        if (s.source.isRecorder()) {
+            if (s.road != null) known(l, s.road, s.now);
+            show(l, s.now, out);
+            return;
+        }
         l.finder.look(s.grey, s.source.horizon * Sight.GREY_H / 100);
         if (l.finder.found) seen(l, l.finder.left, l.finder.right, s.now);
         else if (l.lastMs == Long.MIN_VALUE || s.now - l.lastMs > Thresholds.LANE_LOST_MS) forget(l);
-        tellLines(s.now);
-        if (l.warnedMs != Long.MIN_VALUE && s.now - l.warnedMs <= Thresholds.LANE_SHOW_MS) {
+        show(l, s.now, out);
+    }
+
+    private static void known(Lane l, RoadMarks road, long now) {
+        if (road.any()) l.lastMs = road.lookMs;
+        if (road.number == l.told) return;
+        l.told = road.number;
+        // One from before, when the car was slower, is no news.
+        if (now - road.crossedMs > Thresholds.LANE_LOST_MS) return;
+        l.warnedMs = now;
+        l.number++;
+    }
+
+    private void show(Lane l, long now, Hints out) {
+        tellLines(now);
+        if (l.warnedMs != Long.MIN_VALUE && now - l.warnedMs <= Thresholds.LANE_SHOW_MS) {
             out.add(AlertLevel.WARNING, null, l.number);
         }
     }

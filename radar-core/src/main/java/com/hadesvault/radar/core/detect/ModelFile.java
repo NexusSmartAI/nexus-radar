@@ -42,12 +42,15 @@ public final class ModelFile {
     public final List<String> files;
     /** See {@link Detector#keepsShape()}. */
     public final boolean keepsShape;
+    /** Checksum of the first file: another one is another model. */
+    public final String mark;
 
-    private ModelFile(Status status, LabelMap labels, List<String> files, boolean keepsShape) {
+    private ModelFile(Status status, LabelMap labels, List<String> files, boolean keepsShape, String mark) {
         this.status = status;
         this.labels = labels;
         this.files = Collections.unmodifiableList(files);
         this.keepsShape = keepsShape;
+        this.mark = mark;
     }
 
     /** Checks every byte of all files. @param runtime name of the runtime in this build, or null without one */
@@ -80,7 +83,7 @@ public final class ModelFile {
                 files.add(path);
             }
             if (labels == null || files.isEmpty()) return bad(Status.BAD_MODEL);
-            return new ModelFile(Status.READY, labels, files, "letterbox".equals(fit));
+            return new ModelFile(Status.READY, labels, files, "letterbox".equals(fit), p.getProperty("sha256.1"));
         } catch (IOException e) {
             return bad(Status.BAD_MODEL);
         }
@@ -97,7 +100,7 @@ public final class ModelFile {
     }
 
     private static ModelFile bad(Status s) {
-        return new ModelFile(s, null, Collections.<String>emptyList(), false);
+        return new ModelFile(s, null, Collections.<String>emptyList(), false, "");
     }
 
     /** A plain file name only, so that the index cannot point to another place. */

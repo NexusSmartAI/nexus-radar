@@ -14,8 +14,14 @@ from yolox.exp import Exp as BaseExp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from radar_train.classes import MODEL_CLASSES  # noqa: E402
-from radar_train.prepare import SIZE  # noqa: E402
+from radar_train.strip import SIZE  # noqa: E402
 from radar_train.weights import plain  # noqa: E402
+
+
+def size():
+    """Width and height of the input. "radar_train" sets it to what prepare has made."""
+    text = os.environ.get("RADAR_SIZE")
+    return tuple(int(v) for v in text.split("x")) if text else SIZE
 
 
 class Exp(BaseExp):
@@ -26,7 +32,11 @@ class Exp(BaseExp):
         # The Nano size of YOLOX.
         self.depth = 0.33
         self.width = 0.25
-        self.input_size = self.test_size = (SIZE, SIZE)
+        width, height = size()
+        self.input_size = self.test_size = (height, width)  # YOLOX says the height first.
+        if height != width:
+            # YOLOX changes the size while it trains, in steps of 32 in height. Its own range would begin at 0 for a strip.
+            self.random_size = (max(3, height // 32 - 1), height // 32 + 2)
         self.mosaic_scale = (0.5, 1.5)
         self.mosaic_prob = 0.5
         self.enable_mixup = False

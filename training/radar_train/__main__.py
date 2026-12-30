@@ -7,7 +7,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import crop, detect, export, importer, labels, prepare, privacy, report, split, train, weights
+from . import (crop, detect, export, free_shape, importer, labels, lanes, moments, prepare, privacy, progress, report, split,
+               suggest, train, weights)
 from .common import REPO, TRAINING, Problem, data_dir
 
 
@@ -23,6 +24,20 @@ def parser():
     c = s.add_parser("crop", help="cut the camera views out of the screen pictures")
     c.add_argument("--views", type=Path, required=True, help="views.json, see views.example.json")
     c.add_argument("--drop-labels", action="store_true", help="put labels aside whose view is now cut in another way")
+    c = s.add_parser("moments", help="cut the most useful pictures out of the videos of the player's recorder")
+    c.add_argument("--videos", nargs="+", required=True, help="folders or files; all videos of a drive together")
+    c.add_argument("--log", nargs="*", default=[], help="unsure.jsonl of Radar, or the ZIP files of the recorder with it")
+    c.add_argument("--trial", required=True, help="short name of this trial, for example car1")
+    c.add_argument("--each", type=float, default=0, help="also one picture of all views each so many seconds")
+    c.add_argument("--most", type=int, default=500, help="so many notes of Radar at most")
+    c = s.add_parser("suggest", help="let the model of the app look carefully and suggest boxes")
+    c.add_argument("--model", type=Path, default=suggest.MODEL)
+    c.add_argument("--jobs", type=int, help="programs side by side")
+    s.add_parser("count", help="how many of each class are there, and what is too rare")
+    c = s.add_parser("next", help="put the pictures to draw next into data/next")
+    c.add_argument("--count", type=int, default=100)
+    c = s.add_parser("lanes", help="draw the lines of lanes")
+    c.add_argument("--check", action="store_true", help="only check what is drawn")
     c = s.add_parser("prelabel", help="let a published model suggest boxes")
     c.add_argument("--weights", type=Path, required=True)
     c.add_argument("--model", default="yolox-x", help="YOLOX name of these weights")
@@ -32,6 +47,8 @@ def parser():
     s.add_parser("split", help="share out the sessions to training, validation and test")
     c = s.add_parser("prepare", help="write the data set for YOLOX")
     c.add_argument("--only", nargs="+", default=["front", "rear", "left", "right", "top"], help="views to use")
+    c.add_argument("--form", choices=prepare.FORMS, default="strip", help="strip: videos of the recorder; stretch: all others")
+    c.add_argument("--fewest", type=int, default=prepare.FEWEST, help="a class with fewer boxes learns the plain word")
     c = s.add_parser("start-weights", help="adapt published 80-class weights to our classes")
     c.add_argument("--weights", type=Path, required=True)
     c = s.add_parser("train", help="start YOLOX")
@@ -50,6 +67,9 @@ def parser():
     c.add_argument("--facts", type=Path, required=True, help="card.json, see card.example.json")
     c = s.add_parser("report", help="misses for each class, view, light and speed")
     c.add_argument("--min-score", type=float, default=report.SCORE)
+    c = s.add_parser("free-shape", help="let a YOLOX file take pictures of each size, a multiple of 32")
+    c.add_argument("--model", type=Path, required=True)
+    c.add_argument("--out", type=Path, required=True)
     s.add_parser("checksums", help="check the files in models/")
     return p
 
@@ -62,6 +82,16 @@ def do(a):
         return importer.run(data, a.zips, a.trial, a.incomplete)
     if a.step == "crop":
         return crop.run(data, a.views, a.drop_labels)
+    if a.step == "moments":
+        return moments.run(data, a.videos, a.log, a.trial, a.each, a.most)
+    if a.step == "suggest":
+        return suggest.run(data, a.model, a.jobs)
+    if a.step == "count":
+        return progress.count(data)
+    if a.step == "next":
+        return progress.following(data, a.count)
+    if a.step == "lanes":
+        return lanes.run(data, a.check)
     if a.step == "prelabel":
         return detect.prelabel(data, detect.TorchModel(a.weights, exp_name=a.model))
     if a.step == "start-labels":
@@ -78,20 +108,22 @@ def do(a):
     if a.step == "split":
         return split.run(data)
     if a.step == "prepare":
-        return prepare.run(data, a.only)
+        return prepare.run(data, a.only, a.form, a.fewest)
     if a.step == "start-weights":
         return weights.run(a.weights, runs / "start.pth")
     if a.step == "train":
         return train.run(data, runs, a.weights, a.scratch, a.batch, a.resume, not a.no_fp16, a.dry)
     if a.step == "to-onnx":
-        path = export.to_onnx(a.weights, runs / "onnx")
+        path = export.to_onnx(a.weights, runs / "onnx", prepare.read_form(data)["size"])
         return {"model": str(path), **export.compare(data, a.weights, path)}
     if a.step == "predict":
-        return detect.predict(data, detect.OnnxModel(a.model, prepare.SIZE), export.model_mark(a.model))
+        return detect.predict(data, detect.OnnxModel(a.model, tuple(prepare.read_form(data)["size"])), export.model_mark(a.model))
     if a.step == "report":
         return report.run(data, runs, a.min_score)
     if a.step == "package":
-        return export.package(a.model, runs / "report.json", a.facts)
+        return export.package(a.model, runs / "report.json", a.facts, prepare.read_form(data)["plain_instead"])
+    if a.step == "free-shape":
+        return free_shape.run(a.model, a.out)
     return export.check_sums(REPO / "models")
 
 

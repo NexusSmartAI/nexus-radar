@@ -7,12 +7,15 @@ package com.hadesvault.radar.core.detect;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import com.hadesvault.radar.core.Zone;
 
 import org.junit.Test;
 
 public class PostProcessTest {
-    public static final LabelMap LABELS = LabelMap.parse("person\nbicycle\ncar\n???\ntruck\ntoaster\ndog");
-    public static final int PERSON = 0, CAR = 2, TRUCK = 4, TOASTER = 5;
+    public static final LabelMap LABELS = LabelMap.parse("person\nbicycle\ncar\n???\ntruck\ntoaster\ndog\ntrain");
+    public static final int PERSON = 0, CAR = 2, TRUCK = 4, TOASTER = 5, TRAIN = 7;
 
     public static Detection d(int label, float score, float l, float t, float r, float b) {
         Detection d = new Detection();
@@ -49,9 +52,9 @@ public class PostProcessTest {
         PostProcess p = run(d(CAR, 0.6f, 0.1f, 0.1f, 0.5f, 0.5f), d(TRUCK, 0.8f, 0.12f, 0.1f, 0.5f, 0.5f),
                 d(PERSON, 0.7f, 0.1f, 0.1f, 0.5f, 0.5f), d(CAR, 0.55f, 0.6f, 0.1f, 0.9f, 0.5f));
         assertEquals(3, p.count);
-        assertSame(Kind.TRUCK, p.kinds[0]);
+        assertSame("a lorry needs a measured size", Kind.VEHICLE, p.kinds[0]);
         assertSame(Kind.PERSON, p.kinds[1]);
-        assertSame(Kind.CAR, p.kinds[2]);
+        assertSame("too high for a car", Kind.VEHICLE, p.kinds[2]);
     }
 
     @Test
@@ -95,5 +98,68 @@ public class PostProcessTest {
     public void lastLineBreakIsNotAClass() {
         assertEquals(2, LabelMap.parse("person\ncar\n").size());
         assertEquals(2, LabelMap.parse("person\ncar").size());
+    }
+
+    static Detection named(Kind kind, float score, float l, float t, float r, float b) {
+        Detection d = d(-1, score, l, t, r, b);
+        d.kind = kind;
+        return d;
+    }
+
+    @Test
+    public void aRiderIsOneThing() {
+        PostProcess p = run(named(Kind.MOTORCYCLE, 0.6f, 0.4f, 0.4f, 0.6f, 0.9f), named(Kind.PERSON, 0.8f, 0.43f, 0.3f, 0.57f, 0.8f),
+                named(Kind.PERSON, 0.7f, 0.58f, 0.3f, 0.7f, 0.9f));
+        assertEquals("the one beside it stays", 2, p.count);
+        assertSame(Kind.PERSON, p.kinds[0]);
+        assertEquals(0.58f, p.found[0].left, 0);
+        assertSame(Kind.MOTORCYCLE, p.kinds[1]);
+        assertEquals("as sure as its rider", 0.8f, p.found[1].score, 0);
+        p = run(named(Kind.CAR, 0.9f, 0.1f, 0.3f, 0.9f, 0.8f), named(Kind.PERSON, 0.6f, 0.4f, 0.4f, 0.5f, 0.8f));
+        assertEquals("a person before a car is never left out", 2, p.count);
+        p = run(named(Kind.BICYCLE, 0.9f, 0.4f, 0.4f, 0.6f, 0.6f), named(Kind.PERSON, 0.6f, 0.42f, 0.4f, 0.58f, 0.8f));
+        assertEquals("nor one before a bicycle", 2, p.count);
+    }
+
+    @Test
+    public void twoAnswersForOneThing() {
+        PostProcess p = run(named(Kind.MOTORCYCLE, 0.7f, 0.4f, 0.4f, 0.6f, 0.9f), named(Kind.CAR, 0.6f, 0.4f, 0.4f, 0.6f, 0.88f));
+        assertEquals(1, p.count);
+        assertSame(Kind.VEHICLE_OR_CYCLE, p.kinds[0]);
+        assertTrue("the careful side", p.kinds[0].vulnerable);
+        p = run(named(Kind.MOTORCYCLE, 0.95f, 0.4f, 0.4f, 0.6f, 0.9f), named(Kind.CAR, 0.5f, 0.4f, 0.4f, 0.6f, 0.88f));
+        assertEquals(1, p.count);
+        assertSame(Kind.MOTORCYCLE, p.kinds[0]);
+    }
+
+    @Test
+    public void somethingWithoutANameStandsAlone() {
+        PostProcess p = run(named(Kind.OBJECT, 0.9f, 0.4f, 0.4f, 0.6f, 0.9f), named(Kind.PERSON, 0.6f, 0.4f, 0.4f, 0.6f, 0.8f),
+                named(Kind.OBJECT, 0.8f, 0.1f, 0.4f, 0.2f, 0.9f));
+        assertEquals("not where a person is", 2, p.count);
+        assertSame(Kind.PERSON, p.kinds[0]);
+        assertSame(Kind.OBJECT, p.kinds[1]);
+    }
+
+    @Test
+    public void onlyThingsInTheWayStay() {
+        PostProcess p = run(named(Kind.OBJECT, 0.9f, 0.45f, 0.5f, 0.55f, 0.8f), named(Kind.OBJECT, 0.8f, 0, 0.5f, 0.05f, 0.8f),
+                named(Kind.OBJECT, 0.7f, 0.7f, 0.2f, 0.75f, 0.5f), named(Kind.PERSON, 0.7f, 0, 0.2f, 0.05f, 0.5f));
+        assertEquals(4, p.count);
+        InTheWay.keep(p, null, new Zone(0.5f, 0.8f, 0.3f));
+        assertEquals(2, p.count);
+        assertSame(Kind.PERSON, p.kinds[0]);
+        assertEquals(0.45f, p.found[1].left, 0);
+    }
+
+    @Test
+    public void inTheStripTheDistanceCounts() {
+        WideView rear = WideView.of(com.hadesvault.radar.core.source.Place.REAR);
+        PostProcess p = run(named(Kind.OBJECT, 0.9f, 0.45f, 0.4f, 0.55f, 0.8f), named(Kind.OBJECT, 0.8f, 0.45f, 0.1f, 0.55f, 0.38f),
+                named(Kind.OBJECT, 0.7f, 0.1f, 0.2f, 0.9f, 0.9f));
+        assertEquals(3, p.count);
+        InTheWay.keep(p, rear, null);
+        assertEquals("one is far away and one is a wall", 1, p.count);
+        assertEquals(0.8f, p.found[0].bottom, 0);
     }
 }

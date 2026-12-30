@@ -3,52 +3,88 @@
 
 """The class lists. Order matters: the numbers are in label files and in the trained weights."""
 
-# What the model answers. The first 13 are the names of Kind.java in radar-core; the app ignores names it does not know.
+# What the model answers: exactly the names of Kind.java in radar-core. The app ignores names that it does not know.
+# "vehicle", "animal", "road_sign" and "object" are plain words. They are real classes: for a tractor or a goat, and for
+# everything where a person who draws can say what kind of thing it is, but not which.
 MODEL_CLASSES = (
-    "person", "bicycle", "car", "motorcycle", "bus", "truck", "train", "dog", "cat", "cow", "elephant", "horse",
-    "sheep", "cone", "pole", "kerb")
+    "person", "bicycle", "motorcycle", "three_wheeler", "car", "van", "truck", "bus", "train", "vehicle",
+    "dog", "cat", "cow", "elephant", "horse", "sheep", "animal", "traffic_light", "stop_sign", "road_sign",
+    "cone", "pole", "kerb", "barrier", "pothole", "speed_hump", "object")
 
 # Drawn by people, but not an answer of the model of its own.
-THREE_WHEELER = "three_wheeler"  # trained as a car, reported separately
+SIGN_KINDS = ("sign_warning", "sign_order", "sign_direction")  # trained as road_sign until there are enough of each
 FACE = "face"                    # blurred, then forgotten
 PLATE = "plate"                  # blurred, then forgotten
-UNCLEAR = "unclear"              # painted over: nobody can tell what it is
-LABEL_CLASSES = MODEL_CLASSES + (THREE_WHEELER, FACE, PLATE, UNCLEAR)
+UNCLEAR = "unclear"              # painted over: nobody can even tell what kind of thing it is
+LABEL_CLASSES = MODEL_CLASSES + SIGN_KINDS + (FACE, PLATE, UNCLEAR)
 PRIVATE = (FACE, PLATE)
 
 VIEWS = ("front", "rear", "left", "right", "top", "inside")
 LIGHTS = ("day", "dusk", "night", "unknown")
 BANDS = ("0-5", "5-15", "15-40", "over_40", "unknown")
 
-# Same groups as in Kind.java: a truck called a car is still seen.
+# Same groups as in Kind.java: a truck called a car is still seen. Signs and low things have names of our own here.
 GROUPS = {
     "person": "person", "bicycle": "cycle", "motorcycle": "cycle",
-    "car": "vehicle", "bus": "vehicle", "truck": "vehicle", "train": "vehicle", THREE_WHEELER: "vehicle",
-    "dog": "animal", "cat": "animal", "cow": "animal", "elephant": "animal", "horse": "animal", "sheep": "animal",
-    "cone": "low", "pole": "low", "kerb": "low"}
+    **dict.fromkeys(("three_wheeler", "car", "van", "truck", "bus", "train", "vehicle"), "vehicle"),
+    **dict.fromkeys(("dog", "cat", "cow", "elephant", "horse", "sheep", "animal"), "animal"),
+    **dict.fromkeys(("traffic_light", "stop_sign", "road_sign", *SIGN_KINDS), "sign"),
+    **dict.fromkeys(("cone", "pole", "kerb", "barrier", "pothole", "speed_hump", "object"), "thing")}
+
+# The word for a thing whose kind is known, but not more.
+PLAIN = {"vehicle": "vehicle", "animal": "animal", "sign": "road_sign", "thing": "object"}
 
 # sizeFactor of Kind.java: the app multiplies the box size by it before it decides whether something is near.
-# Not listed: 1. A three-wheeler is a car for the app; cone, pole and kerb are not in Kind.java yet.
+# Not listed: 1.
 SIZE_FACTORS = {
-    "bus": 0.7, "truck": 0.7, "train": 0.7, "dog": 1.8, "cat": 2.5, "elephant": 0.6, "horse": 0.9, "sheep": 1.5}
+    "bus": 0.7, "truck": 0.7, "train": 0.7, "van": 0.9, "dog": 1.8, "cat": 2.5, "elephant": 0.6, "horse": 0.9, "sheep": 1.5,
+    "animal": 1.3}
 
-# Class numbers of the 80-class COCO weights that YOLOX publishes. Cone, pole and kerb are not in COCO.
+# Class numbers of the 80-class COCO weights that YOLOX publishes. What is missing here is not in COCO.
 COCO80 = {
-    "person": 0, "bicycle": 1, "car": 2, "motorcycle": 3, "bus": 5, "train": 6, "truck": 7, "cat": 15, "dog": 16,
-    "horse": 17, "sheep": 18, "cow": 19, "elephant": 20}
+    "person": 0, "bicycle": 1, "car": 2, "motorcycle": 3, "bus": 5, "train": 6, "truck": 7, "traffic_light": 9,
+    "stop_sign": 11, "cat": 15, "dog": 16, "horse": 17, "sheep": 18, "cow": 19, "elephant": 20}
+# More classes of COCO that say only the plain word: bird, bear, zebra, giraffe; fire hydrant, parking meter, bench,
+# suitcase, chair, potted plant. For suggestions, never without a person who looks.
+COCO_PLAIN = {**dict.fromkeys((14, 21, 22, 23), "animal"), **dict.fromkeys((10, 12, 13, 28, 56, 58), "object")}
+# Classes without COCO weights begin as a copy of what looks most like them. The others begin at zero.
+START_LIKE = {"three_wheeler": "car", "van": "car", "vehicle": "truck", "animal": "cow", "road_sign": "stop_sign"}
+
+# How many drawn boxes are needed roughly, see README.md. An estimate; the test report decides.
+ENOUGH = {
+    **dict.fromkeys(("person", "motorcycle", "three_wheeler", "car"), 1500),
+    **dict.fromkeys(("bicycle", "van", "truck", "bus", "dog", "cow"), 600),
+    **dict.fromkeys(("vehicle", "animal", "road_sign", "object", "traffic_light", "pole", "kerb", "barrier", "cone"), 400),
+    **dict.fromkeys(("pothole", "speed_hump"), 400),
+    **dict.fromkeys(("stop_sign", "train", "cat", "elephant", "horse", "sheep"), 300)}
+# With fewer in the training part, or from fewer sessions, a class gets no name of its own: it is trained as the plain word.
+FEWEST = 100
+FEWEST_SESSIONS = 5
 
 # Tag of the parked session -> classes of which at least one box is expected in the view of that side.
 TAG_CLASSES = {
-    "person": ("person",), "motorcycle": ("motorcycle",), "bicycle": ("bicycle",), "car_or_van": ("car", "truck"),
-    "three_wheeler": (THREE_WHEELER,), "dog_or_cow": ("dog", "cow"), "pole_or_cone": ("pole", "cone"),
-    "kerb": ("kerb",)}
-# Tags without a class: a wall is not detected, and a box is not a child.
-OTHER_TAGS = ("child_size_object", "wall", "nothing_near")
+    "person": ("person",), "motorcycle": ("motorcycle",), "bicycle": ("bicycle",),
+    "car_or_van": ("car", "van", "truck", "vehicle"), "three_wheeler": ("three_wheeler",),
+    "dog_or_cow": ("dog", "cow", "animal"), "pole_or_cone": ("pole", "cone", "object"), "kerb": ("kerb",),
+    "wall": ("barrier",)}
+# Tags without a class: a box is not a child.
+OTHER_TAGS = ("child_size_object", "nothing_near")
 TAG_VIEWS = {"front": "front", "back": "rear", "left": "left", "right": "right", "none": None}
 
 
 def model_class(name):
     """Class name that the model learns for a drawn class, or None when it learns nothing from it."""
-    if name == THREE_WHEELER:
-        return "car"
+    if name in SIGN_KINDS:
+        return "road_sign"
     return name if name in MODEL_CLASSES else None
+
+
+def plain(name):
+    """The plain word of its kind; persons and cycles have none, so they stay what they are."""
+    return PLAIN.get(GROUPS[name], name)
+
+
+def too_rare(boxes, sessions, fewest=FEWEST):
+    """@param boxes, sessions how many of each class are in the training part @return the classes that learn the plain word"""
+    return {c for c in MODEL_CLASSES if plain(c) != c
+            and (boxes.get(c, 0) < fewest or sessions.get(c, 0) < FEWEST_SESSIONS)}

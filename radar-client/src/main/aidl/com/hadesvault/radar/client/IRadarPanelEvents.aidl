@@ -21,4 +21,11 @@ oneway interface IRadarPanelEvents {
      * @param detection RadarContract.DETECTION_...
      */
     void onDetection(int detection) = 2;
+
+    /**
+     * Since version 4. Whether anything is chosen that Radar can watch. Comes before the first state and after each change.
+     *
+     * @param setUp RadarContract.SET_UP_...
+     */
+    void onSetUp(int setUp) = 3;
 }

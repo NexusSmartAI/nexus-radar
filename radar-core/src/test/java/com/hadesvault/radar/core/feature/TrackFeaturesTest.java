@@ -13,6 +13,7 @@ import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.detect.Track;
 import com.hadesvault.radar.core.detect.Tracker;
 import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.SourceConfig;
 
 import org.junit.Test;
 
@@ -290,5 +291,25 @@ public class TrackFeaturesTest {
         assertEquals(0, m.of("a", t, Tracker.KEEP_MS).speed(), 0);
         m.reset("a");
         assertFalse(m.of("a", t, Tracker.KEEP_MS).lasts(true, 9000, 0));
+    }
+
+    @Test
+    public void plainWordsCountLikeTheirGroup() {
+        assertEquals(closing(Kind.CAR, 50, 0.45f, 0), closing(Kind.VEHICLE, 50, 0.45f, 0));
+        assertEquals("it can be a motorcycle", closing(Kind.MOTORCYCLE, 50, 0.45f, 0), closing(Kind.VEHICLE_OR_CYCLE, 50, 0.45f, 0));
+        assertEquals(AlertLevel.WARNING, closing(Kind.ANIMAL, 50, 0.45f, 0));
+    }
+
+    @Test
+    public void signsAndThingsWithoutANameNeverWarn() {
+        for (Feature f : Features.create()) {
+            for (Kind k : new Kind[]{Kind.OBJECT, Kind.ROAD_SIGN, Kind.TRAFFIC_LIGHT, Kind.STOP_SIGN}) {
+                for (Place p : SourceConfig.RECORDER_PLACES) {
+                    Look l = new Look(f, p, 5);
+                    l.put(1, k, 0.3f, 0.3f, 0.7f, 0.95f).growth = 1.5f;
+                    for (int i = 0; i < 5; i++) assertEquals(f.id() + " " + k, AlertLevel.NONE, l.objects(400));
+                }
+            }
+        }
     }
 }

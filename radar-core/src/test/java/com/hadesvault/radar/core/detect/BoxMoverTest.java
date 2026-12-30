@@ -1,0 +1,82 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.hadesvault.radar.core.detect;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class BoxMoverTest {
+    private static final int W = 320, H = 180;
+    private final BoxMover mover = new BoxMover(W, H);
+
+    /** Quiet ground and one thing with a pattern. */
+    private static byte[] scene(int x, int y, int light) {
+        byte[] g = new byte[W * H];
+        for (int i = 0; i < g.length; i++) g[i] = (byte) (90 + (i % W * 7 + i / W * 3) % 5 + light);
+        for (int j = 0; j < 50; j++) {
+            for (int i = 0; i < 40; i++) {
+                int at = (y + j) * W + x + i;
+                if (x + i >= 0 && x + i < W && y + j < H) g[at] = (byte) (40 + (i / 7 * 53 + j / 9 * 97) % 160 + light);
+            }
+        }
+        return g;
+    }
+
+    private static Detection at(int x, int y) {
+        return PostProcessTest.d(PostProcessTest.CAR, 0.9f, (float) x / W, (float) y / H, (x + 40f) / W, (y + 50f) / H);
+    }
+
+    @Test
+    public void followsAThing() {
+        for (int[] go : new int[][]{{0, 0}, {5, 0}, {-11, 3}, {17, -8}, {-22, 14}, {1, 1}}) {
+            Detection d = at(100, 60);
+            mover.move(scene(100, 60, 0), scene(100 + go[0], 60 + go[1], 0), d);
+            assertEquals(go[0] + "", (100f + go[0]) / W, d.left, 0.5f / W);
+            assertEquals((60f + go[1]) / H, d.top, 0.5f / H);
+            assertEquals(40f / W, d.right - d.left, 0.001f);
+        }
+    }
+
+    @Test
+    public void staysWhenTheAnswerIsNotClear() {
+        Detection d = at(100, 60);
+        mover.move(scene(100, 60, 0), scene(200, 100, 0), d);
+        assertEquals("the thing is gone", 100f / W, d.left, 0.001f);
+        byte[] flat = new byte[W * H];
+        mover.move(flat, scene(110, 60, 0), d);
+        assertEquals("nothing to follow", 100f / W, d.left, 0.001f);
+        d = at(5, 5);
+        d.right = d.left + 0.001f;
+        mover.move(scene(5, 5, 0), scene(9, 5, 0), d);
+        assertEquals("too small", 5f / W, d.left, 0.001f);
+    }
+
+    @Test
+    public void nothingBreaksAtTheEdges() {
+        for (int x : new int[]{-10, 0, 275, 300}) {
+            Detection d = at(x, 125);
+            d.left = PostProcess.clamp(d.left);
+            d.right = PostProcess.clamp(d.right);
+            mover.move(scene(x, 125, 0), scene(x + 4, 129, 0), d);
+            assertTrue(d.left >= 0 && d.right <= 1 && d.bottom <= 1);
+        }
+    }
+
+    @Test
+    public void movesTheKnownObjects() {
+        Tracker t = new Tracker();
+        PostProcess p = new PostProcess();
+        p.run(new Detection[]{at(100, 60)}, 1, PostProcessTest.LABELS, 0.5f);
+        t.update(p, 0, 1000, 0.5f);
+        long seen = t.tracks[0].lastMs;
+        for (int i = 0; i < 5; i++) mover.move(scene(100 + i * 6, 60, 0), scene(106 + i * 6, 60, 0), t);
+        assertEquals(130f / W, t.tracks[0].left, 1f / W);
+        assertEquals("moving is not seeing", seen, t.tracks[0].lastMs);
+        assertFalse(t.count == 0);
+    }
+}

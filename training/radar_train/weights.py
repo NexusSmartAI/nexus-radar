@@ -7,7 +7,7 @@ import pickle
 
 import numpy as np
 
-from .classes import COCO80, MODEL_CLASSES
+from .classes import COCO80, MODEL_CLASSES, START_LIKE
 from .common import Problem, sha256
 
 PRIOR = 0.01
@@ -16,16 +16,18 @@ PRIOR = 0.01
 def pick(weight, bias):
     """
     @param weight 80 x N x 1 x 1 and @param bias 80, the last layer for the classes
-    @return the same for MODEL_CLASSES; classes that COCO does not have start at "very unlikely"
+    @return the same for MODEL_CLASSES; classes that COCO does not have start like a similar one, see
+            START_LIKE, or at "very unlikely"
     """
     if weight.shape[0] != 80 or bias.shape != (80,):
         raise Problem(f"These are not weights for 80 classes: {weight.shape}")
     w = np.zeros((len(MODEL_CLASSES), *weight.shape[1:]), dtype=weight.dtype)
     b = np.full(len(MODEL_CLASSES), -math.log((1 - PRIOR) / PRIOR), dtype=bias.dtype)
     for i, name in enumerate(MODEL_CLASSES):
-        if name in COCO80:
-            w[i] = weight[COCO80[name]]
-            b[i] = bias[COCO80[name]]
+        like = name if name in COCO80 else START_LIKE.get(name)
+        if like:
+            w[i] = weight[COCO80[like]]
+            b[i] = bias[COCO80[like]]
     return w, b
 
 

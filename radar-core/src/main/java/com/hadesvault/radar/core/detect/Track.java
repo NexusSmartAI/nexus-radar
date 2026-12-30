@@ -13,10 +13,16 @@ public final class Track {
     private static final float FOLLOW = 0.65f;
 
     public int id;
+    /** The word for it, voted over the looks. */
     public Kind kind;
     public float score;
     public float left, top, right, bottom;
+    /** Seen twice, or near and sure: only then an alert may be about it. */
     public boolean confirmed;
+    /** Sure enough to be drawn; that can be a look earlier than {@link #confirmed}. */
+    public boolean shown;
+    /** The picture at its place has changed, and nobody knows where it has gone. Until the detector sees it again. */
+    public boolean lost;
     /** Speed of getting bigger: 0.5 means about 50 % more side length in a second. Negative when it goes away. */
     public float growth;
     public AlertLevel level = AlertLevel.NONE;
@@ -26,17 +32,27 @@ public final class Track {
     public long lastMs;
     private float fast;
     private float slow;
+    /** Of the last look, see {@link Detection}. */
+    final int[] best = new int[Detection.BEST];
+    final float[] bestValues = new float[Detection.BEST];
+    private final Name name = new Name();
+    /** Group of the answers that gave the size of the box, and whether the last answer was of another one. */
+    private Kind.Group shape;
+    private boolean otherShape;
     public boolean matched;
 
     public void begin(int id, Kind kind, Detection d, long now) {
         this.id = id;
-        this.kind = kind;
+        this.kind = name.begin(kind);
+        best(d);
+        shape = kind.group;
+        otherShape = false;
         score = d.score;
         left = d.left;
         top = d.top;
         right = d.right;
         bottom = d.bottom;
-        confirmed = false;
+        confirmed = shown = lost = false;
         growth = 0;
         level = AlertLevel.NONE;
         hits = 1;
@@ -47,9 +63,25 @@ public final class Track {
     }
 
     public void follow(Kind kind, Detection d, long now) {
-        // The surer answer decides between, for example, car and truck.
-        if (d.score >= score) this.kind = kind;
+        this.kind = name.look(kind, d.notCar, d.notBig);
+        best(d);
         score += (d.score - score) * 0.5f;
+        hits++;
+        lost = false;
+        matched = true;
+        boolean other = shape != kind.group && !(kind.rolls() && (shape == Kind.Group.CYCLE || shape == Kind.Group.VEHICLE));
+        if (other && !otherShape) {
+            // The box of a rider is not the box of his motorcycle: only its place counts, else it would seem to grow.
+            otherShape = true;
+            shift(((d.left + d.right) - (left + right)) / 2 * FOLLOW, ((d.top + d.bottom) - (top + bottom)) / 2 * FOLLOW);
+            lastMs = now;
+            return;
+        }
+        otherShape = false;
+        if (other) {
+            shape = kind.group;
+            fast = slow = logSize(d);
+        }
         left += (d.left - left) * FOLLOW;
         top += (d.top - top) * FOLLOW;
         right += (d.right - right) * FOLLOW;
@@ -60,9 +92,20 @@ public final class Track {
         fast += (size - fast) * (1 - (float) Math.exp(-dt / FAST_S));
         slow += (size - slow) * (1 - (float) Math.exp(-dt / SLOW_S));
         growth = (fast - slow) / (SLOW_S - FAST_S);
-        hits++;
         lastMs = now;
-        matched = true;
+    }
+
+    private void best(Detection d) {
+        System.arraycopy(d.best, 0, best, 0, best.length);
+        System.arraycopy(d.bestValues, 0, bestValues, 0, bestValues.length);
+    }
+
+    /** It has moved with the picture since the last look. */
+    void shift(float dx, float dy) {
+        left = PostProcess.clamp(left + dx);
+        right = PostProcess.clamp(right + dx);
+        top = PostProcess.clamp(top + dy);
+        bottom = PostProcess.clamp(bottom + dy);
     }
 
     /** Features raise it; the highest one is drawn. */

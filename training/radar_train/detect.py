@@ -7,7 +7,7 @@ import os
 import numpy as np
 from PIL import Image
 
-from .classes import COCO80, GROUPS, LABEL_CLASSES, MODEL_CLASSES
+from .classes import COCO80, COCO_PLAIN, GROUPS, LABEL_CLASSES, MODEL_CLASSES
 from .common import Problem, by_id, load_picture, need_name, read_lines, sha256, write_lines, write_text
 from .labels import format_boxes
 from .weights import load_model
@@ -20,51 +20,64 @@ MAX_BOXES = 32   # PostProcess.MAX of the app
 SAME = 0.55      # PostProcess.SAME of the app
 
 
+def pair(size):
+    """@param size one number for a square, or (width, height) @return (width, height)"""
+    return (size, size) if isinstance(size, int) else tuple(size)
+
+
 def to_input(image, size, keep_shape):
     """
-    @return float32 array 3 x size x size in the order blue, green, red, values 0 to 255, as YOLOX is trained,
+    @return float32 array 3 x height x width in the order blue, green, red, values 0 to 255, as YOLOX is trained,
             and the shares of width and height that the picture fills
     """
+    width, height = pair(size)
     if keep_shape:
-        r = min(size / image.width, size / image.height)
+        r = min(width / image.width, height / image.height)
         w, h = max(1, int(image.width * r)), max(1, int(image.height * r))
-        canvas = Image.new("RGB", (size, size), (114, 114, 114))
+        canvas = Image.new("RGB", (width, height), (114, 114, 114))
         canvas.paste(image.resize((w, h), Image.Resampling.BILINEAR), (0, 0))
     else:
-        w = h = size
-        canvas = image if image.size == (size, size) else image.resize((size, size), Image.Resampling.BILINEAR)
+        w, h = width, height
+        canvas = image if image.size == (w, h) else image.resize((w, h), Image.Resampling.BILINEAR)
     pixels = np.asarray(canvas, dtype=np.float32)[:, :, ::-1]
-    return np.ascontiguousarray(pixels.transpose(2, 0, 1)), (w / size, h / size)
+    return np.ascontiguousarray(pixels.transpose(2, 0, 1)), (w / width, h / height)
 
 
 def grid(size):
     """Column, row and stride of each output line, in the order of the YOLOX head."""
+    width, height = pair(size)
     parts = []
     for s in STRIDES:
-        n = size // s
-        ys, xs = np.mgrid[0:n, 0:n]
-        parts.append(np.stack([xs.ravel(), ys.ravel(), np.full(n * n, s)], axis=1))
+        ys, xs = np.mgrid[0:height // s, 0:width // s]
+        parts.append(np.stack([xs.ravel(), ys.ravel(), np.full(xs.size, s)], axis=1))
     return np.concatenate(parts).astype(np.float32)
 
 
-def decode(raw, size, filled=(1.0, 1.0)):
+def boxes_of(raw, size, filled=(1.0, 1.0)):
     """
     @param raw output of the head without decoding: x, y, log w, log h, object, one value per class (sigmoid done)
-    @return boxes as shares of the picture (left, top, right, bottom), score, class number
+    @return boxes as shares of the picture (left, top, right, bottom)
     """
-    raw = np.asarray(raw, dtype=np.float32)
     g = grid(size)
     if raw.ndim != 2 or raw.shape[0] != len(g) or raw.shape[1] < 6:
         raise Problem(f"The model gave an output of shape {raw.shape}; expected {len(g)} lines")
     if not np.isfinite(raw).all():
         raise Problem("The model gave values that are not numbers")
+    width, height = pair(size)
     centre = (raw[:, :2] + g[:, :2]) * g[:, 2:]
     side = np.exp(np.minimum(raw[:, 2:4], 10)) * g[:, 2:]
-    boxes = np.concatenate([centre - side / 2, centre + side / 2], axis=1) / size
-    boxes /= np.array([filled[0], filled[1]] * 2, dtype=np.float32)
+    boxes = np.concatenate([centre - side / 2, centre + side / 2], axis=1)
+    boxes /= np.array([width * filled[0], height * filled[1]] * 2, dtype=np.float32)
+    return np.clip(boxes, 0, 1)
+
+
+def decode(raw, size, filled=(1.0, 1.0)):
+    """@return boxes as in boxes_of, score, class number"""
+    raw = np.asarray(raw, dtype=np.float32)
+    boxes = boxes_of(raw, size, filled)
     classes = raw[:, 5:].argmax(axis=1)
     scores = raw[:, 4] * raw[np.arange(len(raw)), 5 + classes]
-    return np.clip(boxes, 0, 1), scores, classes
+    return boxes, scores, classes
 
 
 def overlap(a, b):
@@ -97,7 +110,7 @@ def select(boxes, scores, classes, names, min_score):
     return out
 
 
-COCO_NAMES = {number: name for name, number in COCO80.items()}
+COCO_NAMES = {**{number: name for name, number in COCO80.items()}, **COCO_PLAIN}
 OWN_NAMES = dict(enumerate(MODEL_CLASSES))
 
 
@@ -112,7 +125,7 @@ class TorchModel:
             raise Problem(f"{e.name} is not installed. See the guide, part 'PC for training'.") from None
         self.torch = torch
         exp = get_exp(None if exp_file is None else str(exp_file), exp_name)
-        self.size = size or exp.test_size[0]
+        self.size = size or tuple(exp.test_size[::-1])
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         model = exp.get_model()
         state = load_model(torch, checkpoint)
@@ -150,7 +163,7 @@ class OnnxModel:
 
 
 def prelabel(data, model, min_score=0.35):
-    """Step 3: suggestions from a model that knows the 80 COCO classes. A person corrects every one of them."""
+    """Step 4: suggestions from a model that knows the 80 COCO classes. A person corrects every one of them."""
     crops = by_id(read_lines(data / "crops.jsonl"), "crops.jsonl")
     count = 0
     for key in crops:

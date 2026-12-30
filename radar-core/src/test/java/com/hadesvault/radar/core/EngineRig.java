@@ -1,0 +1,146 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.hadesvault.radar.core;
+
+import com.hadesvault.radar.core.detect.Detection;
+import com.hadesvault.radar.core.detect.Detector;
+import com.hadesvault.radar.core.detect.PostProcessTest;
+import com.hadesvault.radar.core.feature.Alert;
+import com.hadesvault.radar.core.feature.Features;
+import com.hadesvault.radar.core.feature.Motion;
+import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.RawFrame;
+import com.hadesvault.radar.core.source.SourceConfig;
+import com.hadesvault.radar.core.source.SourceState;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.function.LongSupplier;
+
+/** The real engine with the four views of the recorder and a detector that sees one person, not near, in each, for tests of other packages. */
+public final class EngineRig {
+    public final List<String> faults = new ArrayList<>();
+    /** Times of the answers of each view. */
+    public final Map<Place, List<Long>> looks = new EnumMap<>(Place.class);
+    /** From the picture of a look to its answer. */
+    public long worstLookAge;
+    private final LongSupplier clock;
+    private final List<SourceConfig> views = new ArrayList<>();
+    private final Engine engine;
+
+    /** Every person is near from now on. */
+    public volatile boolean near;
+
+    /** @param looker the thread of the detector; the test decides how long a look takes */
+    public EngineRig(LongSupplier clock, Executor looker) {
+        this.clock = clock;
+        engine = new Engine(Runnable::run, looker, 8, clock, () -> -1, new Engine.Listener() {
+            @Override
+            public void onChange() {
+            }
+
+            @Override
+            public void onFault(String tag, Throwable t) {
+                faults.add(tag + (t == null ? "" : " " + t));
+            }
+
+            @Override
+            public void onLook(SourceConfig view, String way, long runMs, long takenMs, long now) {
+                looks.get(view.place).add(now);
+                worstLookAge = Math.max(worstLookAge, now - takenMs);
+            }
+        }, Features.create());
+        for (Place p : SourceConfig.RECORDER_PLACES) {
+            looks.put(p, Collections.synchronizedList(new ArrayList<>()));
+            SourceConfig c = SourceConfig.recorder(p);
+            c.checked = true;
+            views.add(c);
+        }
+        engine.sources(views);
+        engine.detector(PostProcessTest.LABELS, Person::new);
+    }
+
+    private final class Person implements Detector {
+        private int width = 480, height = 160;
+
+        @Override
+        public void shape(int width, int height) {
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public int inputWidth() {
+            return width;
+        }
+
+        @Override
+        public int inputHeight() {
+            return height;
+        }
+
+        @Override
+        public int detect(byte[] rgb, int width, int height, Detection[] out) {
+            if (near) out[0].set(PostProcessTest.PERSON, 0.9f, 0.4f, 0.2f, 0.6f, 0.9f);
+            else out[0].set(PostProcessTest.PERSON, 0.9f, 0.47f, 0.45f, 0.5f, 0.6f);
+            return 1;
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    public void state(SourceState now) {
+        for (SourceConfig c : views) engine.state(c.id, now);
+    }
+
+    public void picture(Place place, RawFrame frame) {
+        for (SourceConfig c : views) if (c.place == place) engine.offer(c.id, frame);
+    }
+
+    public void motion(Motion now) {
+        engine.motion(now);
+    }
+
+    public Alert alert() {
+        return engine.alert();
+    }
+
+    public void tick(boolean reversing) {
+        engine.reversing(reversing);
+        engine.tick();
+    }
+
+    /** As the surfaces ask it. @return how many views are shown as live now */
+    public int live() {
+        int n = 0;
+        for (SourceConfig c : views) {
+            if (new SourceView(c, engine.sourceState(c.id), engine.flow(c.id), Banner.WATCHING, engine.scene(c.id)).live()) n++;
+        }
+        return n;
+    }
+
+    /** Views with a person in them now. */
+    public int found() {
+        int n = 0;
+        for (SourceConfig c : views) if (engine.scene(c.id).count > 0) n++;
+        return n;
+    }
+
+    public boolean ready() {
+        return engine.state() == Engine.State.READY;
+    }
+
+    public int looks(Place p, long from, long to) {
+        int n = 0;
+        for (long t : looks.get(p)) if (t >= from && t < to) n++;
+        return n;
+    }
+}

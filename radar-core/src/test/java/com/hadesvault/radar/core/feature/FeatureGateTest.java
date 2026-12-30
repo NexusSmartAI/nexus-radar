@@ -161,4 +161,11 @@ public class FeatureGateTest {
                 FeatureGate.speed(FeatureId.CROSS_TRAFFIC, new Motion(5, Motion.Choice.NONE)));
         assertEquals(Float.NaN, new Motion(-1, Motion.Choice.NONE).kmh, 0);
     }
+
+    @Test
+    public void lowThingsNeedAModelThatKnowsThem() {
+        f.noLowThings = true;
+        assertEquals("NOT_POSSIBLE/NOT_BUILT", status(FeatureId.LOW_OBSTACLE));
+        assertEquals("WORKING/NONE", status(FeatureId.CLOSE_OBJECTS));
+    }
 }

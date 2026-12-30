@@ -20,7 +20,7 @@ public enum FeatureId {
     BLIND_SPOT(true, false, Thresholds.BESIDE_MIN, ANY, Place.LEFT, Place.RIGHT),
     LOW_OBSTACLE(true, true, 0, Thresholds.REVERSE_MAX, Place.OUTSIDE),
     MOVED_NEAR(false, false, 0, Thresholds.STANDING_MAX, Place.OUTSIDE),
-    LANE_LEAVING(false, false, Thresholds.LANE_MIN, ANY, Place.FRONT),
+    LANE_LEAVING(false, true, Thresholds.LANE_MIN, ANY, Place.FRONT),
     TOO_CLOSE(true, false, Thresholds.GAP_MIN, ANY, Place.FRONT),
     AHEAD_DROVE_OFF(true, false, 0, Thresholds.STANDING_MAX, Place.FRONT),
     TIRED_DRIVER(true, true, Thresholds.DRIVER_MIN, ANY, Place.INSIDE),

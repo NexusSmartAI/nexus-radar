@@ -1,3 +1,11 @@
+# Text has LF in the repository. The two start scripts of Gradle need the line ends of their own system.
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+
 # The checksums of these files must be right on every computer, so their line ends are never changed.
 models/assets/** -text
 models/MODEL_CARD.md -text

@@ -4,15 +4,12 @@
  */
 package com.hadesvault.radar.core.feature;
 
-import com.hadesvault.radar.core.detect.Kind;
-
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * The features that this version really has. All others are shown as "not in this version": the tired driver needs its
- * own face model, and low obstacles need classes that the detector does not know yet.
+ * own face model. Low obstacles also are shown so as long as the detector has no classes for them.
  */
 public final class Features {
     private Features() {
@@ -26,8 +23,7 @@ public final class Features {
         all.add(new ClosingIn());
         all.add(new DoorOpening());
         all.add(new BlindSpot());
-        Set<Kind> low = LowObstacle.known();
-        if (!low.isEmpty()) all.add(new LowObstacle(low));
+        all.add(new LowObstacle(LowObstacle.known()));
         all.add(new MovedNear());
         all.add(new LaneLeaving());
         all.add(new TooClose());

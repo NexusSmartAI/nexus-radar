@@ -1,12 +1,19 @@
-.tools/
+# Build
 .gradle/
 build/
+*.apk
+
+# This computer only
 local.properties
+.idea/
+*.iml
+*.log
+
+# Signing keys never belong here
 *.jks
 *.keystore
-*.apk
-.idea/
-*.log
+
+# Training: private pictures, results and Python
 dist/
 *.onnx.tmp
 training/data/

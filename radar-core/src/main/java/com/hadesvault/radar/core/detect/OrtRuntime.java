@@ -7,7 +7,6 @@ package com.hadesvault.radar.core.detect;
 import android.system.ErrnoException;
 import android.system.Os;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -34,8 +33,10 @@ final class OrtRuntime implements DetectorRuntime {
     static final String NAME = "onnxruntime";
     /** See "Disabling Telemetry" in the Privacy.md of ONNX Runtime. */
     static final String NO_REPORTS = "ORT_DISABLE_TELEMETRY";
-    /** The rest of the processor is for the pictures and for other apps. */
-    private static final int THREADS = 2;
+    /** Names of the free sizes in the file, see training/radar_train/free_shape.py. */
+    private static final String HEIGHT = "height", WIDTH = "width";
+    /** The network halves its picture five times. */
+    private static final int STEP = 32;
     private static final int MAX_SIDE = 1024;
     private static final float PADDING = 114;
 
@@ -45,25 +46,22 @@ final class OrtRuntime implements DetectorRuntime {
     }
 
     @Override
-    public Detector open(ModelFile.Assets assets, ModelFile model) throws DetectorException {
+    public Detector open(ModelFile.Assets assets, ModelFile model, Way way, int width, int height)
+            throws DetectorException {
+        if (!side(width) || !side(height)) throw new DetectorException("size");
         try {
             forbidReports();
             if (model.files.size() != 1) throw new DetectorException("one file expected");
-            byte[] bytes = read(assets, model.files.get(0));
+            // Memory outside of the Java heap, so the library reads it where it is.
+            ByteBuffer bytes = read(assets, model.files.get(0));
             OrtEnvironment env = OrtEnvironment.getEnvironment();
             env.setTelemetry(false);
             OrtSession session;
-            try (OrtSession.SessionOptions o = new OrtSession.SessionOptions()) {
-                o.setIntraOpNumThreads(THREADS);
-                o.setInterOpNumThreads(1);
-                o.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL);
-                // Waiting threads sleep instead of using up the processor.
-                o.addConfigEntry("session.intra_op.allow_spinning", "0");
-                // Without any other provider everything runs on the processor. NNAPI drivers of players are not trusted.
+            try (OrtSession.SessionOptions o = options(way, width, height)) {
                 session = env.createSession(bytes, o);
             }
             try {
-                return new Yolox(env, session, model);
+                return new Yolox(env, session, model, way, width, height);
             } catch (OrtException | DetectorException | RuntimeException e) {
                 closeQuietly(session);
                 throw e;
@@ -71,6 +69,36 @@ final class OrtRuntime implements DetectorRuntime {
         } catch (OrtException | IOException e) {
             throw new DetectorException("open", e);
         }
+    }
+
+    private static OrtSession.SessionOptions options(Way way, int width, int height) throws OrtException {
+        OrtSession.SessionOptions o = new OrtSession.SessionOptions();
+        try {
+            // With fixed sizes the memory is planned once, and XNNPACK can take over the steps of the network at all.
+            o.setSymbolicDimensionValue(HEIGHT, height);
+            o.setSymbolicDimensionValue(WIDTH, width);
+            boolean own = way.kernels.equals(Way.XNNPACK);
+            // XNNPACK has threads of its own; two groups of threads would only disturb each other.
+            o.setIntraOpNumThreads(own ? 1 : way.threads);
+            o.setInterOpNumThreads(1);
+            o.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL);
+            o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+            o.setMemoryPatternOptimization(true);
+            // Waiting threads sleep instead of using up the processor.
+            o.addConfigEntry("session.intra_op.allow_spinning", "0");
+            // The weights get just the memory that they need, not a share of a pool that grows in big steps.
+            o.addConfigEntry("session.use_device_allocator_for_initializers", "1");
+            // Nothing else than the processor is used. NNAPI drivers of players are not trusted.
+            if (own) o.addXnnpack(Collections.singletonMap("intra_op_num_threads", String.valueOf(way.threads)));
+            return o;
+        } catch (OrtException | RuntimeException e) {
+            o.close();
+            throw e;
+        }
+    }
+
+    private static boolean side(long s) {
+        return s >= STEP && s <= MAX_SIDE && s % STEP == 0;
     }
 
     /** Must come before the first use of any class of the library. */
@@ -84,13 +112,22 @@ final class OrtRuntime implements DetectorRuntime {
         if (!"1".equals(System.getenv(NO_REPORTS))) throw new DetectorException("reports are not switched off");
     }
 
-    private static byte[] read(ModelFile.Assets assets, String path) throws IOException {
+    private static ByteBuffer read(ModelFile.Assets assets, String path) throws IOException {
+        byte[] part = new byte[64 * 1024];
+        int size = 0;
+        // The size is not known before for a compressed file, so it is read twice.
         try (InputStream in = assets.open(path)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] part = new byte[64 * 1024];
-            for (int n; (n = in.read(part)) > 0; ) out.write(part, 0, n);
-            return out.toByteArray();
+            for (int n; (n = in.read(part)) > 0; ) size += n;
         }
+        ByteBuffer out = ByteBuffer.allocateDirect(size);
+        try (InputStream in = assets.open(path)) {
+            for (int n; (n = in.read(part)) > 0; ) {
+                if (n > out.remaining()) throw new IOException("size has changed");
+                out.put(part, 0, n);
+            }
+        }
+        out.flip();
+        return out;
     }
 
     private static void closeQuietly(OrtSession s) {
@@ -104,6 +141,7 @@ final class OrtRuntime implements DetectorRuntime {
     /** Input: 1 x 3 x height x width, blue first, 0 to 255 without scaling, as this model was trained. */
     private static final class Yolox implements Detector {
         private final OrtSession session;
+        private final Way way;
         private final int width;
         private final int height;
         private final boolean keepsShape;
@@ -117,20 +155,23 @@ final class OrtRuntime implements DetectorRuntime {
         private final Map<String, OnnxTensor> outputs;
         private final float[] line;
 
-        Yolox(OrtEnvironment env, OrtSession session, ModelFile model) throws OrtException, DetectorException {
+        Yolox(OrtEnvironment env, OrtSession session, ModelFile model, Way way, int wantedWidth, int wantedHeight)
+                throws OrtException, DetectorException {
             this.session = session;
+            this.way = way;
             keepsShape = model.keepsShape;
             Map.Entry<String, NodeInfo> in = only(session.getInputInfo());
             Map.Entry<String, NodeInfo> out = only(session.getOutputInfo());
             long[] inShape = shape(in.getValue());
             long[] outShape = shape(out.getValue());
-            if (inShape.length != 4 || inShape[0] != 1 || inShape[1] != 3 || !side(inShape[2]) || !side(inShape[3])) {
+            if (inShape.length != 4 || inShape[0] != 1 || inShape[1] != 3 || !sizeFits(inShape, 2, wantedHeight) || !sizeFits(inShape, 3, wantedWidth)) {
                 throw new DetectorException("input shape");
             }
             height = (int) inShape[2];
             width = (int) inShape[3];
             int classes = model.labels.size();
-            output = new YoloxOutput(width, height, classes);
+            output = new YoloxOutput(width, height, model.labels);
+            if (outShape.length == 3 && outShape[1] < 0) outShape[1] = output.lines;
             if (!Arrays.equals(outShape, new long[]{1, output.lines, 5 + classes})) {
                 throw new DetectorException("output shape");
             }
@@ -159,8 +200,20 @@ final class OrtRuntime implements DetectorRuntime {
             return t.getShape();
         }
 
-        private static boolean side(long s) {
-            return s >= 32 && s <= MAX_SIDE && s % 32 == 0;
+        /** A free size gets the wanted value; a fixed one stays. */
+        private static boolean sizeFits(long[] shape, int at, int wanted) {
+            if (shape[at] < 0) shape[at] = wanted;
+            return side(shape[at]);
+        }
+
+        @Override
+        public String way() {
+            return way.toString();
+        }
+
+        @Override
+        public int threads() {
+            return way.threads;
         }
 
         @Override

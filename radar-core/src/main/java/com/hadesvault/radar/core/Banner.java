@@ -10,7 +10,7 @@ import com.hadesvault.radar.core.source.SourceState;
 /** The one state of a source that the driver is told. Plain features can work also with NOT_AVAILABLE. */
 public enum Banner {
     OPENING, RESTING, NO_CAMERA, CAMERA_IN_USE, CAMERA_LOST, CAMERA_LIMIT, CAMERA_PAUSED, CAMERA_BLOCKED, CAMERA_FAILED,
-    CAMERA_STOPPED, SCREEN_AWAY, ASK_SCREEN, SCREEN_TAKEN, SOURCE_UNAVAILABLE, NOT_AVAILABLE,
+    CAMERA_STOPPED, CAMERA_GUARDED, NO_STICK, NOT_RECORDING, SCREEN_AWAY, ASK_SCREEN, SCREEN_TAKEN, SOURCE_UNAVAILABLE, NOT_AVAILABLE,
     DETECTION_OFF, STARTING, STOPPED, TOO_SLOW, WATCHING, NOTICE, WARNING, DANGER;
 
     /** @param detector null when this build cannot detect anything */
@@ -25,6 +25,9 @@ public enum Banner {
             case PAUSED: return CAMERA_PAUSED;
             case BLOCKED: return CAMERA_BLOCKED;
             case FAILED: return CAMERA_FAILED;
+            case GUARDED: return CAMERA_GUARDED;
+            case NO_STICK: return NO_STICK;
+            case NOT_RECORDING: return NOT_RECORDING;
             case NOT_SHOWN: return SCREEN_AWAY;
             case NEEDS_CONSENT: return ASK_SCREEN;
             case SCREEN_TAKEN: return SCREEN_TAKEN;

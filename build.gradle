@@ -1,11 +1,14 @@
 plugins {
     // The same artifact also holds the library plugin, so the modules use it without a version.
-    id "com.android.application" version "8.7.3" apply false
+    alias libs.plugins.android.application apply false
 }
 
 // Optional separate output folder, so that several builds can run side by side:
-//   -PradarBuildDir=.tools/tmp/<task>/build
-def otherBuildDir = providers.gradleProperty("radarBuildDir").orNull
+//   -PradarBuildDir=build/<task>
+// A build that includes this project (a launcher) names a folder of its own with gradle.ext.radarBuildDir in its
+// settings.gradle. Its lock does not cover this folder: two builds that write here at the same time break each other.
+def otherBuildDir = gradle.parent?.ext?.has("radarBuildDir") ? gradle.parent.ext.radarBuildDir
+        : providers.gradleProperty("radarBuildDir").orNull
 if (otherBuildDir != null) {
     allprojects {
         layout.buildDirectory = new File(rootProject.file(otherBuildDir), it.name)
@@ -33,7 +36,7 @@ def common = { project ->
         }
     }
     project.dependencies {
-        testImplementation "junit:junit:4.13.2"
+        testImplementation libs.junit
     }
 }
 // Building an AAR runs the lint tool only to collect support annotations. We have none, so offline an empty list is enough.

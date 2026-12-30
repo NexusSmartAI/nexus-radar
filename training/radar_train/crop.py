@@ -134,9 +134,17 @@ def outdated(data, crops):
     """
     path = data / "crops.jsonl"
     before = by_id(read_lines(path), "crops.jsonl") if path.exists() else {}
+    before = {k: c for k, c in before.items() if not c.get("video")}
     now = {c["id"]: c for c in crops}
     return [key for key in listed(data) if (key in before or key in now)
             and (key not in before or key not in now or before[key].get("cut") != now[key]["cut"])]
+
+
+def _from_videos(data):
+    """What the step moments has cut. It is not made again here, so it stays."""
+    path = data / "crops.jsonl"
+    before = by_id(read_lines(path), "crops.jsonl") if path.exists() else {}
+    return {k: c for k, c in before.items() if c.get("video")}
 
 
 def run(data, views, drop_labels=False):
@@ -154,14 +162,15 @@ def run(data, views, drop_labels=False):
             drop(data, old_labels)
         folder = data / "crops"
         folder.mkdir(exist_ok=True)
+        from_videos = _from_videos(data)
         names = {f"{c['id']}.jpg" for c in out}
         for name in names:
             (new / name).replace(folder / name)
         # Views from an earlier, wrong views.json must not stay.
         for old in folder.glob("*.jpg"):
-            if old.name not in names:
+            if old.name not in names and old.stem not in from_videos:
                 old.unlink()
-        write_lines(data / "crops.jsonl", out)
+        write_lines(data / "crops.jsonl", out + list(from_videos.values()))
     finally:
         shutil.rmtree(new, ignore_errors=True)
     return {"views": len(out), "pictures_without_layout": no_layout,

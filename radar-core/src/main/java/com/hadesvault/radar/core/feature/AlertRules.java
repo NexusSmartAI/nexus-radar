@@ -14,7 +14,7 @@ public final class AlertRules {
     }
 
     public static AlertLevel level(Track t, Zone zone) {
-        if (!t.confirmed) return AlertLevel.NONE;
+        if (!t.confirmed || !t.kind.moves()) return AlertLevel.NONE;
         float size = Math.max(t.height(), 0.75f * t.width()) * t.kind.sizeFactor;
         int near = size >= Thresholds.BIG ? 2 : size >= Thresholds.MEDIUM ? 1 : 0;
         int growing = t.growth >= Thresholds.FAST_GROWTH ? 2 : t.growth >= Thresholds.SLOW_GROWTH ? 1 : 0;

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A vehicle; nobody knows which one. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="52" android:viewportHeight="52">
+    <group android:translateX="2" android:translateY="2">
+        <path android:fillColor="#F7F9FA" android:strokeColor="#F7F9FA" android:strokeWidth="3" android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M4,33 V20 C4,15 7,12 12,12 H36 C41,12 44,15 44,20 V33 C44,34.4 43.2,35 42,35 H6 C4.8,35 4,34.4 4,33 Z M8,35 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z M30,35 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z" />
+        <path android:fillColor="#7E8F9B"
+            android:pathData="M4,33 V20 C4,15 7,12 12,12 H36 C41,12 44,15 44,20 V33 C44,34.4 43.2,35 42,35 H6 C4.8,35 4,34.4 4,33 Z" />
+        <path android:fillColor="#2B3238"
+            android:pathData="M8,35 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z" />
+        <path android:fillColor="#2B3238"
+            android:pathData="M30,35 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z" />
+        <path android:fillColor="#BFE3F5"
+            android:pathData="M9,17 H39 V23 H9 Z" />
+        <path android:fillColor="#C9D1D6"
+            android:pathData="M10.8,35 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 Z" />
+        <path android:fillColor="#C9D1D6"
+            android:pathData="M32.8,35 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 Z" />
+    </group>
+</vector>

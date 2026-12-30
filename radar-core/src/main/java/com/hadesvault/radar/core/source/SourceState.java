@@ -24,11 +24,17 @@ public enum SourceState {
     FAILED,
     /** Screen part: the fixed place looks different, so something else than the 360 picture is shown. Comes back by itself. */
     NOT_SHOWN,
+    /** Recorder: no USB stick or memory card is in. Comes back by itself, like the next one. */
+    NO_STICK,
+    /** Recorder: a stick is in, but no video grows on it. */
+    NOT_RECORDING,
+    /** Camera: never opened on this player, because its own 360 app needs them, see CameraGuard. */
+    GUARDED,
     /** Screen part: Android has to ask the user first. */
     NEEDS_CONSENT,
     /** Screen part: another app reads the screen now, or the user has ended it. Android 9 lets only one app do it. */
     SCREEN_TAKEN,
-    /** This version cannot use this kind of source. */
+    /** This version of Radar or of Android cannot use this kind of source. */
     UNAVAILABLE;
 
     /**

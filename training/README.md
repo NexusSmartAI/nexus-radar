@@ -25,6 +25,34 @@ YOLOX from its source (`git clone https://github.com/Megvii-BaseDetection/YOLOX`
 and `requirements-train.txt`.
 A graphics card with 6 GB should do for YOLOX-Nano; if memory runs out, use a smaller `--batch`.
 
+## The short way, with videos of the player's recorder
+```
+python -m radar_train moments --videos E:/nexus-trial-videos --log nexus-trial-*.zip --trial car1 --each 60
+python -m radar_train suggest
+python -m radar_train start-labels
+python -m radar_train next --count 100
+labelImg data/next data/labels/classes.txt data/labels
+```
+This works on Windows too: the program itself looks for the files of a pattern like `nexus-trial-*.zip`. ZIP files without notes of Radar are named in `files_without_notes` and left out.
+1. `moments` cuts out the pictures at which Radar was not sure, see step 2a. 2. `suggest` lets the model of the app look slowly and draw boxes.
+3. `next` puts the 100 most useful pictures that nobody has checked into one folder. 4. Correct them (step 5), write the names of the finished ones into
+`data/labels/checked.txt`, and call `next` again. `python -m radar_train count` says how many there are of each class and what is too rare.
+Then go on with step 6. Steps 2 and 3 are only for pictures of the screen from older editions of the recorder.
+
+## 2a. Pictures from videos
+- **Pink corners** in the pictures of `data/next` show what Radar was not sure of. They are only in these copies, not in the pictures for the training. Still draw all things, not only this one.
+- The rear view is mirrored, as in the app. Writing in it stands the wrong way round.
+- Give **all videos of a drive together**: a drive is known by its videos following each other within 5 minutes, and is one session for the split.
+- `--log` takes `radar-unsure.jsonl` or the ZIP files that hold it. Radar writes one short line when a thing stayed "vehicle", "animal" or "object"
+  (`plain`), changed its name (`renamed`) or vanished near the car (`gone`). There is no picture and no place in it.
+- The time fits: time in the name of the video plus time inside of it. For 13 videos of the first car this came out within 2 s of the time
+  at which the player had written the end of the file, on average 0.0 s; the stick itself counts only in steps of 2 s. In a line with `"exact":true` Radar has
+  used the same two times, so the picture is the one it saw. Without it three pictures are cut out, 1.5 s apart.
+- `--each 60`: also one picture of all four views each minute, unless nothing has moved. **The test part needs these.** Pictures from the notes alone show only
+  what the present model finds hard, so a result with them says nothing about a normal drive.
+- Each view becomes a straight strip, as in the app (`strip.py`, the same numbers as `WideView.java`), but three times as large, so that a person can see something.
+- Reading the videos takes the time: one hour of video in about 3 minutes.
+
 ## 2. Import
 Copy all ZIP files of one export (Settings, Trial, Save to USB) to the PC.
 ```
@@ -69,7 +97,28 @@ picture in the screen capture; then this way of collecting does not work on that
 If you correct an area after labelling, `crop` stops, because the boxes would no longer fit. With `--drop-labels` it goes on: the
 labels of the changed views are put aside in `data/labels.old-1`, and these views must be labelled again. The others stay.
 
-## 4. Suggest boxes [PC for training], can be left out
+## 4. Suggest boxes, can be left out
+```
+python -m radar_train suggest
+python -m radar_train start-labels
+```
+`suggest` works for strips and needs no training PC. It runs the model of the app in six sizes and cuts, keeps what two runs agree on, and says "vehicle" or "animal"
+when it is torn. `data/suggested.jsonl` has the values. **These are suggestions, not labels**: only a picture that a person has put into `checked.txt` is used.
+The model has never seen the word three-wheeler, van, pole, kerb or most signs: these must be drawn or renamed by hand each time. It also draws things that are not there.
+
+Measured with the first car. Reference: one look by eye at the strips, so the numbers are about right, not exact.
+
+| | First rules | Rules now |
+|---|---|---|
+| Boxes that are wrong or double, for 100 views (144 views looked at) | about 140 | about 60 |
+| 77 views of a three-wheeler: something is drawn around it | 65 | 58 |
+| 42 views of a van: something is drawn around it | 40 | 40 |
+
+- The rules now leave out most walls and gates. The price: a thing so near that it fills the view, such as a bus beside the car, often gets no box. **Look for these yourself.**
+- None of the 58 was called three-wheeler: 21 were "object", 18 "truck", 9 "bus", 5 "vehicle", 4 "car", 1 "motorcycle". A van was called truck, car or bus in 35 of 40. **Check the name of each box.**
+- 872 strips took about 5 minutes with 12 processes.
+
+With a bigger model, also for other pictures **[PC for training]**:
 ```
 python -m radar_train prelabel --weights yolox_x.pth --model yolox-x
 python -m radar_train start-labels
@@ -84,14 +133,22 @@ labelImg data/crops data/labels/classes.txt data/labels
 - Draw every object of the list, also partly hidden ones, tightly around what is visible.
 - `face` and `plate`: draw **all** that can be read or recognised. The program cannot find plates by itself, and in the view from
   above it cannot find heads.
-- `three_wheeler`: trained as a car, but reported separately. `kerb`: only a clear kerb stone edge near the car.
-- `unclear`: when you cannot tell what it is. It is painted over in training and test.
+- **Not sure? Take the plain word.** `vehicle`: something that drives, but which? Also tractors, hand tractors, diggers. `animal`: also goat, buffalo, monkey, peacock.
+  `object`: something in the way without a class of its own. `road_sign`: each sign except a stop sign. A wrong exact name does more harm than a plain word.
+- But take the exact name when you know it. A car called `vehicle` teaches the model to be unsure about cars.
+- `three_wheeler` has a class of its own now. `van`: a box on wheels for people or goods up to the size of a Hiace. `truck`: lorries of each size, also small ones with an open
+  back. A car with an open back is a `truck` too. A rider and the motorcycle are two boxes: `person` and `motorcycle`.
+- `sign_warning`, `sign_order`, `sign_direction`: draw them if you like. They are trained as `road_sign` until there are 400 of each.
+- `kerb`: only a clear kerb stone edge near the car. `barrier`: wall, fence, rail or gate near the car, only the part that could be hit. `pole`: also posts and thin trees at the road.
+  `pothole`: also broken road. `speed_hump`: the whole hump. `traffic_light`: the box with the lamps.
+- `unclear`: when you cannot even tell which plain word fits. It is painted over in training and test.
 - Nothing there: the label file must exist and be empty. Such pictures matter, they prevent false alarms.
 - **Your own car is not an object.** Its drawing in the view from above is not one either.
 - After a picture is right, add its name without `.jpg` as a line to `data/labels/checked.txt`. Only these pictures are used.
 ```
 python -m radar_train check-labels
 ```
+If labelImg stops with a `TypeError`, it does not fit this Python; run it with Python 3.9, or take another tool that writes YOLO text files with this class list.
 `FAULT` must be repaired. `LOOK` means that a tag from the car and the boxes do not fit; look again, either may be wrong.
 
 ## 6. Blur, split, prepare
@@ -104,18 +161,55 @@ python -m radar_train prepare
   it after each change of the labels; `prepare` insists on it.
 - `split` shares out whole sessions, about 70 % training, 10 % validation, 20 % test, and tries to have each class, view and light everywhere.
   At least 3 sessions are needed. Later sessions are added; earlier ones never change place. Collect what is in `not_in_test`.
-- `prepare` stretches each view to 416x416, and `package` writes `fit=stretch`, so that the app does the same. (The published model in the app is used
-  with `fit=letterbox`, because it was trained in that way.)
+- `prepare` makes strips of 480x160, exactly what the app gives to the network. `--form stretch` is for views from the screen: 416x416, stretched.
+  `package` writes `fit=stretch`. One model learns one form. (The published model in the app has `fit=letterbox`, because it was trained in that way.)
+- A class with fewer than 100 boxes in the training part, or from fewer than 5 drives, is **trained as its plain word** (`van` as `vehicle`, `cat` as `animal`, `pothole` as
+  `object`). `prepare` names these classes; `--fewest` changes the number. So the model does not guess a name that it has hardly seen.
 
-How much is enough? A first estimate: 2000 checked pictures of 20 sessions, with 300 objects for each important class, a third at night.
-A model of one car and one street works for that car and that street only.
+## How many examples
+Boxes that a person has checked, estimated. Only the test report decides.
+
+| Class | About | Why |
+|---|---|---|
+| person, motorcycle, three_wheeler, car | 1500 each | They matter most and look different from each side, near and far, by day and night. Three-wheelers are not in the start weights |
+| bicycle, van, truck, bus, dog, cow | 600 each | The start weights know most of them; vans and lorries differ here from the ones they know |
+| vehicle, animal, road_sign, object, traffic_light, cone, pole, kerb, barrier, pothole, speed_hump | 400 each | Few forms, or new to the network. Poles, kerbs and walls are on nearly each picture, so this is quick; potholes and humps are flat and hard to see, so this is the least |
+| stop_sign, train, cat, elephant, horse, sheep | 300 each | Rare here. Until then they stay `road_sign`, `vehicle` or `animal` |
+
+- From at least 10 drives for each class, better 20, a third of it at dusk or night, some with rain. A hundred boxes of the same parked lorry count as one.
+### What the first videos hold
+26 files, a bit more than an hour, one car, one day; a moment every 8 s while something moved. 190 of the 218 moments were looked at by eye, all four views together.
+About 45 of them are parked, without traffic, and 26 are one stop at the roadside. Each thing is counted once for each moment, so a parked one counts many times.
+
+| Seen | Times | Remark |
+|---|---|---|
+| three-wheeler | about 110 | 26 of them are one and the same, parked behind the car |
+| van | about 55 | |
+| lorry, also small ones | about 45 | one container lorry in 5 moments |
+| bus | about 50 | |
+| dog | 9 | about 4 dogs; 6 times the same one |
+| bicycle | 6 | |
+| traffic sign | about 8 | mostly yellow warning signs, small; no sure stop sign |
+| traffic light | 7 | all at one crossing |
+| cow, cat, elephant, horse, sheep, train, cone, speed hump | 0 | |
+
+Cars, persons and motorcycles are plenty. **Too rare now:** all animals, signs, traffic lights, bicycles, cones, potholes, speed humps, trains; and there is no drive at night.
+These would be trained as their plain word. **And all the traffic comes from one single drive**; the other four sessions are parked. For a name of its own a class needs 5 drives,
+and without other drives there is no honest test. So a training with these videos alone makes no sense, not even for three-wheelers.
+**To record next:** ten more drives on other roads, three or more of them after dark, some in rain, and roads with cows, dogs, road works and speed humps.
+
+- Together about 3000 checked pictures. Also 500 with nothing in them: they prevent false alarms.
+- A model of one car and one street works for that car and that street only.
+- Lanes are lines, not boxes: `python -m radar_train lanes` draws them on the front and rear strips into `data/lanes`, `lanes --check` counts them.
+  This is a task of its own. No model learns them yet; 300 pictures are enough to measure whether a way of finding lanes is right.
 
 ## 7. Train [PC for training]
 ```
 python -m radar_train start-weights --weights yolox_nano.pth
 python -m radar_train train --weights runs/start.pth
 ```
-`yolox_nano.pth` comes from the YOLOX releases page. `start-weights` keeps what it knows about our classes; cone, pole and kerb begin at zero.
+`yolox_nano.pth` comes from the YOLOX releases page. `start-weights` keeps what it knows about our classes. Three-wheeler and van begin as a copy of car, vehicle of truck,
+animal of cow, road_sign of stop sign; what is in no published class, such as cone, pole, kerb, pothole, begins at zero.
 With `--scratch` instead of `--weights` nothing published is used (see licences), but then far more pictures are needed.
 Settings are in `radar_nano.py`. The best model is `runs/radar_nano/best_ckpt.pth`.
 
@@ -125,10 +219,12 @@ python -m radar_train to-onnx --weights runs/radar_nano/best_ckpt.pth
 python -m radar_train predict --model runs/onnx/radar.onnx
 python -m radar_train report
 ```
-- `to-onnx` also compares the answers of both forms on validation pictures and stops if they differ.
+- `to-onnx` also makes the sizes of the file free, as the app needs it, and compares the answers of both forms on validation pictures and stops if they differ.
 - `start-weights` and `to-onnx` need torch 2.5 or later.
+- `free-shape --model a.onnx --out b.onnx` lets a finished file take pictures of each size, without any library. The published model in the app was changed with it.
 - `predict` tests the exported file with the library of the app, so exactly what the app will run.
 - `runs/report.md`: misses for each class, view, light and speed, with the rate that is still possible for so few objects.
+  "Only the plain word" (a lorry called vehicle) is counted apart from a wrong name.
   "Near" is counted as in the app: a dog counts as near with a smaller box than a person.
   `data/misses.txt` (private) lists the pictures with misses.
 
@@ -137,6 +233,7 @@ The report counts single pictures. The app follows objects over several pictures
 test part for improvements, it is no longer a fair test: collect new test sessions.
 
 ## 9. Put it into the app
+A class that was trained as its plain word also stands under this word in `labels.txt`, so the app does not believe that the model knows it.
 Copy `card.example.json` to `data/card.json` and fill in everything.
 ```
 python -m radar_train package --model runs/onnx/radar.onnx --facts data/card.json
@@ -153,9 +250,10 @@ Code of this folder: the licence of this repository. Nothing below is copied int
 | Used | For | Licence |
 |---|---|---|
 | Python, numpy, Pillow | all steps | PSF, BSD-3-Clause, MIT-CMU |
+| OpenCV | reading videos, `suggest`, `lanes`; also needed by YOLOX | Apache 2.0 |
 | PyTorch, torchvision | training | BSD-3-Clause |
 | YOLOX, code and published weights | training, suggestions | Apache 2.0 for the repository; nothing separate is stated for the weights |
-| OpenCV, pycocotools | needed by YOLOX | Apache 2.0, BSD-2-Clause |
+| pycocotools | needed by YOLOX | BSD-2-Clause |
 | onnx, ONNX Runtime | export; ONNX Runtime also in the app | Apache 2.0, MIT |
 | labelImg | drawing boxes | MIT |
 | COCO, only inside the published weights | start weights, suggestions | annotations CC BY 4.0; the pictures belong to their authors, under various Flickr licences |
@@ -167,10 +265,12 @@ Weights like these are widely used, but whether that is free of doubt is not set
 leave out `prelabel`, and write "none" for the start weights in the model card.
 
 ## What has been run
-- Run: all unit tests, with Python 3.12.10, numpy 2.4.6 and Pillow 12.2.0 on Windows, with drawn pictures and small made-up ZIP files.
+- Run: all unit tests, with Python 3.12.10, numpy 2.4.6, Pillow 12.2.0 and OpenCV 5.1.0 on Windows, with drawn pictures and small made-up ZIP files.
 - Run once: import up to `prepare` with ZIP files that the recorder's own code had written on a PC, with drawn pictures; and the import of such an
   export of 4 GB with 15000 pictures in four parts, about 2 minutes.
-- **Never run:** the import of an export from a car; `prelabel`, `start-weights`, `train`, `to-onnx`, `predict` with a real model, and `radar_nano.py`.
+- Run with real videos of one car (about an hour, 26 files): `moments --each`, `suggest`, `start-labels`, `next`, `count`. The notes of Radar were not there yet, so `moments --log`
+  has only run with made-up lines.
+- **Never run:** the window of `lanes`; labelImg; the import of an export from a car; `prelabel`, `start-weights`, `train`, `to-onnx`, `predict` with a real model, and `radar_nano.py`.
   torch, YOLOX and onnxruntime for Python were not installed. Only their plain mathematics is tested, and reading a checkpoint only with a stand-in for
   torch. Expect small repairs at the first run.
 - The numbers for training length, learning rate and amount of pictures are estimates.

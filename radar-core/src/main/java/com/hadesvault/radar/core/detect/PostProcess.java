@@ -4,13 +4,19 @@
  */
 package com.hadesvault.radar.core.detect;
 
-/** Cleans the raw answers: only known classes, sure enough, sane boxes, and one box for each object. */
+/** Cleans the raw answers: only known classes, sure enough, sane boxes, one box for each object, and a word for it that can be believed. */
 public final class PostProcess {
     public static final int MAX = 32;
     /** Most models give many boxes for one object, so far more are looked at than are kept. */
     public static final int MAX_RAW = 300;
     /** Two boxes of one group that share this much are the same object. */
     public static final float SAME = 0.55f;
+    /** Another group is as good an answer for the same box when it has at least this share of the score. */
+    private static final float AS_GOOD = 0.7f;
+    /** So much of a person is inside of the box of his two-wheeler. */
+    private static final float RIDES = 0.5f;
+    /** Something without a name is only of use where nothing else was found. */
+    private static final float APART = 0.3f;
     private static final float MIN_SIDE = 0.01f;
 
     /** The result of the last call, best score first. */
@@ -21,19 +27,52 @@ public final class PostProcess {
     private final Kind[] sortedKinds = new Kind[MAX_RAW];
     private int sortedCount;
 
-    /** Sorts references into {@link #found}; the raw objects stay owned by the caller. */
+    /** For a picture that was not made straight and is as wide as high. */
     public void run(Detection[] raw, int rawCount, LabelMap labels, float minScore) {
+        run(raw, rawCount, labels, minScore, null, 1);
+    }
+
+    /**
+     * Sorts references into {@link #found}; the raw objects stay owned by the caller.
+     *
+     * @param view   how the picture was made straight, or null
+     * @param aspect its width compared with its height
+     */
+    public void run(Detection[] raw, int rawCount, LabelMap labels, float minScore, WideView view, float aspect) {
         sortedCount = 0;
         int n = Math.max(0, Math.min(rawCount, raw.length));
         for (int i = 0; i < n; i++) {
             Detection d = raw[i];
-            Kind kind = labels.kind(d.label);
+            Kind kind = d.kind != null ? d.kind : labels.kind(d.label);
             // Written so that NaN fails.
             if (kind == null || !(d.score >= minScore && d.score <= 1.001f)) continue;
             if (!clean(d)) continue;
+            d.doubt = kind.doubt;
             insert(d, kind);
         }
-        removeDoubles();
+        count = 0;
+        removeDoubles(false);
+        removeRiders();
+        removeDoubles(true);
+        if (labels.knowsTheRoads) return;
+        for (int i = count - 1; i >= 0; i--) {
+            kinds[i] = SizeProof.check(kinds[i], found[i], view, aspect);
+            if (kinds[i] == null) remove(i);
+        }
+    }
+
+    public boolean has(Kind kind) {
+        for (int i = 0; i < count; i++) if (kinds[i] == kind) return true;
+        return false;
+    }
+
+    /** Leaves out one of {@link #found}; the order of the others stays. */
+    public void remove(int at) {
+        count--;
+        for (int i = at; i < count; i++) {
+            found[i] = found[i + 1];
+            kinds[i] = kinds[i + 1];
+        }
     }
 
     private static boolean clean(Detection d) {
@@ -59,23 +98,54 @@ public final class PostProcess {
         sortedCount = last + 1;
     }
 
-    private void removeDoubles() {
-        int kept = 0;
-        for (int i = 0; i < sortedCount && kept < MAX; i++) {
+    /** @param objects first all others, then those without a name */
+    private void removeDoubles(boolean objects) {
+        for (int i = 0; i < sortedCount && count < MAX; i++) {
+            Kind kind = sortedKinds[i];
+            if ((kind == Kind.OBJECT) != objects) continue;
             Detection d = sorted[i];
             boolean same = false;
-            for (int k = 0; k < kept && !same; k++) {
-                Detection o = found[k];
-                same = kinds[k].group == sortedKinds[i].group && overlap(d.left, d.top, d.right, d.bottom,
-                        o.left, o.top, o.right, o.bottom) > SAME;
-            }
-            if (!same) {
-                found[kept] = d;
-                kinds[kept] = sortedKinds[i];
-                kept++;
-            }
+            for (int k = 0; k < count && !same; k++) same = objects ? overlap(d, found[k]) > APART : same(k, kind, d);
+            if (same) continue;
+            found[count] = d;
+            kinds[count++] = kind;
         }
-        count = kept;
+    }
+
+    private boolean same(int k, Kind kind, Detection d) {
+        Kind known = kinds[k];
+        boolean mixed = known.rolls() && kind.rolls() && known.group != kind.group;
+        if (known.group != kind.group && !mixed || overlap(d, found[k]) <= SAME) return false;
+        // Two answers for one thing, both as good: nobody knows which one is right.
+        if (mixed && d.score >= AS_GOOD * found[k].score) kinds[k] = Kind.VEHICLE_OR_CYCLE;
+        return true;
+    }
+
+    /** A person on a two-wheeler is one thing with it. */
+    private void removeRiders() {
+        for (int i = count - 1; i >= 0; i--) {
+            boolean rides = false;
+            for (int k = 0; k < count && !rides && kinds[i] == Kind.PERSON; k++) {
+                rides = (kinds[k].group == Kind.Group.CYCLE || kinds[k] == Kind.VEHICLE_OR_CYCLE) && rides(found[i], found[k]);
+                // Or somebody who was surely seen would be lost with a two-wheeler that was not.
+                if (rides) found[k].score = Math.max(found[k].score, found[i].score);
+            }
+            if (rides) remove(i);
+        }
+    }
+
+    private static boolean rides(Detection person, Detection cycle) {
+        float middle = (person.left + person.right) / 2;
+        float w = Math.min(person.right, cycle.right) - Math.max(person.left, cycle.left);
+        float h = Math.min(person.bottom, cycle.bottom) - Math.max(person.top, cycle.top);
+        // Who stands before it reaches further down.
+        return middle > cycle.left && middle < cycle.right && w > 0 && h > 0
+                && person.bottom <= cycle.bottom + 0.1f * (cycle.bottom - cycle.top)
+                && w * h >= RIDES * (person.right - person.left) * (person.bottom - person.top);
+    }
+
+    private static float overlap(Detection a, Detection b) {
+        return overlap(a.left, a.top, a.right, a.bottom, b.left, b.top, b.right, b.bottom);
     }
 
     /** Shared area divided by the area of both together. */

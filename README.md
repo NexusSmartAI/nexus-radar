@@ -42,26 +42,33 @@ Only while parked.
 2. Open it with the file manager of the player, and allow that app to install others if Android asks.
 3. Play Protect may ask or warn, because the app does not come from the Play Store and Google does not know it. We cannot
    switch that off. Go on only if the file is from the page above and you trust it, or build the app yourself.
-4. Open **NexusRadar**, read the first notice, and set up your cameras under **Cameras**.
-5. Tap **Start** on **Live**. Then do the [reversing camera test](docs/TEST_ON_CAR.md#5-reversing-view-the-most-important-test)
+4. Open **NexusRadar**, read the first notice and tap **Agree and start**. On a player with its own 360 app and recorder that is
+   the only tap: after Android's questions Radar starts and reads the recorder's video from the USB stick. On other players the cameras come next: set them up.
+5. There tap **Start** on **Live**. Then do the [reversing camera test](docs/TEST_ON_CAR.md#5-reversing-view-the-most-important-test)
    before you drive.
 
 Every step in detail: [guide](docs/GUIDE.md).
 
-To build it yourself you need JDK 17, Gradle 8.11 and the Android SDK 35 with build-tools 34.0.0:
+To build it yourself you need JDK 17 and the Android SDK 35 with build-tools 34.0.0:
 
 ```sh
-gradle testDebugUnitTest
-gradle :radar-app:assembleDebug
+./gradlew testDebugUnitTest
+./gradlew :radar-app:assembleDebug
 ```
 
 The debug APK is in `radar-app/build/outputs/apk/debug`. More: [build and sign](docs/GUIDE.md#build-and-sign).
 
 <table align="center">
   <tr>
+    <td align="center" colspan="2">
+      <img src="docs/pictures/car-view.png" width="540" alt="Drawing: a car from above with four glowing cones. A person in front, a car on the left, a bicycle on the right and a car behind have dashed frames and symbols. The rear cone has an amber edge, because something moved there" />
+      <br /><i><b>The car from above</b>: the normal display</i>
+    </td>
+  </tr>
+  <tr>
     <td align="center" width="50%">
       <img src="docs/pictures/live-screen.svg" alt="Drawing of the Live screen: four camera pictures, and a warning that something moved behind the car" />
-      <i><b>Live</b>: the pictures, one alert at a time, and the tools</i>
+      <i><b>Live</b> with the camera pictures: one alert at a time, and the tools</i>
     </td>
     <td align="center" width="50%">
       <img src="docs/pictures/car-from-above.svg" alt="Drawing of a car from above with four cameras and the ground that each of them watches" />
@@ -76,18 +83,20 @@ The debug APK is in `radar-app/build/outputs/apk/debug`. More: [build and sign](
 
 Written, but so far tried only in tests on a PC. These work with ordinary image processing:
 
-- **Your cameras on one screen.** 1, 2 or 4 pictures, or the top view of a 360 system that already makes one.
+- **Your car from above**, with a cone of light for each live camera, and with what Radar noticed around it. The places are rough.
+- **Your cameras on one screen.** One large live picture with a box and a name for each found thing, or all of them side by side.
 - **Something moved near the car**, while you stand. It needs the speed from GPS, so it does not work without reception.
-- **Leaving the lane**, over 60 km/h. It needs GPS and a front picture without strong bending. It warns at lane changes
-  you want, too.
+- **Lines of your lane**, thin, on the front picture of the recorder, and, if you switch it on, a warning when you leave the lane over 60 km/h.
+  It needs GPS and good paint. It is silent with the turn signal only if the player tells Radar the signal.
 - **Camera trouble.** A lens that is dirty, covered or dazzled, a frozen picture, a lost camera.
 - **Three more places to see it.** A home screen widget, a small floating window, and a live panel inside launchers that
   support it.
 
 **Experimental**, because they need the detection model:
 
-- a symbol on each person, vehicle or animal that is found: walking person, bicycle, motorcycle, car, bus, truck, train, dog,
-  cat, cow, elephant, horse or sheep. A three-wheeler has none; it may be seen as a car or a truck
+- a symbol on each person, vehicle or animal that is found: walking person, bicycle, motorcycle, car, bus, lorry, train, dog,
+  cat, cow, elephant, horse or sheep. When it is not sure which one, the plain word Vehicle, Animal, Road sign or Object;
+  a three-wheeler is a Vehicle until a model is trained for it
 - people, animals and vehicles close to the car, and crossing traffic while reversing
 - a vehicle beside you, and traffic from behind before you open a door
 - the car ahead: it has driven off, you close in fast, or you are too close
@@ -100,6 +109,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
   never says that the way is clear.
 - **Private.** The app has no internet permission, and the build stops if a library brings one. Pictures are not recorded or saved. Another app gets them only if you
   allow it, or if you add the widget.
+- **Leaves the 360 app alone.** On a player with such an app Radar never opens a camera. It reads the video of the recorder instead.
 - **Reversing comes first.** Radar closes its cameras when it notices that another app uses one, and waits for your tap.
   It cannot notice every reversing view, so test yours.
 - **For any car.** No root, no Google services, no account and no advertising.
@@ -108,7 +118,7 @@ All features with their cameras and speeds: [feature table](docs/GUIDE.md#featur
 ## What you need
 
 - A car player or other device with Android 8.0 or newer.
-- At least one camera that Android gives to apps, or a 360 picture that is visible on the screen. Many players keep their
+- A recorder of the player that writes the four 360 views to a USB stick, or at least one camera that Android gives to apps, or a 360 picture that is visible on the screen. Many players keep their
   360 cameras for their own app. Radar can then try to read a part of the screen, but some players show that part as black.
 - GPS with reception. Without it, only the camera trouble notices, the pictures and the symbols work by themselves.
 

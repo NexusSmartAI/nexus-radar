@@ -8,6 +8,7 @@ import com.hadesvault.radar.core.feature.Thresholds;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -18,35 +19,73 @@ public class TrackerTest {
 
     private void see(long now, Detection... raw) {
         post.run(raw, raw.length, PostProcessTest.LABELS, 0.5f);
-        tracker.update(post, now, Tracker.KEEP_MS);
+        tracker.update(post, now, Tracker.KEEP_MS, 0.5f);
     }
 
     private static Detection person(float x, float size) {
         return PostProcessTest.d(PostProcessTest.PERSON, 0.8f, x - size / 4, 0.9f - size, x + size / 4, 0.9f);
     }
 
-    @Test
-    public void oneFalseFrameIsForgotten() {
-        see(0, person(0.5f, 0.5f));
-        assertFalse(tracker.tracks[0].confirmed);
-        see(100);
-        assertEquals(0, tracker.count);
-        see(200, person(0.5f, 0.5f));
-        assertFalse(tracker.tracks[0].confirmed);
+    private static Detection small(float score) {
+        Detection d = person(0.5f, 0.15f);
+        d.score = score;
+        return d;
     }
 
     @Test
-    public void confirmsAfterThreeHitsOrTwoSlowOnes() {
-        see(0, person(0.5f, 0.5f));
-        see(100, person(0.5f, 0.5f));
-        assertFalse(tracker.tracks[0].confirmed);
-        see(200, person(0.5f, 0.5f));
+    public void somethingUnsureNeedsASecondLook() {
+        see(0, small(0.9f));
+        assertFalse("small", tracker.tracks[0].confirmed);
+        see(150);
+        assertEquals("seen only once", 0, tracker.count);
+        see(300, small(0.9f));
+        see(450, small(0.9f));
         assertTrue(tracker.tracks[0].confirmed);
+        tracker.clear();
+        Detection near = person(0.5f, 0.5f);
+        near.score = Tracker.SURE - 0.04f;
+        see(600, near);
+        assertFalse("near, but the detector is not sure", tracker.tracks[0].confirmed);
+        assertTrue("drawn at once, but no alert", tracker.tracks[0].shown);
+        tracker.clear();
+        see(700, small(0.5f + Tracker.CLEAR / 2));
+        assertFalse("not clear enough", tracker.tracks[0].shown);
+        see(800, small(0.5f + Tracker.CLEAR / 2));
+        assertTrue(tracker.tracks[0].shown);
+    }
 
-        Tracker slow = new Tracker();
-        slow.update(post, 0, Tracker.KEEP_MS);
-        slow.update(post, 500, Tracker.KEEP_MS);
-        assertTrue(slow.tracks[0].confirmed);
+    @Test
+    public void somethingNearAndSureIsShownAtOnce() {
+        see(0, person(0.5f, 0.5f));
+        assertTrue(tracker.tracks[0].confirmed);
+        Detection train = person(0.5f, 0.6f);
+        train.label = PostProcessTest.TRAIN;
+        train.score = 0.79f;
+        tracker.clear();
+        see(100, train);
+        assertEquals("walls look like trains", 0, tracker.count);
+    }
+
+    /** A weak answer keeps a known object alive, but never starts one. */
+    @Test
+    public void weakAnswersOnlyConfirm() {
+        PostProcess weak = new PostProcess();
+        weak.run(new Detection[]{small(0.35f)}, 1, PostProcessTest.LABELS, 0.3f);
+        for (int i = 0; i < 5; i++) tracker.update(weak, i * 100, Tracker.KEEP_MS, 0.5f);
+        assertEquals(0, tracker.count);
+        see(600, small(0.6f));
+        see(700, small(0.6f));
+        for (int i = 0; i < 20; i++) tracker.update(weak, 800 + i * 100, Tracker.KEEP_MS, 0.5f);
+        assertEquals(1, tracker.count);
+        assertEquals(2700, tracker.tracks[0].lastMs);
+    }
+
+    @Test
+    public void withoutAnyLookEverythingIsForgotten() {
+        see(0, person(0.5f, 0.5f));
+        assertFalse(tracker.forget(1000, 1000));
+        assertTrue(tracker.forget(1001, 1000));
+        assertEquals(0, tracker.count);
     }
 
     @Test
@@ -68,13 +107,22 @@ public class TrackerTest {
         PostProcess one = new PostProcess();
         one.run(new Detection[]{person(0.5f, 0.5f)}, 1, PostProcessTest.LABELS, 0.5f);
         long keep = 1800 * 3 / 2;
-        tracker.update(one, 0, keep);
-        tracker.update(one, 1800, keep);
+        tracker.update(one, 0, keep, 0.5f);
+        tracker.update(one, 1800, keep, 0.5f);
         assertTrue(tracker.tracks[0].confirmed);
         PostProcess none = new PostProcess();
-        tracker.update(none, 3600, keep);
+        tracker.update(none, 3600, keep, 0.5f);
         assertEquals("one miss", 1, tracker.count);
-        tracker.update(none, 5400, keep);
+        tracker.tracks[0].lost = true;
+        tracker.update(none, 3601, keep, 0.5f);
+        assertEquals("one miss where the picture has changed", 0, tracker.count);
+        tracker.update(one, 0, keep, 0.5f);
+        tracker.tracks[0].lost = true;
+        tracker.update(one, 1800, keep, 0.5f);
+        assertFalse("seen again", tracker.tracks[0].lost);
+        tracker.update(none, 3600, keep, 0.5f);
+        assertEquals(1, tracker.count);
+        tracker.update(none, 5400, keep, 0.5f);
         assertEquals(0, tracker.count);
     }
 
@@ -97,12 +145,12 @@ public class TrackerTest {
 
     @Test
     public void anotherKindIsAnotherObject() {
-        see(0, person(0.5f, 0.5f));
+        see(0, small(0.6f));
         Detection car = person(0.5f, 0.5f);
         car.label = PostProcessTest.CAR;
         see(100, car);
         assertEquals(1, tracker.count);
-        assertEquals(Kind.CAR, tracker.tracks[0].kind);
+        assertEquals(Kind.VEHICLE, tracker.tracks[0].kind);
         assertEquals(1, tracker.tracks[0].hits);
     }
 
@@ -115,7 +163,7 @@ public class TrackerTest {
         for (int i = 0; i <= 25; i++) {
             Detection d = person(0.5f, i % 2 == 0 ? 0.4f : 0.42f); // Trembling box.
             post.run(new Detection[]{d}, 1, PostProcessTest.LABELS, 0.5f);
-            old.update(post, i * 100, Tracker.KEEP_MS);
+            old.update(post, i * 100, Tracker.KEEP_MS, 0.5f);
         }
         assertTrue(Math.abs(old.tracks[0].growth) < Thresholds.SLOW_GROWTH);
     }
@@ -123,9 +171,10 @@ public class TrackerTest {
     @Test
     public void forgetsEverythingAfterALongStop() {
         for (int i = 0; i < 4; i++) see(i * 100, person(0.5f, 0.4f));
+        int id = tracker.tracks[0].id;
         see(10_000, person(0.5f, 0.4f));
         assertEquals(1, tracker.count);
-        assertFalse(tracker.tracks[0].confirmed);
+        assertNotEquals("another object", id, tracker.tracks[0].id);
     }
 
     @Test
@@ -140,5 +189,48 @@ public class TrackerTest {
             see(round * 100, many);
             assertTrue(tracker.count <= Tracker.MAX);
         }
+    }
+
+    private static Detection named(Kind kind, float size) {
+        Detection d = person(0.5f, size);
+        d.label = -1;
+        d.kind = kind;
+        return d;
+    }
+
+    @Test
+    public void oneThingStaysOneAlsoWithAnotherName() {
+        see(0, named(Kind.MOTORCYCLE, 0.5f));
+        see(150, named(Kind.VEHICLE, 0.5f));
+        see(300, named(Kind.VEHICLE, 0.5f));
+        assertEquals(1, tracker.count);
+        assertEquals(3, tracker.tracks[0].hits);
+        assertEquals(Kind.VEHICLE_OR_CYCLE, tracker.tracks[0].kind);
+        see(450, named(Kind.PERSON, 0.5f), named(Kind.VEHICLE, 0.5f));
+        assertEquals("a person beside it is another one", 2, tracker.count);
+    }
+
+    /** The box of the rider alone is smaller. That is no movement. */
+    @Test
+    public void aRiderDoesNotSeemToGrow() {
+        for (int i = 0; i < 10; i++) see(i * 150, named(i % 3 == 2 ? Kind.PERSON : Kind.MOTORCYCLE, i % 3 == 2 ? 0.42f : 0.5f));
+        assertEquals(1, tracker.count);
+        assertEquals(Kind.MOTORCYCLE, tracker.tracks[0].kind);
+        assertEquals(0, tracker.tracks[0].growth, 0.02f);
+    }
+
+    @Test
+    public void somethingWithoutANameIsNeverSureAtOnce() {
+        Detection weak = named(Kind.OBJECT, 0.5f);
+        weak.score = 0.55f;
+        see(0, weak);
+        assertEquals("a person with this score would be there", 0, tracker.count);
+        see(0, named(Kind.OBJECT, 0.5f));
+        assertEquals(1, tracker.count);
+        assertFalse(tracker.tracks[0].confirmed);
+        see(150, named(Kind.OBJECT, 0.5f));
+        see(300, named(Kind.PERSON, 0.5f));
+        assertEquals(1, tracker.count);
+        assertEquals("now it has one", Kind.PERSON, tracker.tracks[0].kind);
     }
 }

@@ -14,8 +14,9 @@ import java.util.Set;
 
 /**
  * Decides which cameras are open. It opens them one after the other and so measures how many this player can open at the
- * same time; when these are fewer than wanted, they take turns. When another app uses a camera, all are given up at once
- * and opened again only after a tap, because that app may be the factory reversing view. No Android here; one thread only.
+ * same time; when these are fewer than wanted, they take turns. When another app uses a camera, all are given up at once,
+ * because that app may be the factory reversing view. They are opened again after a tap, or some seconds after the player has
+ * said that the car does not drive backwards. No Android here; one thread only.
  */
 final class CameraPlan {
     interface Act {
@@ -47,8 +48,14 @@ final class CameraPlan {
     static final long PUSHED_MS = 2000;
     /** Time for the news that another app has a camera now. */
     static final long DOUBT_MS = 500;
+    /**
+     * Until cameras are opened without a tap after the car has driven backwards. While another app uses a camera, the player
+     * must also say for so long that the car does not drive backwards.
+     */
+    static final long FORWARD_MS = 5000;
     private static final long AGAIN_MS = 1000;
     private static final int ALL = Integer.MAX_VALUE;
+    private static final long NEVER = -1;
 
     private enum Phase { WAITING, OPENING, NO_PICTURE_YET, OPEN, CLOSING, DOUBT, ENDED }
 
@@ -100,10 +107,23 @@ final class CameraPlan {
     /** The smallest limit that is real: a camera that failed beside so many others has worked in its turn. */
     private int proven = ALL;
     private int cap = ALL;
-    /** Another app took a camera, or we gave ours up for it. Only a tap ends this. */
+    /** Another app took a camera, or we gave ours up for it. A tap ends this, or the news that the car goes forward. */
     private boolean yielded;
+    /** One of our own cameras was taken or refused. Then only a tap goes on. */
+    private boolean robbed;
+    /** The cameras of other apps for which ours were given up the last time. */
+    private final Set<String> gaveUpFor = new HashSet<>();
+    /** The camera that the app around Radar shows itself, or null. It is no other app. */
+    private String own;
     /** Started with the car and not by a tap: nobody has seen yet whether the reversing view is on the screen. */
     private boolean alone;
+    /** The same until the first camera is opened: Radar does not start while the car drives backwards. */
+    private boolean notBegun;
+    private long backUntil = Long.MIN_VALUE;
+    /** Since when the player says that the car does not drive backwards, or NEVER. */
+    private long forwardSince = NEVER;
+    /** Since when another app keeps ours closed, or NEVER. */
+    private long pausedSince = NEVER;
     private String lastOpened;
     private long lastOpenedMs;
     private long lastClosedMs = Long.MIN_VALUE / 2;
@@ -177,18 +197,57 @@ final class CameraPlan {
      */
     void startsAlone() {
         alone = true;
+        notBegun = true;
         before.clear();
+    }
+
+    /** What the player says about the car, before each step. */
+    void reversing(Reversing now, long ms) {
+        if (now == Reversing.YES) backUntil = ms + FORWARD_MS;
+        if (now != Reversing.NO) forwardSince = NEVER;
+        else if (forwardSince == NEVER) forwardSince = ms;
+    }
+
+    /**
+     * The app around Radar opens this camera itself, or has let it go (null). It says so before it opens it; when the word
+     * comes late all the same, what was given up for this camera comes back.
+     */
+    void own(String id, long now) {
+        if (id == null ? own == null : id.equals(own)) return;
+        if (own != null && busy.contains(own)) {
+            touch(own, now); // It may still be closing.
+            releasing.add(own);
+        }
+        own = id;
+        if (yielded && !robbed && gaveUpFor.size() == 1 && gaveUpFor.contains(id)) {
+            yielded = false;
+            gaveUpFor.clear();
+        }
+        step(now);
     }
 
     /** Another app has taken a camera, or uses one since Radar has started. It may be the factory reversing view. */
     boolean otherApp(long now) {
-        return yielded || otherAppCame(now);
+        return yielded || notBegun && now < backUntil || otherAppCame(now);
     }
 
     private void tapped() {
+        goOn();
+        robbed = false;
+    }
+
+    /** What the other apps hold now is no reversing view. */
+    private void goOn() {
         alone = false;
+        notBegun = false;
         yielded = false;
+        gaveUpFor.clear();
         before.addAll(busy);
+    }
+
+    /** Without a tap, and only when the player says it clearly. Its word may come later than the news about the camera. */
+    private boolean goesForward(long now) {
+        return !robbed && forwardSince != NEVER && now - Math.max(forwardSince, pausedSince) >= FORWARD_MS;
     }
 
     /** After a tap: opens the camera again, or for the first time. */
@@ -265,12 +324,17 @@ final class CameraPlan {
 
     private boolean otherAppCame(long now) {
         for (String id : busy) {
-            if (before.contains(id) || !usedElsewhere(id, now)) continue;
-            Cam c = find(id);
-            // Android calls an unplugged camera busy too.
-            if (c == null || !c.external) return true;
+            if (counts(id, now)) return true;
         }
         return false;
+    }
+
+    /** Whether this busy camera is a sign of another app that came after us. */
+    private boolean counts(String id, long now) {
+        if (id.equals(own) || before.contains(id) || !usedElsewhere(id, now)) return false;
+        Cam c = find(id);
+        // Android calls an unplugged camera busy too.
+        return c == null || !c.external;
     }
 
     // --- Answers of the cameras
@@ -362,7 +426,10 @@ final class CameraPlan {
         restoreLimit(c);
         if (why.needsTap()) ended.put(c.id, why);
         // A camera on a cable was more likely unplugged than taken.
-        if (why == SourceState.LOST && !c.external || why == SourceState.LIMIT) yielded = true;
+        if (why == SourceState.LOST && !c.external || why == SourceState.LIMIT) {
+            yielded = true;
+            robbed = true;
+        }
         tell(c, why);
     }
 
@@ -386,7 +453,18 @@ final class CameraPlan {
         boolean wait = false;
         for (Cam c : new ArrayList<>(cams)) wait |= !settle(c, now);
         boolean pause = otherApp(now);
-        if (pause) giveUp(now);
+        if (!pause) {
+            pausedSince = NEVER;
+        } else {
+            if (pausedSince == NEVER) pausedSince = now;
+            if (goesForward(now)) {
+                goOn();
+                pausedSince = NEVER;
+                pause = false;
+            } else {
+                giveUp(now);
+            }
+        }
         if (wait) return; // One change at a time, otherwise nobody could say what an error means.
         int open = others(null);
         if (open > limit()) {
@@ -416,9 +494,14 @@ final class CameraPlan {
      * reversing view could stay black while we hold any camera.
      */
     private void giveUp(long now) {
+        Set<String> why = new HashSet<>();
+        for (String id : busy) {
+            if (counts(id, now)) why.add(id);
+        }
         for (Cam c : cams) {
             if (!c.open()) continue;
             yielded = true;
+            gaveUpFor.addAll(why);
             shut(c, SourceState.PAUSED, now);
         }
         tellWaiting(SourceState.PAUSED);
@@ -484,6 +567,7 @@ final class CameraPlan {
         c.phase = Phase.OPENING;
         c.since = now;
         c.first = false;
+        notBegun = false;
         touch(c.id, now);
         lastOpened = c.id;
         lastOpenedMs = now;

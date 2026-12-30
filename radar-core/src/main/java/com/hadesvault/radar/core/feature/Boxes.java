@@ -5,7 +5,6 @@
 package com.hadesvault.radar.core.feature;
 
 import com.hadesvault.radar.core.Zone;
-import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.detect.Track;
 import com.hadesvault.radar.core.detect.Tracker;
 
@@ -21,7 +20,7 @@ final class Boxes {
 
     /** Vehicles, bicycles and motorcycles. */
     static boolean rolls(Track t) {
-        return t.kind.group == Kind.Group.VEHICLE || t.kind.group == Kind.Group.CYCLE;
+        return t.kind.rolls();
     }
 
     /** Whether the middle of its lower edge stands in the zone. Stricter than Zone.holds, for things on the own way. */

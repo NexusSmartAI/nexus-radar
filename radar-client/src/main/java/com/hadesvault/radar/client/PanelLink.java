@@ -32,6 +32,8 @@ final class PanelLink {
 
         void detection(int detection);
 
+        void setUp(int setUp);
+
         /** Calls {@link PanelLink#onTime()} after this time; replaces an earlier wish. */
         void later(long ms);
     }
@@ -39,6 +41,8 @@ final class PanelLink {
     static final long SILENCE_MS = 3000;
     private static final long FIRST_PAUSE_MS = 1000;
     private static final long LONGEST_PAUSE_MS = 30_000;
+    /** After such a time without an end of Radar's process, an end counts as the first one again. */
+    static final long STEADY_MS = 60_000;
 
     private final Actions actions;
     private boolean started;
@@ -54,6 +58,9 @@ final class PanelLink {
     private int level = RadarContract.LEVEL_NONE;
     private long heardMs;
     private long pauseMs = FIRST_PAUSE_MS;
+    /** The pause after an end of Radar's process. It stays when the panel is stopped and started. */
+    private long endPauseMs = FIRST_PAUSE_MS;
+    private long connectedMs;
     /** Not before this time; 0 when nothing has to wait. */
     private long nextMs;
 
@@ -81,24 +88,25 @@ final class PanelLink {
     void onConnected(long now) {
         if (!bound) return;
         connected = true;
+        connectedMs = now;
         open(now);
     }
 
-    /** Radar's process has ended. Android connects again by itself. */
-    void onDisconnected() {
+    /**
+     * Radar's process has ended, by a fault or because Android needed the memory, or this connection will never work again.
+     * Android would start the process again at once, and again after each fault. So let it go and come back after a pause,
+     * which grows when it ends again soon.
+     */
+    void onEnded(long now) {
         if (!bound) return;
-        connected = false;
+        if (connected && now - connectedMs >= STEADY_MS) endPauseMs = FIRST_PAUSE_MS;
         opened = false;
         cover(true);
-        tell(RadarPanel.STATE_CONNECTING);
-    }
-
-    /** This connection will never work again. */
-    void onDead(long now) {
-        if (!bound) return;
-        onDisconnected();
         unbind();
-        pause(now);
+        nextMs = now + endPauseMs;
+        actions.later(endPauseMs);
+        endPauseMs = Math.min(LONGEST_PAUSE_MS, endPauseMs * 2);
+        tell(RadarPanel.STATE_ENDED);
     }
 
     void onSurface(int w, int h, long now) {
@@ -145,6 +153,10 @@ final class PanelLink {
 
     void onDetection(int detection) {
         if (opened) actions.detection(detection);
+    }
+
+    void onSetUp(int setUp) {
+        if (opened) actions.setUp(setUp);
     }
 
     /** The user has answered Radar's question. */

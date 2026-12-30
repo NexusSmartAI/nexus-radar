@@ -9,6 +9,7 @@ import static org.junit.Assert.assertEquals;
 
 import com.hadesvault.radar.core.StallWatch;
 import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.core.source.SourceState;
 
 import org.junit.Test;
@@ -123,7 +124,7 @@ public class CameraFeaturesTest {
             tick.sight.state = s;
             boolean lost = s.needsTap() || s == SourceState.MISSING || s == SourceState.PAUSED
                     || s == SourceState.BLOCKED || s == SourceState.NOT_SHOWN
-                    || s == SourceState.SCREEN_TAKEN;
+                    || s == SourceState.SCREEN_TAKEN || s == SourceState.NO_STICK || s == SourceState.NOT_RECORDING;
             assertEquals(s.name(), lost ? AlertLevel.NOTICE : AlertLevel.NONE, tick.picture(null, 250));
         }
         tick.sight.state = SourceState.RUNNING;
@@ -140,6 +141,17 @@ public class CameraFeaturesTest {
         assertEquals(AlertLevel.WARNING, tick.picture(null, 5000));
         assertEquals(AlertLevel.NOTICE, tick.picture(null, 5000));
         tick.feature.reset("cam:0");
+        // A short pause of the stick is no lost camera, but a recorder that has stopped is.
+        SourceConfig camera = tick.sight.source;
+        tick.sight.source = SourceConfig.recorder(Place.REAR);
+        tick.sight.state = SourceState.RUNNING;
+        tick.sight.flow = StallWatch.State.NO_FRAMES;
+        assertEquals(AlertLevel.NOTICE, tick.picture(null, 250));
+        assertEquals(AlertLevel.NOTICE, tick.picture(null, 1500));
+        tick.sight.state = SourceState.NOT_RECORDING;
+        assertEquals(AlertLevel.WARNING, tick.picture(null, 250));
+        tick.feature.reset(tick.sight.source.id);
+        tick.sight.source = camera;
         tick.sight.state = SourceState.NOT_SHOWN;
         assertEquals("a closed 360 window is not loud", AlertLevel.NOTICE, tick.picture(null, 250));
     }

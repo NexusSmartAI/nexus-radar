@@ -1,0 +1,48 @@
+/*
+ * Copyright 2026 Prasad Madusanka <prasadmupwork@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.hadesvault.radar.ui;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.os.SystemClock;
+import android.view.View;
+
+import com.hadesvault.radar.Names;
+import com.hadesvault.radar.Symbols;
+import com.hadesvault.radar.car.CarPainter;
+import com.hadesvault.radar.car.CarReading;
+import com.hadesvault.radar.car.CarState;
+import com.hadesvault.radar.core.RadarState;
+import com.hadesvault.radar.core.feature.AlertLevel;
+import com.hadesvault.radar.host.R;
+
+/** The car from above on the live page, drawn from the state of Radar. The strip below it has the words. */
+@SuppressLint("ViewConstructor")
+final class CarView extends View {
+    private static final long FRAME_MS = 50;
+
+    private final CarPainter painter;
+    private CarState state;
+
+    CarView(Context c) {
+        super(c);
+        painter = new CarPainter(c, true);
+        setContentDescription(c.getText(R.string.car_picture));
+    }
+
+    void show(RadarState s) {
+        // Only why nothing is recognised, in few words. The strip has the whole sentence.
+        String note = Names.note(getContext(), s, true);
+        state = CarReading.of(getContext(), s, new CarState.Say(AlertLevel.NONE, "", "", Symbols.NONE, note, note, "", ""));
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        if (state == null || getWidth() == 0 || getHeight() == 0) return;
+        if (painter.draw(canvas, getWidth(), getHeight(), state, SystemClock.elapsedRealtime())) postInvalidateDelayed(FRAME_MS);
+    }
+}

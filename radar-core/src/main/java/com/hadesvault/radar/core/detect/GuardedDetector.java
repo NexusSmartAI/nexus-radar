@@ -13,25 +13,28 @@ public final class GuardedDetector implements Detector {
     /** After so many good pictures the library is trusted. */
     static final int FIRST = 10;
 
-    public interface Opener {
+    interface Opener {
         Detector open() throws DetectorException;
     }
 
     private final ModelGuard guard;
     private final Detector real;
+    private final String way;
     /** 0 when the guard is not needed any more. */
     private int left = FIRST;
+    private int runMs;
 
-    private GuardedDetector(ModelGuard guard, Detector real) {
+    private GuardedDetector(ModelGuard guard, String way, Detector real) {
         this.guard = guard;
+        this.way = way;
         this.real = real;
     }
 
     /** On the worker thread. A fault that Java can catch is not a reason for the guard. */
-    public static Detector open(ModelGuard guard, Opener opener) throws DetectorException {
-        int trial = guard.begin();
+    static GuardedDetector open(ModelGuard guard, String way, Opener opener) throws DetectorException {
+        int trial = guard.begin(way);
         try {
-            return new GuardedDetector(guard, opener.open());
+            return new GuardedDetector(guard, way, opener.open());
         } finally {
             guard.end(trial);
         }
@@ -48,21 +51,47 @@ public final class GuardedDetector implements Detector {
     }
 
     @Override
+    public String way() {
+        return way;
+    }
+
+    @Override
+    public int threads() {
+        return real.threads();
+    }
+
+    @Override
     public boolean keepsShape() {
         return real.keepsShape();
     }
 
     @Override
     public int detect(byte[] rgb, int width, int height, Detection[] out) throws DetectorException {
-        if (left == 0) return real.detect(rgb, width, height, out);
-        int trial = guard.begin();
+        if (left == 0) return run(rgb, width, height, out);
+        int trial = guard.begin(way);
         try {
-            int n = real.detect(rgb, width, height, out);
+            int n = run(rgb, width, height, out);
             left--;
             return n;
         } finally {
             guard.end(trial);
         }
+    }
+
+    private int run(byte[] rgb, int width, int height, Detection[] out) throws DetectorException {
+        long start = System.nanoTime();
+        int n = real.detect(rgb, width, height, out);
+        runMs = (int) ((System.nanoTime() - start) / 1_000_000);
+        return n;
+    }
+
+    boolean trusted() {
+        return left == 0;
+    }
+
+    /** Time of the last picture, without writing the mark. */
+    int runMs() {
+        return runMs;
     }
 
     @Override

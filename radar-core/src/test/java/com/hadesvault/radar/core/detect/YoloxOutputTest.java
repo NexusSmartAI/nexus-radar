@@ -13,9 +13,9 @@ import java.nio.FloatBuffer;
 
 /** Made-up answers in the form that the model gives them. */
 public class YoloxOutputTest {
-    private static final int CLASSES = 3;
-    private static final int LINE = 5 + CLASSES;
-    private final YoloxOutput output = new YoloxOutput(416, 416, CLASSES);
+    private static final LabelMap LABELS = LabelMap.parse("person\nbicycle\ncar");
+    private static final int LINE = 5 + 3;
+    private final YoloxOutput output = new YoloxOutput(416, 416, LABELS);
     private final float[] answer = new float[output.lines * LINE];
     private final Detection[] out = Detection.array(4);
 
@@ -39,7 +39,7 @@ public class YoloxOutputTest {
     @Test
     public void lines() {
         assertEquals(3549, YoloxOutput.lines(416, 416));
-        assertEquals(1, new YoloxOutput(32, 32, 1).lines - 16 - 4);
+        assertEquals(1, new YoloxOutput(32, 32, LabelMap.parse("person")).lines - 16 - 4);
     }
 
     @Test

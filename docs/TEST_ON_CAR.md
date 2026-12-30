@@ -10,11 +10,22 @@ Note first: player, Android version, number and kind of cameras, camera app of t
 2. Note what the 360 system shows when the engine starts, and whether its picture stays as a small window over other apps.
 
 ## 2. Start
-1. Install and open Radar. The first notice comes before anything else, and "I understand" is visible without searching.
+1. Install and open Radar. The first notice comes before anything else, and "Agree and start" is visible without searching.
 2. Nothing is cut off, in day and night colours. If the screen can turn, turn it.
 3. **Settings**, **About and notices**, **Read the licences** shows the licences; **Next part** goes on.
 4. Was the installation refused, or does the app close when you tap **Start**? Open it again: it must say that detection is off, and the pictures must run. Note it, and save the
    fault report.
+
+## 2a. A player with its own 360 app
+1. After **Agree and start** and Android's questions (location and files, in one go) Radar must start by itself, with four live pictures under **Live**, **Cameras**. Nothing may ask for a camera.
+2. Is each side right, and is left in the rear picture the left side of the car?
+3. The 360 app, its small window and the reversing view must work as before, for the whole drive. Compare also whether the recorder still writes videos without gaps.
+4. Pull the stick out and put it in again: Radar says "Put the recorder's USB stick in", then the pictures come back by themselves.
+5. Hold a running stopwatch in front of a camera and take a photo of it together with the picture in Radar: the difference is the real delay. Note it.
+6. Switch the player off and on: Radar must start by itself. Do it once after a few minutes and once after a night: no old picture may be seen, not even for a moment, and within about 15 seconds after the recorder has begun
+   the pictures must run. "Detection had a fault" and "Detection is off" must **not** come.
+7. Watch the first seconds after step 4: does Radar close and come back by itself? Some seconds are fine; note it.
+Steps 3 and 4 below are then not needed.
 
 ## 3. Cameras
 1. **Cameras**: which ones are listed? None, or only some, is a normal and important result.
@@ -58,15 +69,31 @@ stop Radar, remove that camera in it, and test again. If it still happens, **do 
 The model is a general one, so notes about what it misses are the most useful result. Never test with a person behind a car that could move: engine off.
 1. How long until the message "Detection is starting" goes away? Do the pictures stay fluent then?
 2. A helper walks around the car at 1, 3 and 5 m. For each camera: is there a frame with the walking person, and how often is it missing?
-3. Look at what else is there: parked cars, motorcycles, three-wheelers, dogs, cattle. Note the symbol for each. Which symbols are wrong, which come where nothing is?
+3. Look at what else is there: parked cars, motorcycles, three-wheelers, dogs, cattle. Note the symbol for each. Which exact names are wrong ("Vehicle" and "Animal" are right for all of them), which come where nothing is?
+   Put a box or a cone 2 m behind the standing car: does "Object" come?
 4. The same at dusk and at night.
 5. Can you tell the symbols apart from your seat, by day and at night, also in the launcher card and in the floating window?
 6. With all cameras on: does "Detection is too slow" come? Note with how many cameras it comes and with how many it goes away.
 7. Start Radar while the factory app holds the cameras, switch the ignition off after a minute and start again: "Detection is off" must **not** come.
 8. After 30 minutes: is the player hot, and is the time between two frames longer?
 
+**The live picture:**
+1. Does it move well, and how far is it behind? Wave in front of a camera and count, or film the screen and the hand together.
+2. Drive slowly past parked cars: do the boxes sit on them, or beside them? Do they stay behind when a car crosses quickly?
+3. Can you read the names in the sun? Are the colours right on the picture?
+4. Does the view go to the rear when you shift to reverse, and back to front? The reversing picture of the car must still come at once and whole.
+5. Leave the page: with Radar still running, does the player feel as before?
+6. Pull the stick out: the picture must be covered within about a second.
+
 ## 8. Widget, window, panel
 In all of them: can you read every text from your seat? Note a text that is cut off.
+The car from above, in the launcher and on **Live**:
+- Cover or unplug one camera: its cone must go dark and hatched within about two seconds, also while the others glow.
+- A helper stands at the front corner on the left, then at each other corner. Is the figure drawn on the right side of the car, and nearer when the helper comes nearer? The places are rough; left and right, or front and rear, must
+  not be swapped. If they are, look at the picture of that camera in its set-up.
+- Does the player stay as quick as with Radar stopped? Compare also with **Settings**, **Display**, "Camera pictures".
+- Stop Radar: no cone may glow any more.
+
 1. Add the widget "Radar status", small and large. Start and stop with it. The picture shows its time.
 2. Floating window: drag it, tap it, hide it.
 3. A launcher with a panel: refuse once, then allow. Also try to allow it while a small window of another app covers only the text of the question
@@ -79,7 +106,8 @@ In all of them: can you read every text from your seat? Note a text that is cut 
 
 ## 9. Driving
 1. Is the speed state sensible under open sky, and unknown in a tunnel or garage? While driving, the camera set-up must not open.
-2. On a road with clear lines over 60 km/h: does "Leaving the lane" change from waiting to working? Count right and false warnings.
+2. Switch **Leaving the lane** on under **Features**. On a road with clear lines over 60 km/h: does "Leaving the lane" change from waiting to working? Count right and false warnings, and warnings with the turn signal on.
+   Let a passenger watch the large front picture: do the thin lines lie on the paint? Look at `road_ms` in the numbers.
 3. After 30 and 60 minutes: is the player still quick? Is it hot? Does Radar still run?
 4. Switch the ignition off and on, also after a short stop: what does Radar do?
 

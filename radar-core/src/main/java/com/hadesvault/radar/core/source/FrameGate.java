@@ -4,6 +4,8 @@
  */
 package com.hadesvault.radar.core.source;
 
+import com.hadesvault.radar.core.Nap;
+
 /**
  * Lets only as many pictures of one source through as the player can carry. The rest is dropped before anything is
  * converted. The longest pause stays far below the time after which a picture counts as frozen. Thread of the source.
@@ -13,8 +15,18 @@ final class FrameGate {
     /** Handing over the pictures of one source may use about a third of one processor core. */
     private static final int SHARE = 3;
 
+    /** The source already gives few pictures, and looking at one costs nothing until it is used. */
+    private final boolean all;
     private long nextMs = Long.MIN_VALUE;
     private float averageMs;
+
+    FrameGate() {
+        this(false);
+    }
+
+    FrameGate(boolean all) {
+        this.all = all;
+    }
 
     /** After true, {@link #finished} must follow. */
     boolean due(long now) {
@@ -22,9 +34,10 @@ final class FrameGate {
     }
 
     void finished(long startMs, long endMs, Strain strain) {
-        long took = Math.max(0, endMs - startMs);
+        long took = Nap.took(startMs, endMs, averageMs);
         averageMs += (took - averageMs) * (took > averageMs ? 0.5f : 0.1f);
-        long pause = Math.min(MAX_PAUSE_MS, Math.max(strain.pauseMs, (long) (averageMs * SHARE)));
+        long least = all && strain == Strain.NONE ? 0 : strain.pauseMs;
+        long pause = Math.min(MAX_PAUSE_MS, Math.max(least, (long) (averageMs * SHARE)));
         nextMs = startMs + pause;
     }
 }

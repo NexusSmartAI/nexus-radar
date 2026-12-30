@@ -60,7 +60,7 @@ public class ModelGuardTest {
     @Test
     public void appThatEndsWhileOpeningLeavesTheMark() throws Exception {
         ModelGuard g = new ModelGuard(mark);
-        GuardedDetector.open(g, () -> {
+        GuardedDetector.open(g, "cpu2", () -> {
             assertTrue(nextStartIsOff());
             assertFalse("this run goes on", g.wasCutOff());
             return new Fake();
@@ -71,7 +71,7 @@ public class ModelGuardTest {
     @Test
     public void eachOfTheFirstPicturesIsMarkedOnlyWhileTheLibraryWorks() throws Exception {
         Fake f = new Fake();
-        Detector d = GuardedDetector.open(new ModelGuard(mark), () -> f);
+        Detector d = GuardedDetector.open(new ModelGuard(mark), "cpu2", () -> f);
         for (int i = 0; i < GuardedDetector.FIRST + 2; i++) {
             d.detect(null, 1, 1, null);
             assertEquals("picture " + i, i < GuardedDetector.FIRST, f.marked);
@@ -82,20 +82,20 @@ public class ModelGuardTest {
     /** Opened, no camera gives a picture, and then the player loses its power, as at every stop of the car. */
     @Test
     public void powerLossWithoutAnyPictureIsNoReason() throws Exception {
-        GuardedDetector.open(new ModelGuard(mark), Fake::new);
+        GuardedDetector.open(new ModelGuard(mark), "cpu2", Fake::new);
         assertFalse(nextStartIsOff());
     }
 
     @Test
     public void faultsThatJavaCatchesAndStoppingAreNoReason() throws Exception {
         ModelGuard g = new ModelGuard(mark);
-        assertThrows(UnsatisfiedLinkError.class, () -> GuardedDetector.open(g, () -> {
+        assertThrows(UnsatisfiedLinkError.class, () -> GuardedDetector.open(g, "cpu2", () -> {
             throw new UnsatisfiedLinkError();
         }));
         assertFalse(nextStartIsOff());
         Fake f = new Fake();
         f.broken = true;
-        Detector d = GuardedDetector.open(g, () -> f);
+        Detector d = GuardedDetector.open(g, "cpu2", () -> f);
         assertThrows(DetectorException.class, () -> d.detect(null, 1, 1, null));
         assertFalse(nextStartIsOff());
         d.close();
@@ -105,8 +105,8 @@ public class ModelGuardTest {
     @Test
     public void oldDetectorDoesNotEndTheTrialOfTheNext() throws Exception {
         ModelGuard g = new ModelGuard(mark);
-        int old = g.begin();
-        int next = g.begin();
+        int old = g.begin("xnnpack4");
+        int next = g.begin("xnnpack4");
         g.end(old);
         assertTrue(nextStartIsOff());
         g.end(next);
@@ -115,9 +115,10 @@ public class ModelGuardTest {
 
     @Test
     public void oneTapTriesAgain() throws Exception {
-        new ModelGuard(mark).begin(); // The app ends here.
+        new ModelGuard(mark).begin("xnnpack4"); // The app ends here.
         ModelGuard next = new ModelGuard(mark);
         assertTrue(next.wasCutOff());
+        assertEquals("xnnpack4", next.cutOffIn());
         next.end();
         assertFalse(next.wasCutOff());
     }
@@ -125,7 +126,7 @@ public class ModelGuardTest {
     @Test
     public void withoutTheMarkTheLibraryIsNotUsed() {
         ModelGuard g = new ModelGuard(new File(mark, "no/folder"));
-        assertThrows(DetectorException.class, () -> GuardedDetector.open(g, () -> {
+        assertThrows(DetectorException.class, () -> GuardedDetector.open(g, "cpu2", () -> {
             throw new AssertionError("opened");
         }));
     }

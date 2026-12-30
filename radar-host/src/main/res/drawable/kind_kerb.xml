@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Own drawing with a light edge, readable from 32 dp on any picture. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="52" android:viewportHeight="52">
+    <group android:translateX="2" android:translateY="2">
+        <path android:fillColor="#F7F9FA" android:strokeColor="#F7F9FA" android:strokeWidth="3" android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M4,16 H34 L44,24 V38 H4 Z" />
+        <path android:fillColor="#A9B4BA"
+            android:pathData="M4,16 H34 L44,24 V38 H4 Z" />
+        <path android:fillColor="#D5DDE1"
+            android:pathData="M4,16 H34 L44,24 H8 Z" />
+        <path android:strokeColor="#6F7B83" android:strokeWidth="2" android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M18,25 V37 M31,25 V37" />
+    </group>
+</vector>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+The shared radar host. It declares NO components: each app (radar-app, and every launcher that builds the host in) declares
+the service, the panel and the widget in its own manifest, so nothing is forced on an app that does not want it.
+It does carry the permissions the radar host needs, and it scrubs the reporting provider that ONNX Runtime brings, so that
+every app that builds the host in gets both without copying them. It does NOT touch INTERNET or ACCESS_NETWORK_STATE: a
+launcher needs those for maps and weather, and radar-app removes them in its own manifest.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The newest video of the player's own recorder, on its USB stick. Radar only reads it. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Speed. Only while Radar runs; there is no background location. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- The visible service with its Stop button. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Small floating window; off until the user allows it in the Android settings. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- "Start with the car"; the receiver does nothing until the user chooses it. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <queries>
+        <!-- 360 apps of makers. Where one is, Radar never opens a camera; see MakerApp. -->
+        <package android:name="com.baony.avm360" />
+    </queries>
+
+    <application>
+        <!-- ONNX Runtime brings a provider that reports its use to its maker. Take it out everywhere the host is built in. -->
+        <provider android:name="ai.onnxruntime.TelemetryInitializer" tools:node="remove" />
+    </application>
+</manifest>

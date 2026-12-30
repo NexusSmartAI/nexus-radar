@@ -144,7 +144,7 @@ class LabelTest(FolderTest):
         write_text(listed, before + "".join(k + "\n" for k in texts))
 
     def test_parse(self):
-        self.assertEqual([("car", 0.25, 0.375, 0.75, 0.625)], labels.parse("2 .5 .5 .5 .25\n\n", "x"))
+        self.assertEqual([("car", 0.25, 0.375, 0.75, 0.625)], labels.parse(f"{number('car')} .5 .5 .5 .25\n\n", "x"))
         self.assertEqual([], labels.parse("", "x"))
         for words, text in (("5 numbers", "0 .5 .5 .5"), ("no class 99", "99 .5 .5 .5 .5"), ("no class -1", "-1 .5 .5 .1 .1"),
                             ("not a number", "0 nan .5 .5 .5"), ("not a number", "a .5 .5 .5 .5"),
@@ -215,11 +215,15 @@ class LabelTest(FolderTest):
 
     def test_whole_way_to_the_data_set(self):
         self.ready()
-        self.stops("was not blurred", prepare.run, self.data)
+        self.stops("Try --form", prepare.run, self.data)
+        self.stops("was not blurred", prepare.run, self.data, form="stretch")
         self.assertEqual(8, privacy.run(self.data)["pictures"])
-        self.stops("no split", prepare.run, self.data)
+        self.stops("no split", prepare.run, self.data, form="stretch")
         split.run(self.data)
-        done = prepare.run(self.data)
+        done = prepare.run(self.data, form="stretch")
+        self.assertEqual(["three_wheeler"], done["too_rare_and_trained_as_the_plain_word"])
+        self.assertEqual([416, 416], prepare.read_form(self.data)["size"])
+        done = done["parts"]
         self.assertEqual(8, sum(p["pictures"] for p in done.values()))
         self.assertEqual(8, sum(p["objects"] for p in done.values()))
         seen = {}
@@ -227,14 +231,14 @@ class LabelTest(FolderTest):
             for t in read_lines(self.data / "coco" / f"{part}.jsonl"):
                 self.assertEqual(part, seen.setdefault(t["session"], part))
             notes = read_json(self.data / "coco" / "annotations" / f"{part}.json")
-            self.assertEqual({1, MODEL_CLASSES.index("car") + 1}, {a["category_id"] for a in notes["annotations"]})
+            self.assertEqual({1, MODEL_CLASSES.index("vehicle") + 1}, {a["category_id"] for a in notes["annotations"]})
             image = notes["images"][1]["file_name"]
             picture = np.asarray(load_picture(self.data / "coco" / part / image))
             self.assertEqual((416, 416, 3), picture.shape)
             self.assertLess(np.abs(picture[:, :200].astype(int) - 114).max(), 4)  # unclear: painted over
         key = self.items[0]["id"]
         write_text(self.data / "labels" / f"{key}.txt", "")
-        self.stops("was not blurred with its present labels", prepare.run, self.data)
+        self.stops("was not blurred with its present labels", prepare.run, self.data, form="stretch")
 
     def test_metadata_does_not_survive(self):
         key = self.crops(1)[0]
@@ -249,7 +253,7 @@ class LabelTest(FolderTest):
         self.assertNotIn(b"secret", (self.data / "blurred" / f"{key}.jpg").read_bytes())
 
     def test_coco_numbers(self):
-        out = prepare.coco([("a.jpg", [("bicycle", 0.25, 0.5, 0.75, 1.0), ("face", 0, 0, 1, 1)])])
+        out = prepare.coco([("a.jpg", [("bicycle", 0.25, 0.5, 0.75, 1.0), ("face", 0, 0, 1, 1)])], 416)
         self.assertEqual(1, len(out["annotations"]))
         self.assertEqual([104, 208, 208, 208], out["annotations"][0]["bbox"])
         self.assertEqual("bicycle", out["categories"][out["annotations"][0]["category_id"] - 1]["name"])

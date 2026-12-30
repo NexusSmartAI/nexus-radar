@@ -4,7 +4,7 @@
 """Step 10: the test report. What was missed comes first, for each class, view, light and speed."""
 import math
 
-from .classes import BANDS, GROUPS, LABEL_CLASSES, LIGHTS, MODEL_CLASSES, SIZE_FACTORS, VIEWS
+from .classes import BANDS, GROUPS, LABEL_CLASSES, LIGHTS, MODEL_CLASSES, SIZE_FACTORS, VIEWS, model_class, plain
 from .common import Problem, by_id, read_lines, sha256, write_json, write_text
 from .detect import overlap, read_predictions
 
@@ -12,7 +12,7 @@ MATCH = 0.5
 FEW = 30
 NEAR = 0.3        # Thresholds.MEDIUM of the app: from this size on it warns
 SCORE = 0.5       # first value of minScore in the app
-KEYS = ("objects", "missed", "wrong_kind", "near", "near_missed")
+KEYS = ("objects", "missed", "plain_word", "wrong_kind", "near", "near_missed")
 
 
 def is_near(name, box):
@@ -67,12 +67,14 @@ def evaluate(truth, answers, min_score=SCORE):
             false[("class", c)] = false.get(("class", c), 0) + 1
         for box, answer in zip(boxes, found):
             near = is_near(box[0], box[1:])
-            right = "car" if box[0] == "three_wheeler" else box[0]
+            right = model_class(box[0])
             for place in places:
                 c = counts.setdefault((*place, box[0]), dict.fromkeys(KEYS, 0))
                 c["objects"] += 1
                 c["missed"] += answer is None
-                c["wrong_kind"] += answer is not None and answer != right
+                # "vehicle" for a lorry says too little, but nothing wrong.
+                c["plain_word"] += answer not in (None, right) and answer == plain(right)
+                c["wrong_kind"] += answer not in (None, right, plain(right))
                 c["near"] += near
                 c["near_missed"] += near and answer is None
             if answer is None:
@@ -89,13 +91,13 @@ def _share(part, whole):
 
 
 def table(rows):
-    out = ["| Class | Objects | Missed | Missed, may be up to | Near objects | Near missed | Seen, wrong name |",
-           "|---|---|---|---|---|---|---|"]
+    out = ["| Class | Objects | Missed | Missed, may be up to | Near objects | Near missed | Seen, only the plain word | Seen, wrong name |",
+           "|---|---|---|---|---|---|---|---|"]
     for name, c in rows:
         few = " (too few to judge)" if c["objects"] < FEW else ""
         out.append(f"| {name} | {c['objects']}{few} | {c['missed']} ({_share(c['missed'], c['objects'])}) "
                    f"| {100 * highest_rate(c['missed'], c['objects']):.0f} % | {c['near']} "
-                   f"| {c['near_missed']} ({_share(c['near_missed'], c['near'])}) | {c['wrong_kind']} |")
+                   f"| {c['near_missed']} ({_share(c['near_missed'], c['near'])}) | {c['plain_word']} | {c['wrong_kind']} |")
     return "\n".join(out)
 
 
@@ -103,8 +105,8 @@ def text(counts, pictures, false, sessions, min_score):
     n = pictures[("all", "all")]
     tested = {k[2] for k in counts}
     parts = [f"{n} test pictures of {sessions} sessions that were not used for training. Answers below a score of "
-             f"{min_score} are ignored. \"Missed\" means that no box of the same kind (person, cycle, vehicle, animal, low "
-             f"thing) overlaps the object by {MATCH:.0%}. \"Near\" means big enough, for its kind, for the app to warn. "
+             f"{min_score} are ignored. \"Missed\" means that no box of the same kind (person, cycle, vehicle, animal, sign, "
+             f"other thing) overlaps the object by {MATCH:.0%}. \"Near\" means big enough, for its kind, for the app to warn. "
              "Heads and number plates were blurred in these pictures.",
              "### All\n\n" + table(_rows(counts, ("all", "all")))]
     for title, dim, values in (("View", "view", VIEWS), ("Light", "light", LIGHTS), ("Speed in km/h", "speed", BANDS)):

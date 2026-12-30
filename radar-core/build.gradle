@@ -32,6 +32,6 @@ android {
 }
 
 dependencies {
-    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.32.0"
-    if (withOrt) testRuntimeOnly "com.microsoft.onnxruntime:onnxruntime:1.32.0"
+    implementation libs.onnxruntime.android
+    if (withOrt) testRuntimeOnly libs.onnxruntime.desktop
 }

@@ -71,6 +71,7 @@ final class Look implements Hints {
     Track put(int id, Kind kind, float left, float top, float right, float bottom) {
         Track t = tracker.tracks[tracker.count++];
         t.begin(id, kind, box(left, top, right, bottom), now);
+        t.kind = kind; // As after some looks.
         t.confirmed = true;
         return t;
     }

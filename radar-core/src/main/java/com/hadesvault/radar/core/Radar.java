@@ -6,16 +6,26 @@ package com.hadesvault.radar.core;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import android.hardware.camera2.CameraAccessException;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
 
+import com.hadesvault.radar.core.car.Attention;
+import com.hadesvault.radar.core.car.PlayerProps;
+import com.hadesvault.radar.core.car.Turn;
+import com.hadesvault.radar.core.car.TurnSignal;
+import com.hadesvault.radar.core.detect.AutoDetector;
 import com.hadesvault.radar.core.detect.DetectorRuntime;
-import com.hadesvault.radar.core.detect.GuardedDetector;
+import com.hadesvault.radar.core.detect.LabelMap;
 import com.hadesvault.radar.core.detect.ModelFile;
 import com.hadesvault.radar.core.detect.ModelGuard;
+import com.hadesvault.radar.core.detect.Tracker;
+import com.hadesvault.radar.core.detect.UnsureLog;
+import com.hadesvault.radar.core.detect.WayStore;
 import com.hadesvault.radar.core.feature.Alert;
 import com.hadesvault.radar.core.feature.Feature;
 import com.hadesvault.radar.core.feature.FeatureGate;
@@ -30,11 +40,13 @@ import com.hadesvault.radar.core.source.CameraList;
 import com.hadesvault.radar.core.source.PictureSink;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.RawFrame;
+import com.hadesvault.radar.core.source.Reversing;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.core.source.SourceHub;
 import com.hadesvault.radar.core.source.SourceState;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -42,10 +54,12 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * The one shared engine of the process. App screens, widget, live panel and floating window all use this object, so the
@@ -58,6 +72,11 @@ public final class Radar {
     }
 
     private static final long TICK_MS = 250;
+    /** The surfaces do not draw more often, and each time costs the main thread some work. */
+    private static final long PUBLISH_MS = 60;
+    /** What was learned about the signals of this car. */
+    private static final String CAR = "radar_car";
+    private static final String TURN = "turn_sides";
     private static Radar one;
 
     private final Context context;
@@ -67,30 +86,49 @@ public final class Radar {
     private final ModelGuard guard;
     private final SourceHub hub;
     private final SpeedSource speed;
+    private final TurnSignal signal;
     private final Sounder sounder;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final List<PictureSink> sinks = new CopyOnWriteArrayList<>();
+    private final StatsWriter numbers;
+    /** Only in an app that collects moments for the training, and only while it wants them; null in all others. */
+    private final StatsFile unsureFile;
     private final Runnable tick = this::onTick;
     private final Runnable publish = this::publish;
 
     private boolean running;
-    private SourceConfig trial;
+    /** Only for the set-up; null while nothing is set up. */
+    private List<SourceConfig> trial;
     private List<SourceConfig> open = Collections.emptyList();
     private List<Feature> features = Features.create();
     private volatile Engine engine;
     private ExecutorService worker;
+    /** Only for the detector, so that a slow look holds up nothing else. */
+    private ExecutorService looker;
     /** Grows with every engine, so that late background answers are ignored. */
     private int round;
     private ModelFile.Status model;
+    /** Its model has classes for things that stand low in the way. */
+    private boolean lowThings;
     private Motion motion = Motion.UNKNOWN;
+    private Attention attention = Attention.NONE;
+    private String watched;
+    private volatile long publishedMs;
 
     private Radar(Context app) {
         context = app;
         base = Base.of(app);
         settings = SettingsStore.read(app);
+        numbers = new StatsWriter(app);
+        unsureFile = app.getResources().getBoolean(R.bool.radar_notes_unsure)
+                ? new StatsFile(new File(app.getFilesDir(), "radar"), "unsure.jsonl", StatsFile.MAX_BYTES, "unsure.on") : null;
         guard = new ModelGuard(new File(app.getFilesDir(), "radar_model_trial"));
+        app.registerComponentCallbacks(new MemoryCare.Ear());
         sounder = new Sounder(t -> base.report("tone", t));
-        speed = new SpeedSource(app, kmh -> setMotion(motion.withSpeed(kmh)));
+        SharedPreferences car = app.getSharedPreferences(CAR, Context.MODE_PRIVATE);
+        signal = new TurnSignal(PlayerProps::get, car.getString(TURN, ""), t -> car.edit().putString(TURN, t).apply());
+        speed = new SpeedSource(app, kmh -> setMotion(motion.withSpeed(kmh)),
+                (bearing, kmh, now) -> signal.course(bearing, kmh, backwards(), now));
         hub = new SourceHub(app, new SourceHub.Listener() {
             @Override
             public void onSource(String id, SourceState state) {
@@ -117,14 +155,18 @@ public final class Radar {
      * Only for a foreground service that is visible to the user, after a tap or "start with the car". Sources that ended
      * with an error are tried again.
      *
-     * @param tapped false for "start with the car": then no camera is opened while another app uses one
+     * @param tapped false for "start with the car": then no camera is opened while the car drives backwards or another app
+     *               uses one, unless the player says for some seconds that the car does not drive backwards
+     * @param car    says whether the car drives backwards; main thread
      */
-    public void start(boolean tapped) {
+    public void start(boolean tapped, Supplier<Reversing> car) {
         if (running) return;
         running = true;
+        hub.car(car);
         hub.forgetErrors();
         if (!tapped) hub.startsAlone();
         speed.start();
+        numbers.begin();
         restart();
     }
 
@@ -132,7 +174,10 @@ public final class Radar {
     public void stop() {
         if (!running) return;
         running = false;
+        numbers.end(hub.hiddenAgeMs());
         speed.stop();
+        signal.stop();
+        attention = Attention.NONE;
         restart();
         setMotion(Motion.UNKNOWN); // Last, because it can change which cameras are open.
         sounder.release();
@@ -142,15 +187,32 @@ public final class Radar {
         return running;
     }
 
+    /** Which views matter most now, by the signals of the car. For the plan of the detector. */
+    public Attention attention() {
+        return attention;
+    }
+
     /**
      * Opens only this source, to show it while the user sets it up. Works also while Radar is stopped, but only while a
      * screen of the app is visible. Call it again after each change. Sinks get the pictures; features and alerts rest.
      */
     public void beginSetUp(SourceConfig source) {
+        beginSetUp(Collections.singletonList(source));
+    }
+
+    /** The same for several sources that are looked at side by side. */
+    public void beginSetUp(List<SourceConfig> sources) {
         boolean first = trial == null;
-        if (first || !trial.id.equals(source.id)) hub.forgetError(source.id);
-        trial = source.copy();
-        trial.clean();
+        List<SourceConfig> next = new ArrayList<>(sources.size());
+        for (SourceConfig s : sources) {
+            boolean known = false;
+            if (!first) for (SourceConfig t : trial) known |= t.id.equals(s.id);
+            if (!known) hub.forgetError(s.id);
+            SourceConfig c = s.copy();
+            c.clean();
+            next.add(c);
+        }
+        trial = next;
         if (first) restart();
         else applySources();
     }
@@ -182,6 +244,11 @@ public final class Radar {
     /** In the set-up of a screen part: how its fixed place looks, see {@link SourceHub#anchor}. */
     public String anchor(String sourceId) {
         return hub.anchor(sourceId);
+    }
+
+    /** @param cameraId the camera that the app around Radar shows itself, or null. Two different ones can run side by side. */
+    public void ownCamera(String cameraId) {
+        hub.ownCamera(cameraId);
     }
 
     // --- Settings
@@ -226,6 +293,12 @@ public final class Radar {
         sinks.remove(s);
     }
 
+    /** Main thread. @param sourceId the view that stands large on the screen, or null; it is looked at more often */
+    public void watched(String sourceId) {
+        watched = sourceId;
+        if (engine != null) engine.watched(sourceId);
+    }
+
     public RadarState state() {
         Engine e = engine;
         Alert alert = e == null ? Alert.NONE : e.alert();
@@ -238,13 +311,14 @@ public final class Radar {
             SourceState s = e.sourceState(c.id);
             StallWatch.State flow = e.flow(c.id);
             Banner banner = Banner.of(s, detector, flow, c.id.equals(alert.sourceId) ? alert.level : Alert.NONE.level);
-            SourceView v = new SourceView(c, s, flow, banner, e.scene(c.id));
+            SourceView v = new SourceView(c, s, flow, banner, e.scene(c.id), e.road(c.id));
             views.add(v);
             tooSlow |= flow == StallWatch.State.TOO_SLOW;
             if (v.live()) live.add(c.id);
         }
         return new RadarState(running, trial != null, views, model, alert, statuses(e, detector, live, tooSlow), motion,
-                hub.otherApp(), !settings.muted && sounder.failed(), settings.confirmed().isEmpty());
+                running ? signal.turn() : Turn.NONE,
+                hub.otherApp() || running && hub.reversing(), !settings.muted && sounder.failed(), settings.confirmed().isEmpty());
     }
 
     private Map<FeatureId, FeatureStatus> statuses(Engine e, Engine.State detector, List<String> live,
@@ -252,6 +326,7 @@ public final class Radar {
         FeatureGate.Facts f = new FeatureGate.Facts();
         f.running = running && trial == null && e != null;
         f.noModel = DetectorRuntime.installed() == null || model != null && model != ModelFile.Status.READY;
+        f.noLowThings = !lowThings;
         f.modelLoading = detector == null || detector == Engine.State.LOADING;
         f.modelFailed = detector == Engine.State.FAILED;
         f.modelOff = detector == Engine.State.SWITCHED_OFF;
@@ -293,8 +368,10 @@ public final class Radar {
         engine = null;
         if (old != null) {
             old.close();
+            // The detector first: its last answer still goes to the worker.
+            looker.shutdown();
             worker.shutdown();
-            worker = null;
+            looker = worker = null;
         }
         if (!running && trial == null) {
             open = Collections.emptyList();
@@ -302,12 +379,11 @@ public final class Radar {
             publishSoon();
             return;
         }
-        worker = Executors.newSingleThreadExecutor(work -> new Thread(() -> {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE);
-            work.run();
-        }, "radar"));
+        worker = thread("radar", Process.THREAD_PRIORITY_DEFAULT + Process.THREAD_PRIORITY_LESS_FAVORABLE);
+        looker = thread("radar-look", Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE);
         features = Features.create();
-        Engine next = new Engine(worker, SystemClock::elapsedRealtime, new Engine.Listener() {
+        Engine next = new Engine(worker, looker, Runtime.getRuntime().availableProcessors(),
+                SystemClock::elapsedRealtime, Process::getElapsedCpuTime, new Engine.Listener() {
             @Override
             public void onChange() {
                 publishSoon();
@@ -316,9 +392,33 @@ public final class Radar {
             @Override
             public void onFault(String tag, Throwable t) {
                 base.report(tag, t);
+                Stats.get().event("fault: " + tag);
+            }
+
+            @Override
+            public void onLook(SourceConfig view, String way, long runMs, long takenMs, long now) {
+                Stats.get().way(way);
+                Stats.get().answer(view.id, runMs, takenMs, now);
+            }
+
+            private final UnsureLog unsure = unsureFile == null ? null : new UnsureLog(Radar.this::noteUnsure);
+
+            @Override
+            public void onTracks(SourceConfig view, Tracker things, LabelMap labels, long placedMs, long now) {
+                // The moments are looked up in the videos of the recorder.
+                if (unsure == null || !view.isRecorder()) return;
+                long hidden = hub.hiddenAgeMs();
+                unsure.look(view.id, things, labels, System.currentTimeMillis() - (now - placedMs) - Math.max(0, hidden),
+                        hidden >= 0, motion.kmh, now);
+            }
+
+            @Override
+            public void onRoad(long runMs) {
+                Stats.get().road(runMs);
             }
         }, trial == null ? features : Collections.<Feature>emptyList());
         next.motion(motion);
+        next.watched(watched);
         next.watchPictures();
         engine = next;
         tune();
@@ -329,24 +429,55 @@ public final class Radar {
         onTick();
     }
 
+    /** Worker thread. */
+    private void noteUnsure(String line) {
+        base.io(() -> {
+            try {
+                unsureFile.add(line);
+            } catch (IOException e) {
+                base.report("unsure", e);
+            }
+        });
+    }
+
+    private static ExecutorService thread(String name, int priority) {
+        return Executors.newSingleThreadExecutor(work -> new Thread(() -> {
+            Process.setThreadPriority(priority);
+            work.run();
+        }, name));
+    }
+
     private void loadModel(Engine to) {
         int now = round;
         base.io(() -> {
             DetectorRuntime runtime = DetectorRuntime.installed();
             ModelFile file = ModelFile.inspect(context.getAssets()::open, runtime == null ? null : runtime.name());
-            boolean off = guard.wasCutOff();
+            WayStore ways = new WayStore(new File(context.getFilesDir(), "radar_ways.txt"), version() + " " + file.mark);
+            boolean off = ways.detectionEndedTheApp(guard);
             main.post(() -> {
                 if (now != round) return;
                 model = file.status;
+                lowThings = file.labels != null && file.labels.knowsLowThings;
                 if (off && file.status == ModelFile.Status.READY) {
                     base.report("detector_ended_app", null);
                     to.switchedOff();
                 } else if (runtime != null && file.status == ModelFile.Status.READY) {
-                    to.detector(file.labels, () -> GuardedDetector.open(guard, () -> runtime.open(context.getAssets()::open, file)));
+                    to.detector(file.labels, () -> AutoDetector.open(guard, ways,
+                            Runtime.getRuntime().availableProcessors(), to.firstWidth(), to.firstHeight(), SystemClock::elapsedRealtime,
+                            (way, w, h) -> runtime.open(context.getAssets()::open, file, way, w, h)));
                 }
                 publishSoon();
             });
         });
+    }
+
+    /** After an update of the app the library can be another one. */
+    private String version() {
+        try {
+            return String.valueOf(context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime);
+        } catch (PackageManager.NameNotFoundException e) {
+            return "0";
+        }
     }
 
     private void tune() {
@@ -359,11 +490,18 @@ public final class Radar {
 
     private void applySources() {
         if (engine == null) return;
-        open = trial != null ? Collections.singletonList(trial.copy()) : settings.confirmed();
+        open = trial != null ? new ArrayList<>(trial) : settings.confirmed();
+        Stats.get().source(kinds(open));
         // First the engine: the hub tells the state of new sources during the call.
         engine.sources(open);
         hub.apply(open);
         publishSoon();
+    }
+
+    private static String kinds(List<SourceConfig> all) {
+        Set<String> out = new TreeSet<>();
+        for (SourceConfig c : all) out.add(c.isRecorder() ? "recorder" : c.isCamera() ? "camera" : "screen");
+        return String.join("+", out);
     }
 
     private void setMotion(Motion m) {
@@ -378,33 +516,52 @@ public final class Radar {
     /** Source threads. */
     private void onFrame(String id, RawFrame frame) {
         Engine e = engine;
-        // The live picture comes first; the detection takes what is left.
-        for (PictureSink s : sinks) {
-            try {
-                s.onPicture(id, frame);
-            } catch (RuntimeException t) {
-                base.report("sink", t);
-            }
-        }
+        // Small live pictures come first, then the detection, then the big ones.
+        for (PictureSink s : sinks) if (!s.last()) hand(s, id, frame);
         if (e != null) e.offer(id, frame);
+        for (PictureSink s : sinks) if (s.last()) hand(s, id, frame);
+    }
+
+    private void hand(PictureSink s, String id, RawFrame frame) {
+        try {
+            s.onPicture(id, frame);
+        } catch (RuntimeException t) {
+            base.report("sink", t);
+        }
     }
 
     /** Finds a stall also when no event comes any more. */
     private void onTick() {
         main.removeCallbacks(tick);
         if (engine == null) return;
+        if (running) lookAtCar();
+        engine.attention(attention);
+        engine.reversing(running && hub.reversing());
         engine.tick();
+        if (running) numbers.tick(hub.hiddenAgeMs());
         publish();
         main.postDelayed(tick, TICK_MS);
     }
 
+    /** Reads two or three system properties, and only while Radar runs. */
+    private void lookAtCar() {
+        Attention now = Attention.of(signal.look(SystemClock.elapsedRealtime()), backwards());
+        if (!now.equals(attention)) attention = now;
+    }
+
+    /** Said by the player or by the driver. */
+    private boolean backwards() {
+        return motion.choice == Motion.Choice.REVERSING || hub.reversing();
+    }
+
     private void publishSoon() {
         main.removeCallbacks(publish);
-        main.post(publish);
+        main.postDelayed(publish, Math.max(0, publishedMs + PUBLISH_MS - SystemClock.elapsedRealtime()));
     }
 
     private void publish() {
         main.removeCallbacks(publish);
+        publishedMs = SystemClock.elapsedRealtime();
         if (engine != null && !settings.muted) sounder.play(engine.takeTone());
         else if (engine != null) engine.takeTone(); // A tone from before must not come after unmuting.
         if (listeners.isEmpty()) return;
