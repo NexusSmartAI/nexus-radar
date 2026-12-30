@@ -44,6 +44,11 @@ public final class ViewFrame implements RawFrame {
         partBottom = c.partBottom;
     }
 
+    /** It is the same part of the picture. */
+    public boolean shows(SourceConfig c) {
+        return partLeft == c.partLeft && partTop == c.partTop && partRight == c.partRight && partBottom == c.partBottom;
+    }
+
     /** @param picture null when it is over */
     public void set(RecorderPicture picture, boolean mirror) {
         this.picture = picture;

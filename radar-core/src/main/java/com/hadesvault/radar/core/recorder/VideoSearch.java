@@ -68,6 +68,7 @@ final class VideoSearch {
     }
 
     private final String wanted;
+    private final Shelf shelf;
     private Map<String, Seen> all = new HashMap<>();
     /** Folders of the last look. What lies in another one is not new, only not seen before. */
     private Set<String> folders = new HashSet<>();
@@ -87,8 +88,9 @@ final class VideoSearch {
     private int turn;
 
     /** @param wanted a value of {@link AnyName#series}, {@link #USUAL} or {@link #ANY} */
-    VideoSearch(String wanted) {
+    VideoSearch(String wanted, Shelf shelf) {
         this.wanted = wanted;
+        this.shelf = shelf;
     }
 
     /**
@@ -96,7 +98,7 @@ final class VideoSearch {
      * player all is the same recorder.
      */
     private String key(File f) {
-        return wanted.equals(USUAL) ? USUAL : AnyName.series(f) + "." + VideoKind.ending(f.getName());
+        return wanted.equals(USUAL) ? USUAL : shelf.series(f) + "." + VideoKind.ending(f.getName());
     }
 
     /**
@@ -116,13 +118,13 @@ final class VideoSearch {
         boolean onlyRefused = false;
         boolean usual = wanted.equals(USUAL);
         Seen reading = null;
-        String mine = !wanted.equals(ANY) ? wanted : not == null ? USUAL : AnyName.series(not);
+        String mine = !wanted.equals(ANY) ? wanted : not == null ? USUAL : shelf.series(not);
         int number = 0;
         int others = 0;
         for (File folder : in) {
-            String[] names = folder.list();
+            String[] names = shelf.names(folder);
             if (names == null) {
-                unreadable |= folder.isDirectory();
+                unreadable |= shelf.isFolder(folder);
                 continue;
             }
             seen.add(folder.getPath());
@@ -140,14 +142,14 @@ final class VideoSearch {
                     if (number > turn && others < OTHERS) {
                         others++;
                         turn = number;
-                        long size = f.length();
+                        long size = shelf.length(f);
                         if (size != s.size) s.changedMs = now;
                         s.size = size;
                     }
                     next.put(path, s);
                     continue;
                 }
-                long size = f.length();
+                long size = shelf.length(f);
                 long before = fresh ? 0 : s.size;
                 if (fresh) s = new Seen();
                 if (fresh || size != before) s.changedMs = now;
@@ -169,7 +171,7 @@ final class VideoSearch {
                 // The next video begins empty. One that had something in it already, and is older or was read before, is finished.
                 if (not != null && !fresh && before > 0
                         && (f.equals(left) || AnyName.compare(name, not.getName()) < 0)) continue;
-                if (!mine.isEmpty() && !mine.equals(AnyName.series(f))) continue;
+                if (!mine.isEmpty() && !mine.equals(shelf.series(f))) continue;
                 if (refused.containsKey(key)) {
                     onlyRefused = true;
                     continue;
@@ -203,7 +205,7 @@ final class VideoSearch {
         Seen lead = leads.get(key);
         if (lead == null || now - lead.lastMs > QUIET_MS) leads.put(key, s);
         else if (lead != s && lead.together(s)) {
-            alike.add(AnyName.series(f));
+            alike.add(shelf.series(f));
             // Better nothing than the wrong side of the car.
             if (!wanted.equals(ANY)) refused.put(key, now);
         }
@@ -256,7 +258,7 @@ final class VideoSearch {
     boolean holds(File top) {
         for (Map.Entry<String, Seen> e : all.entrySet()) {
             File f = new File(e.getKey());
-            if (e.getValue().size == 0 || !wanted.equals(USUAL) && !wanted.equals(ANY) && !wanted.equals(AnyName.series(f))) continue;
+            if (e.getValue().size == 0 || !wanted.equals(USUAL) && !wanted.equals(ANY) && !wanted.equals(shelf.series(f))) continue;
             for (File p = f.getParentFile(); p != null; p = p.getParentFile()) if (p.equals(top)) return true;
         }
         return false;

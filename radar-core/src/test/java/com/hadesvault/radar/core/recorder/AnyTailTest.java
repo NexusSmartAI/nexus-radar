@@ -32,7 +32,7 @@ public class AnyTailTest {
     private final AnyTail tail = new AnyTail((data, length, pts, key) -> {
         units.add(Arrays.copyOf(data, length));
         times.add(pts);
-    });
+    }, Shelf.PLAIN);
     private File file;
 
     @Before

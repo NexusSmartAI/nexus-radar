@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** One page for four cameras: their live pictures with the usual sides. Two taps swap two of them, one button saves all. */
-final class FourCheck {
+final class FourCheck implements Inner {
     private final MainActivity a;
     private final CameraProposal proposal;
     private final Runnable leave;
@@ -36,7 +36,8 @@ final class FourCheck {
         this.leave = leave;
     }
 
-    void open(FrameLayout holder) {
+    @Override
+    public void open(FrameLayout holder) {
         holder.removeAllViews();
         LinearLayout all = new LinearLayout(a);
         all.setOrientation(a.landscape() ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -58,7 +59,8 @@ final class FourCheck {
         show(a.radar().state());
     }
 
-    void close() {
+    @Override
+    public void close() {
         for (PicturePane p : panes) a.radar().removeSink(p);
         panes.clear();
         a.radar().endSetUp();
@@ -109,7 +111,8 @@ final class FourCheck {
         leave.run();
     }
 
-    void show(RadarState s) {
+    @Override
+    public void show(RadarState s) {
         if (panes.isEmpty()) return;
         boolean live = true;
         for (PicturePane p : panes) p.show(s);

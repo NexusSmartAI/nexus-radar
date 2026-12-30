@@ -5,9 +5,7 @@
 package com.hadesvault.radar.core.recorder;
 
 import java.io.Closeable;
-import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 
 /**
  * A transport stream as if its packets had 188 bytes. Cameras write four more before each one; they are left out here, so
@@ -16,13 +14,13 @@ import java.io.RandomAccessFile;
 final class PacketFile implements Closeable {
     private static final int SIZE = TsParser.PACKET, EXTRA = 4;
 
-    private final RandomAccessFile file;
+    private final Shelf.Video file;
     private final boolean extra;
     private final byte[] raw;
     private long at;
 
-    PacketFile(File f, boolean extra) throws IOException {
-        file = new RandomAccessFile(f, "r");
+    PacketFile(Shelf.Video file, boolean extra) {
+        this.file = file;
         this.extra = extra;
         raw = extra ? new byte[256 * (SIZE + EXTRA)] : null;
     }
@@ -38,7 +36,7 @@ final class PacketFile implements Closeable {
         if (!extra) file.seek(to);
     }
 
-    /** As in RandomAccessFile; it may give less than wanted. */
+    /** As in {@link Shelf.Video}; it may give less than wanted. */
     int read(byte[] out, int from, int count) throws IOException {
         if (!extra) return file.read(out, from, count);
         int in = (int) (at % SIZE);

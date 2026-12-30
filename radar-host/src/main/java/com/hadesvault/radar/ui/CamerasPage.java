@@ -12,14 +12,16 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.hadesvault.radar.Names;
+import com.hadesvault.radar.RadarNeeds;
 import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.host.R;
 import com.hadesvault.radar.core.AutoSetUp;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SourceView;
+import com.hadesvault.radar.core.source.CameraConsent;
 import com.hadesvault.radar.core.source.CameraGuard;
 import com.hadesvault.radar.core.source.CameraInfo;
-import com.hadesvault.radar.core.source.MakerApp;
+import com.hadesvault.radar.core.source.CameraRule;
 import com.hadesvault.radar.core.source.SourceConfig;
 
 import java.util.HashMap;
@@ -34,8 +36,8 @@ final class CamerasPage extends Page {
     private boolean started;
     /** Null while the list is shown. It stays when the user leaves the app for a moment. */
     private CameraEditor editor;
-    /** The same for the check of four cameras. */
-    private FourCheck four;
+    /** The same for the other pages in here, like the check of four cameras. */
+    private Inner four;
     /** The chosen cameras in the list, and what is written there while Radar does not run. */
     private final Map<String, Rows.Row> rows = new HashMap<>();
     private final Map<String, String> texts = new HashMap<>();
@@ -80,7 +82,8 @@ final class CamerasPage extends Page {
 
     @Override
     void onPermission() {
-        if (editor == null && four == null) showList();
+        if (four != null) four.answered();
+        else if (editor == null) showList();
     }
 
     @Override
@@ -91,7 +94,7 @@ final class CamerasPage extends Page {
     @Override
     boolean back() {
         if (four != null) {
-            leaveEditor();
+            if (!four.back()) leaveEditor();
             return true;
         }
         if (editor == null) return false;
@@ -142,10 +145,10 @@ final class CamerasPage extends Page {
         holder.removeAllViews();
         holder.addView(Look.scroll(list));
         Look.add(list, Look.title(a, R.string.nav_cameras));
-        if (CameraGuard.forbidden(a)) {
-            // No camera is offered, because it would never be opened.
-            Look.add(list, Look.text(a, a.getText(MakerApp.find(a) != null ? R.string.setup_recorder_text
-                    : R.string.setup_crashed), Look.TEXT, R.color.text_dim));
+        CameraRule rule = CameraGuard.rule(a);
+        if (!rule.open()) {
+            // No camera is offered, because it would not be opened.
+            Look.add(list, Look.text(a, a.getText(why(rule)), Look.TEXT, R.color.text_dim));
             fill(null, true);
             return;
         }
@@ -161,6 +164,16 @@ final class CamerasPage extends Page {
             list.removeView(reading);
             fill(found, false);
         });
+    }
+
+    /** The sentence for a rule that keeps the cameras closed. */
+    static int why(CameraRule rule) {
+        switch (rule) {
+            case MAKER_APP: return R.string.setup_recorder_text;
+            case CRASHED: return R.string.setup_crashed;
+            case LIKE_360: return R.string.access_like_360;
+            default: return R.string.access_unknown;
+        }
     }
 
     private void permission() {
@@ -206,6 +219,18 @@ final class CamerasPage extends Page {
                 row(fresh, name(c)).detail(a.getText(R.string.setup_add));
             }
         }
+        CameraRule rule = CameraGuard.rule(a);
+        boolean recorder = RadarNeeds.recorder(a.radar().settings());
+        // Without a camera these two are the way on, so they are not hidden under "More".
+        boolean ways = !rule.open() && rule != CameraRule.MAKER_APP && !recorder;
+        if (ways) {
+            Rows.link(list, R.drawable.ui_ic_cameras, R.string.access_recorder, () -> inside(new LayoutCheck(a, this::leaveEditor)))
+                    .detail(a.getText(R.string.access_recorder_text));
+        }
+        if (rule == CameraRule.ASK_OWNER && (ways || more)) {
+            Rows.link(list, R.drawable.ui_ic_view_one, R.string.access_cameras,
+                    () -> inside(new CameraQuestion(a, this::leaveEditor))).detail(a.getText(R.string.access_cameras_text));
+        }
         if (!noPermission && (found == null || found.isEmpty())) {
             Look.add(list, Look.text(a, a.getText(found == null ? R.string.setup_error : R.string.setup_none),
                     Look.TEXT, R.color.text));
@@ -218,18 +243,35 @@ final class CamerasPage extends Page {
             reversing(known);
             return;
         }
-        if (!all(known)) {
+        if (rule == CameraRule.MAKER_APP && !all(known)) {
             Rows.link(list, R.drawable.ui_ic_cameras, R.string.setup_recorder_use, () -> {
                 AutoSetUp.useRecorder(a.radar().settings());
                 a.radar().save();
                 showList();
             }).detail(a.getText(R.string.setup_recorder_use_text));
         }
+        if (!ways) {
+            Rows.link(list, R.drawable.ui_ic_view_four, R.string.access_recorder_views,
+                    () -> inside(new LayoutCheck(a, this::leaveEditor))).detail(a.getText(R.string.access_recorder_views_text));
+        }
+        LayoutCheck.folder(list, a);
+        if (rule.open()) {
+            Rows.link(list, R.drawable.ui_ic_remove, R.string.access_cameras_off, this::noCameras)
+                    .detail(a.getText(R.string.access_cameras_off_text));
+        }
         Rows.head(list, R.string.setup_360_title);
         Look.add(list, Look.text(a, a.getText(R.string.setup_360), Look.TEXT, R.color.text_dim));
         SourceConfig screen = new SourceConfig(SetUpSteps.newScreen(known));
         row(screen, a.getString(R.string.setup_screen_add)).detail(a.getText(R.string.setup_screen_text));
         reversing(known);
+    }
+
+    /** The owner takes back what he has allowed after the warning. Radar closes its cameras at once. */
+    private void noCameras() {
+        CameraConsent.takeBack(a);
+        for (SourceConfig s : a.radar().settings().sources()) if (s.isCamera()) a.radar().settings().removeSource(s.id);
+        a.radar().save();
+        showList();
     }
 
     /** All four views of the recorder are in the list. */
@@ -270,17 +312,21 @@ final class CamerasPage extends Page {
     }
 
     private void check(CameraProposal proposal) {
+        inside(new FourCheck(a, proposal, this::leaveEditor));
+    }
+
+    private void inside(Inner next) {
         if (a.radar().state().motion.moving()) {
             a.say(a.getText(R.string.setup_parked));
             return;
         }
-        four = new FourCheck(a, proposal, this::leaveEditor);
+        four = next;
         a.updateNavigation();
         four.open(holder);
     }
 
     private void leaveEditor() {
-        FourCheck check = four;
+        Inner check = four;
         if (check != null) {
             four = null;
             check.close();

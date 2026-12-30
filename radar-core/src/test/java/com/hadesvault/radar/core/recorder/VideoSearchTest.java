@@ -24,8 +24,8 @@ import java.util.List;
 public class VideoSearchTest {
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
-    private final VideoSearch finder = new VideoSearch(VideoSearch.USUAL);
-    private final VideoSearch any = new VideoSearch(VideoSearch.ANY);
+    private final VideoSearch finder = new VideoSearch(VideoSearch.USUAL, Shelf.PLAIN);
+    private final VideoSearch any = new VideoSearch(VideoSearch.ANY, Shelf.PLAIN);
     private long now = 1_000_000;
     private List<File> all;
 
@@ -86,7 +86,7 @@ public class VideoSearchTest {
         write("N0000061_20260101_000100_3min.ts", 188);
         finder.scan(all, null, now += 300);
         assertTrue(finder.holds(all.get(0)));
-        VideoSearch other = new VideoSearch("dvr/cam/rec_#");
+        VideoSearch other = new VideoSearch("dvr/cam/rec_#", Shelf.PLAIN);
         other.scan(all, null, now);
         assertFalse("not its own videos", other.holds(all.get(0)));
     }
@@ -173,7 +173,7 @@ public class VideoSearchTest {
         any.scan(all, front, now += VideoSearch.QUIET_MS);
         assertEquals("finished", 0, any.cameras().size());
 
-        VideoSearch rear = new VideoSearch(AnyName.series(back));
+        VideoSearch rear = new VideoSearch(AnyName.series(back), Shelf.PLAIN);
         rear.scan(all, null, now);
         write(names[0], 10);
         write(names[1], 100);
@@ -222,7 +222,7 @@ public class VideoSearchTest {
     @Test
     public void aFinishedVideoWithItsRealNameIsNotNew() throws IOException {
         File now1 = write("REC_0001.ts.tmp", 100);
-        VideoSearch mine = new VideoSearch(AnyName.series(now1));
+        VideoSearch mine = new VideoSearch(AnyName.series(now1), Shelf.PLAIN);
         mine.scan(all, null, now += 300);
         write(now1.getName(), 100);
         assertEquals(now1, mine.scan(all, null, now += 300));
@@ -238,7 +238,7 @@ public class VideoSearchTest {
     public void twoCamerasWithTheSameNamesAreNotFollowed() throws IOException {
         File a = write("REC_0001.ts", 100);
         File b = write("REC_0002.ts", 100);
-        VideoSearch mine = new VideoSearch(AnyName.series(a));
+        VideoSearch mine = new VideoSearch(AnyName.series(a), Shelf.PLAIN);
         mine.scan(all, null, now += 300);
         for (int i = 0; i < 5; i++) {
             write(a.getName(), 10);

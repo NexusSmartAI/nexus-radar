@@ -32,6 +32,16 @@ final class RecorderLoop implements Runnable {
         default File inside() {
             return null;
         }
+
+        /** Folders with videos that the owner has chosen himself; looked at as they are. */
+        default List<File> chosen() {
+            return Collections.emptyList();
+        }
+
+        /** How all of these are read. */
+        default Shelf shelf() {
+            return Shelf.PLAIN;
+        }
     }
 
     interface Time {
@@ -110,10 +120,11 @@ final class RecorderLoop implements Runnable {
     private final Decoder.Factory decoders;
     private final Time time;
     private final Listener listener;
-    private final Tail reader = new AnyTail(this::unit);
+    private final Tail reader;
     /** Null for the first player, whose folder is known. */
     private final FolderWalk walk;
     private final VideoSearch finder;
+    private final Shelf shelf;
     private final VideoClock clock = new VideoClock();
     private final RecorderPicture picture = new RecorderPicture();
     private volatile boolean closed;
@@ -170,8 +181,10 @@ final class RecorderLoop implements Runnable {
 
     /** @param series which videos count, see {@link VideoSearch} */
     RecorderLoop(String series, Sticks sticks, Decoder.Factory decoders, Time time, Listener listener) {
-        finder = new VideoSearch(series);
-        walk = series.equals(VideoSearch.USUAL) ? null : new FolderWalk(series);
+        shelf = sticks.shelf();
+        reader = new AnyTail(this::unit, shelf);
+        finder = new VideoSearch(series, shelf);
+        walk = series.equals(VideoSearch.USUAL) ? null : new FolderWalk(series, shelf, time::now);
         any = series.equals(VideoSearch.ANY);
         this.sticks = sticks;
         this.decoders = decoders;
@@ -275,7 +288,8 @@ final class RecorderLoop implements Runnable {
                 alive();
                 if (slept) continue; // In the middle of this look: the sizes are from two days.
                 if (f != null) return f;
-                why = finder.onlyRefused() || !roots.isEmpty() && finder.unreadable() ? SourceState.UNAVAILABLE : missing(roots);
+                boolean closedFor = !roots.isEmpty() && finder.unreadable() && sticks.chosen().isEmpty();
+                why = finder.onlyRefused() || closedFor ? SourceState.UNAVAILABLE : missing(roots);
             }
             // At the start the stick and the recorder need some time too, and one look is too few to see a video grow.
             boolean early = why == SourceState.NOT_RECORDING && (finder.firstLook() || walk != null && !walk.done())
@@ -305,13 +319,15 @@ final class RecorderLoop implements Runnable {
     /** Without a stick it is asked for, unless this recorder has written videos inside of the player: then it needs none. */
     private SourceState missing(List<File> roots) {
         File inside = sticks.inside();
-        boolean needed = roots.isEmpty() && (inside == null || !finder.holds(inside));
+        boolean needed = roots.isEmpty() && sticks.chosen().isEmpty() && (inside == null || !finder.holds(inside));
         return needed ? SourceState.NO_STICK : SourceState.NOT_RECORDING;
     }
 
-    /** Where the recorder may write: on each stick or card, and inside of the player. */
+    /** Where the recorder may write: in the chosen folder, on each stick or card, and inside of the player. */
     private List<File> folders(List<File> roots) {
-        List<File> out = new ArrayList<>(roots.size() + 1);
+        List<File> chosen = sticks.chosen();
+        // The search for folders goes down from the first one by itself.
+        List<File> out = new ArrayList<>(walk != null && !chosen.isEmpty() ? chosen.subList(0, 1) : chosen);
         for (File r : roots) out.add(walk != null ? r : new File(r, FOLDER));
         File inside = sticks.inside();
         if (inside != null && !roots.contains(inside)) out.add(walk != null ? inside : new File(inside, FOLDER));
@@ -417,7 +433,7 @@ final class RecorderLoop implements Runnable {
             try {
                 if (reader.open(f)) {
                     refused = null;
-                    series = AnyName.series(f);
+                    series = shelf.series(f);
                     return true;
                 }
             } finally {

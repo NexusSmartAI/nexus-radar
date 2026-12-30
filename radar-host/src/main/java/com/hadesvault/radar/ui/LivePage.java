@@ -30,6 +30,7 @@ import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.feature.Motion;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.Reversing;
+import com.hadesvault.radar.core.source.CameraGuard;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.outside.RadarService;
 
@@ -436,7 +437,12 @@ final class LivePage extends Page {
             a.ask(RadarNeeds.missing(a)); // Together with the speed; the files are the last one, which counts.
             return;
         }
-        if (needsCamera() && !(hasPart() && a.refused(Manifest.permission.CAMERA))) {
+        if (waitsForChoice()) {
+            a.say(a.getText(CamerasPage.why(CameraGuard.rule(a))));
+            a.open(MainActivity.CAMERAS);
+            return;
+        }
+        if (needsCamera() && !(hasOther() && a.refused(Manifest.permission.CAMERA))) {
             startAfterAnswer = !a.refused(Manifest.permission.CAMERA);
             a.ask(Manifest.permission.CAMERA);
             return;
@@ -447,17 +453,21 @@ final class LivePage extends Page {
     /** The owner has just read the notice: everything that is missing in one question, then the start. */
     void begin() {
         if (startAfterAnswer) return; // Android's questions are open.
-        if (a.radar().running() || sources.isEmpty() || other != null) {
+        if (a.radar().running() || other != null) {
             a.begun();
             return;
         }
+        if (sources.isEmpty()) return; // It goes on when something is set up.
         String[] missing = RadarNeeds.missing(a);
+        // The first start with a camera is a tap of its own, after the owner has read about the reversing test.
+        boolean start = !hasCamera();
         if (missing.length == 0) {
             a.begun();
-            startOrStop();
+            if (start) startOrStop();
             return;
         }
-        startAfterAnswer = true;
+        startAfterAnswer = start;
+        if (!start) a.begun();
         a.ask(missing);
     }
 
@@ -490,16 +500,29 @@ final class LivePage extends Page {
         return false;
     }
 
+    /** Something can be watched without any camera. */
+    private boolean hasOther() {
+        return hasPart() || RadarNeeds.recorder(a.radar().settings());
+    }
+
     private boolean needsFiles() {
         return RadarNeeds.recorder(a.radar().settings()) && RadarNeeds.files(a);
     }
 
     private boolean needsCamera() {
-        if (a.mayUseCamera()) return false;
+        return !a.mayUseCamera() && hasCamera() && !CameraGuard.forbidden(a);
+    }
+
+    private boolean hasCamera() {
         for (SourceConfig c : sources) {
             if (c.isCamera()) return true;
         }
         return false;
+    }
+
+    /** Only cameras are set up, and the owner was not asked yet whether Radar may open them on this player. */
+    private boolean waitsForChoice() {
+        return hasCamera() && !hasOther() && CameraGuard.forbidden(a);
     }
 
     /** After the notice it is asked again when the page comes back. */
@@ -510,7 +533,7 @@ final class LivePage extends Page {
 
     @Override
     void onPermission() {
-        boolean start = (startAfterAnswer || a.beginning()) && (!needsCamera() || hasPart());
+        boolean start = (startAfterAnswer || a.beginning()) && (!needsCamera() || hasOther());
         startAfterAnswer = false;
         a.begun();
         if (start) go();
@@ -528,7 +551,7 @@ final class LivePage extends Page {
             return;
         }
         if (problem.banner.asksScreen()) a.askScreen();
-        else if (problem.config.isRecorder() && needsFiles()) a.ask(RadarNeeds.FILES);
+        else if (problem.config.isRecorder() && needsFiles()) a.ask(RadarNeeds.fileQuestion());
         else a.radar().retry(problem.config.id);
     }
 
@@ -610,7 +633,8 @@ final class LivePage extends Page {
     private String detail(RadarState s) {
         if (!s.running && other != null) return a.getString(R.string.other_radar);
         if (!s.running) return a.getString(needsCamera() ? R.string.permission_text
-                : needsFiles() ? R.string.permission_files : R.string.main_start_hint);
+                : needsFiles() ? RadarNeeds.onlySomeFiles(a) ? R.string.access_files_some : R.string.permission_files
+                : R.string.main_start_hint);
         return a.getString(R.string.aid_only);
     }
 }

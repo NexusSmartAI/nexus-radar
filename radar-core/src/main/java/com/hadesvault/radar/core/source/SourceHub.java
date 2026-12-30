@@ -184,8 +184,8 @@ public final class SourceHub {
                 entries.put(c.id, e);
                 fresh.add(e);
             } else {
-                if (c.isRecorder() && !c.same(e.config)) e.view = new ViewFrame(c);
                 e.config = c;
+                if (e.view != null && !e.view.shows(c)) e.view = new ViewFrame(c);
                 plan.place(c.id, c.place);
             }
             if (c.isScreen()) onScreen.add(e);

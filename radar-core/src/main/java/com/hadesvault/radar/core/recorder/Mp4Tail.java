@@ -6,7 +6,6 @@ package com.hadesvault.radar.core.recorder;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.util.Arrays;
 
 /**
@@ -22,7 +21,8 @@ final class Mp4Tail implements Tail {
 
     private final TsParser.Units units;
     private final byte[] head = new byte[16];
-    private RandomAccessFile file;
+    private final Shelf shelf;
+    private Shelf.Video file;
     /** All before this place is done with. */
     private long at;
     /** Where the next box begins. */
@@ -56,14 +56,15 @@ final class Mp4Tail implements Tail {
     private byte[] unit = new byte[256 * 1024];
     private byte[] shifted = NONE;
 
-    Mp4Tail(TsParser.Units units) {
+    Mp4Tail(TsParser.Units units, Shelf shelf) {
         this.units = units;
+        this.shelf = shelf;
     }
 
     @Override
     public boolean open(File f) throws IOException {
         close();
-        file = new RandomAccessFile(f, "r");
+        file = shelf.open(f);
         boolean ok = false;
         try {
             track = 0;
@@ -97,11 +98,11 @@ final class Mp4Tail implements Tail {
     private long box(long from, long size) throws IOException {
         if (from + 8 > size) return -1;
         file.seek(from);
-        file.readFully(head, 0, 8);
+        file.readAll(head, 0, 8);
         long length = VideoKind.number(head, 0) & 0xFFFFFFFFL;
         if (length == 1) {
             if (from + 16 > size) return -1;
-            file.readFully(head, 8, 8);
+            file.readAll(head, 8, 8);
             length = (long) VideoKind.number(head, 8) << 32 | VideoKind.number(head, 12) & 0xFFFFFFFFL;
             if (length < 16) throw new IOException("mp4 box");
         } else if (length < 8) {
@@ -121,7 +122,7 @@ final class Mp4Tail implements Tail {
         if (end - from > MOST_INDEX) throw new IOException("mp4 index too big");
         byte[] all = new byte[(int) (end - from)];
         file.seek(from);
-        file.readFully(all);
+        file.readAll(all, 0, all.length);
         return all;
     }
 
@@ -274,7 +275,7 @@ final class Mp4Tail implements Tail {
         if (needKey && !key) return Math.max(1, n);
         if (unit.length < n) unit = new byte[Math.min(MOST_PICTURE, n + n / 2)];
         file.seek(from);
-        file.readFully(unit, 0, n);
+        file.readAll(unit, 0, n);
         int length = starts(n);
         if (length > 0) {
             needKey = false;
@@ -492,7 +493,7 @@ final class Mp4Tail implements Tail {
 
     @Override
     public void close() {
-        RandomAccessFile old = file;
+        Shelf.Video old = file;
         file = null;
         if (old == null) return;
         try {

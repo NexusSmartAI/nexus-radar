@@ -24,7 +24,8 @@ import java.util.Set;
 public class FolderWalkTest {
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
-    private final FolderWalk walk = new FolderWalk();
+    private long now;
+    private final FolderWalk walk = new FolderWalk("", Shelf.PLAIN, () -> now);
     private File stick;
     private List<File> tops;
 
@@ -104,11 +105,46 @@ public class FolderWalkTest {
         assertTrue(walk.next(Collections.emptyList()).isEmpty());
     }
 
+    /** A chosen folder is a question to another app each time, and nothing may look like a sleep of the player. */
+    @Test
+    public void aSlowStorageHoldsUpNothing() {
+        int[] asked = {0};
+        Shelf slow = new TreeShelf(new TreeShelf.Docs() {
+            @Override
+            public String top() {
+                return "S:";
+            }
+
+            @Override
+            public boolean children(String folder, Child each) {
+                asked[0]++;
+                now += 400;
+                String name = folder.substring(folder.lastIndexOf('/') + 1);
+                if (name.length() < 12) for (int i = 0; i < 9; i++) each.is(folder + "/" + name.length() + i, name.length() + "" + i, true, 0);
+                return true;
+            }
+
+            @Override
+            public Shelf.Video open(String id) {
+                return null;
+            }
+        }, () -> now);
+        FolderWalk mine = new FolderWalk("", slow, () -> now);
+        List<File> top = Collections.singletonList(new File(TreeShelf.TOP));
+        for (int i = 0; i < 50; i++) {
+            long before = now;
+            int questions = asked[0];
+            mine.next(top);
+            assertTrue("" + (now - before), now - before <= 2500);
+            assertTrue("" + (asked[0] - questions), asked[0] - questions <= 6);
+        }
+    }
+
     @Test
     public void onlyFoldersOfTheWantedVideosAndTheirOwnOneFirst() throws IOException {
         for (int i = 10; i < 40; i++) video("Films/" + i + "x/a.mp4");
         for (int day = 1; day <= 20; day++) video(String.format("DVR/202612%02d/a.ts", day));
-        FolderWalk mine = new FolderWalk("dvr/#/a");
+        FolderWalk mine = new FolderWalk("dvr/#/a", Shelf.PLAIN, () -> now);
         List<File> now = mine.next(tops);
         while (!mine.done()) now = mine.next(tops);
         for (File f : now) assertEquals("DVR", f.getParentFile().getName());

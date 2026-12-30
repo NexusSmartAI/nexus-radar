@@ -20,12 +20,14 @@ final class TailReader implements Tail {
 
     private final byte[] buffer = new byte[1024 * TsParser.PACKET];
     private final TsParser parser;
+    private final Shelf shelf;
     private boolean extra;
     private PacketFile file;
     private long at;
 
-    TailReader(TsParser parser) {
+    TailReader(TsParser parser, Shelf shelf) {
         this.parser = parser;
+        this.shelf = shelf;
     }
 
     /** Before {@link #open}: each packet has four more bytes before it. */
@@ -39,7 +41,7 @@ final class TailReader implements Tail {
     @Override
     public boolean open(File f) throws IOException {
         close();
-        file = new PacketFile(f, extra);
+        file = new PacketFile(shelf.open(f), extra);
         boolean ok = false;
         try {
             parser.reset();

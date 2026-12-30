@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.LongSupplier;
 
 /**
  * Which folders can hold the videos of a recorder: any folder with videos, on any stick, card or inside of the player. The
@@ -21,6 +22,8 @@ final class FolderWalk {
     private static final String[] USUAL = {RecorderLoop.FOLDER, "DCIM", "Movies", "Video", "Videos", "Record", "Recorder", "DVR",
             "CarDVR", "Camera", "Normal"};
     private static final int EACH_CALL = 12, DEPTH = 4, MOST = 600;
+    /** A chosen folder can answer slowly, and the pictures wait meanwhile. */
+    private static final long LONGEST_MS = 500;
     /** So many folders are looked at all the time; when there are more, the others come in turns. */
     private static final int ALWAYS = 6, IN_TURN = 2;
     /** Growing is only seen by several looks at the same folder. */
@@ -45,15 +48,15 @@ final class FolderWalk {
     private boolean known;
     /** The begin of the wanted series, or "" for any folder. */
     private final String wanted;
+    private final Shelf shelf;
+    private final LongSupplier clock;
     private int visited;
     private int calls;
 
-    FolderWalk() {
-        this("");
-    }
-
     /** @param series only folders in which such videos can lie, see {@link AnyName#series}; "" for all */
-    FolderWalk(String series) {
+    FolderWalk(String series, Shelf shelf, LongSupplier clock) {
+        this.shelf = shelf;
+        this.clock = clock;
         wanted = series.substring(0, series.lastIndexOf('/') + 1);
     }
 
@@ -65,7 +68,7 @@ final class FolderWalk {
     }
 
     private void found(File folder) {
-        if (found.contains(folder) || !AnyName.series(new File(folder, "x")).startsWith(wanted)) return;
+        if (found.contains(folder) || !shelf.series(new File(folder, "x")).startsWith(wanted)) return;
         if (known) found.add(0, folder);
         else found.add(folder);
     }
@@ -83,7 +86,11 @@ final class FolderWalk {
     /** @param tops the top folders of all storage that is in now @return folders to look at now */
     List<File> next(List<File> tops) {
         if (again || !tops.equals(this.tops)) begin(tops);
-        for (int i = 0; i < EACH_CALL && !open.isEmpty(); i++) visit(open.poll());
+        long end = clock.getAsLong() + LONGEST_MS;
+        for (int i = 0; i < EACH_CALL && !open.isEmpty(); i++) {
+            visit(open.poll());
+            if (clock.getAsLong() > end) break;
+        }
         known |= open.isEmpty();
         if (found.size() <= ALWAYS + IN_TURN) return new ArrayList<>(found);
         List<File> out = new ArrayList<>(found.subList(0, ALWAYS));
@@ -113,7 +120,7 @@ final class FolderWalk {
             open.clear();
             return;
         }
-        String[] names = s.folder.list();
+        String[] names = shelf.names(s.folder);
         if (names == null) return;
         boolean videos = false;
         List<Step> below = new ArrayList<>();
@@ -124,7 +131,7 @@ final class FolderWalk {
             }
             if (s.depth >= DEPTH || !worth(name)) continue;
             File f = new File(s.folder, name);
-            if (f.isDirectory()) below.add(new Step(f, s.depth + 1));
+            if (shelf.isFolder(f)) below.add(new Step(f, s.depth + 1));
         }
         // The newest day first, when there is a folder for each day.
         below.sort((a, b) -> AnyName.natural(b.folder.getName(), a.folder.getName()));

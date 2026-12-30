@@ -6,11 +6,11 @@ package com.hadesvault.radar.core.recorder;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 
 /** Looks at the begin of a file and takes the reader for its kind. */
 final class AnyTail implements Tail {
     private final TsParser.Units units;
+    private final Shelf shelf;
     private final byte[] head = new byte[VideoKind.HEAD];
     private TailReader stream;
     private Mp4Tail pieces;
@@ -18,8 +18,9 @@ final class AnyTail implements Tail {
     private Tail now;
     private VideoKind kind = VideoKind.NOT_YET;
 
-    AnyTail(TsParser.Units units) {
+    AnyTail(TsParser.Units units, Shelf shelf) {
         this.units = units;
+        this.shelf = shelf;
     }
 
     @Override
@@ -28,7 +29,7 @@ final class AnyTail implements Tail {
         now = null;
         kind = VideoKind.NOT_YET;
         int n = 0;
-        try (RandomAccessFile in = new RandomAccessFile(f, "r")) {
+        try (Shelf.Video in = shelf.open(f)) {
             int r;
             while (n < head.length && (r = in.read(head, n, head.length - n)) > 0) n += r;
         }
@@ -36,12 +37,12 @@ final class AnyTail implements Tail {
         switch (kind) {
             case STREAM:
             case STREAM_192:
-                if (stream == null) stream = new TailReader(new TsParser(units));
+                if (stream == null) stream = new TailReader(new TsParser(units), shelf);
                 stream.extraBytes(kind == VideoKind.STREAM_192);
                 now = stream;
                 break;
             case MP4_PIECES:
-                if (pieces == null) pieces = new Mp4Tail(units);
+                if (pieces == null) pieces = new Mp4Tail(units, shelf);
                 now = pieces;
                 break;
             default:

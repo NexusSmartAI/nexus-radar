@@ -36,7 +36,7 @@ public final class SourceConfig {
     public boolean mirror;
     /** The user has confirmed the place, and that left and right are not swapped. */
     public boolean checked;
-    /** Screen part in thousandths of the screen; for a view of the recorder in thousandths of its picture. Not used by cameras. */
+    /** Part of the screen, or of the recorder's picture, in thousandths. Not used by cameras. */
     public int partLeft, partTop, partRight = 1000, partBottom = 1000;
     /** Screen part: a small place that always looks the same while the 360 picture is shown, in thousandths too. */
     public int anchorLeft = 450, anchorTop = 450, anchorRight = 550, anchorBottom = 550;
@@ -79,6 +79,22 @@ public final class SourceConfig {
         // The wide pictures show the ground around the car nearly from edge to edge.
         c.zoneWidth = 80;
         c.zoneTop = 30;
+        c.clean();
+        return c;
+    }
+
+    /** A view of the recorder at another place in the picture than usual, or with another lens. */
+    static SourceConfig recorder(PictureLayout.Part part) {
+        SourceConfig c = recorder(part.place);
+        c.laid = true;
+        c.series = part.series;
+        c.lens = part.lens;
+        c.shape = part.shape;
+        c.partLeft = part.left;
+        c.partTop = part.top;
+        c.partRight = part.right;
+        c.partBottom = part.bottom;
+        c.mirror = part.mirror;
         c.clean();
         return c;
     }

@@ -54,6 +54,9 @@ public class RecorderLoopTest {
     private File camera;
     /** The storage of the player itself. */
     private File inside;
+    private final List<File> chosen = new ArrayList<>();
+    /** The chosen folder can only be read through Android's own page. */
+    private TreeShelf tree;
     private RecorderLoop loop;
 
     private static final class Job implements Comparable<Job> {
@@ -112,6 +115,16 @@ public class RecorderLoopTest {
             @Override
             public File inside() {
                 return inside;
+            }
+
+            @Override
+            public List<File> chosen() {
+                return tree != null ? tree.folders() : chosen;
+            }
+
+            @Override
+            public Shelf shelf() {
+                return tree != null ? tree : Shelf.PLAIN;
             }
         }, (size, sps, pps, onlyKeys) -> {
             assertEquals(1080, size.height);
@@ -272,6 +285,74 @@ public class RecorderLoopTest {
         runUntil(end + 10_000);
         assertTrue(agains > 0);
         assertTrue("" + (lastAgain - end), lastAgain <= end + RecorderLoop.MAX_AGE_MS);
+    }
+
+    /** Android hides the stick, but the owner has chosen the folder in Android's own page. */
+    @Test
+    public void aChosenFolderIsEnough() {
+        roots.clear();
+        chosen.add(camera);
+        long end = record(name(1), 103_000, 200, 2000);
+        runUntil(end);
+        assertEquals("a chosen folder is no missing stick", "[OPENING, RUNNING]", states.toString().replace("NOT_RECORDING, OPENING, ", ""));
+        assertTrue(shownAt.size() > 150);
+    }
+
+    /** Files by the names that Android gives them; no path of them is known. */
+    private void choose(File top) {
+        roots.clear();
+        tree = new TreeShelf(new TreeShelf.Docs() {
+            @Override
+            public String top() {
+                return "1A2B-3C4D:" + top.getName();
+            }
+
+            private File file(String id) {
+                return new File(top, id.substring(top().length()));
+            }
+
+            @Override
+            public boolean children(String folder, Child each) {
+                File[] all = file(folder).listFiles();
+                if (all == null) return false;
+                for (File f : all) each.is(folder + "/" + f.getName(), f.getName(), f.isDirectory(), f.length());
+                return true;
+            }
+
+            @Override
+            public Shelf.Video open(String id) throws IOException {
+                return Shelf.PLAIN.open(file(id));
+            }
+        }, () -> now);
+    }
+
+    @Test
+    public void theFirstPlayerInAFolderThatHasNoPath() {
+        choose(camera.getParentFile());
+        loop = loop(VideoSearch.USUAL);
+        long end = record(name(1), 103_000, 200, 2000);
+        end = record(name(2), end + 60, 200, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, RUNNING]", states.toString().replace("NOT_RECORDING, OPENING, ", ""));
+        assertTrue("" + gap(107_000, end), gap(107_000, end) < 700);
+    }
+
+    /** Set up by the path, then only the chosen folder can be read: the same videos are followed. */
+    @Test
+    public void aSetUpRecorderInAFolderThatHasNoPath() {
+        File top = new File(roots.get(0), "DVR");
+        camera = new File(top, "rear");
+        assertTrue(camera.mkdirs());
+        assertTrue(new File(top, "front").mkdirs());
+        for (String old : new String[]{"front", "rear"}) write(new File(top, old + "/20251231_000000.ts"), new byte[500], 0, 500);
+        choose(top);
+        loop = loop("dvr/rear/@");
+        long end = record("20260101_000000.ts", 103_000, 200, 2000);
+        end = record("20260101_000100.ts", end + 60, 200, 2000);
+        runUntil(end);
+        assertEquals("[OPENING, NOT_RECORDING, RUNNING]", states.toString());
+        assertEquals("dvr/rear/@", loop.series());
+        assertTrue("" + gap(107_000, end), gap(107_000, end) < 700);
     }
 
     @Test

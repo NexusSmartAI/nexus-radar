@@ -4,7 +4,7 @@
  */
 package com.hadesvault.radar.core;
 
-import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.PictureLayout;
 import com.hadesvault.radar.core.source.SourceConfig;
 
 import java.util.List;
@@ -37,11 +37,33 @@ public final class AutoSetUp {
         return done;
     }
 
-    /** The four views of the recorder's video instead of everything else; Radar starts with the car, because no camera is opened. */
+    /** The four views of the recorder's video instead of everything else; at first Radar then starts with the car, because no camera is opened. */
     public static void useRecorder(RadarSettings s) {
-        for (SourceConfig c : s.sources()) s.removeSource(c.id);
-        for (Place p : SourceConfig.RECORDER_PLACES) s.put(SourceConfig.recorder(p));
+        useLayout(s, PictureLayout.of(PictureLayout.Form.FOUR));
+    }
+
+    public static void useLayout(RadarSettings s, PictureLayout layout) {
+        useViews(s, layout.sources());
+    }
+
+    /**
+     * The same with the views of a recorder that the owner has confirmed, see LayoutChoice. A view that was there before keeps
+     * its area.
+     */
+    public static void useViews(RadarSettings s, List<SourceConfig> views) {
+        List<SourceConfig> old = s.sources();
+        for (SourceConfig c : old) s.removeSource(c.id);
+        for (SourceConfig c : views) {
+            for (SourceConfig b : old) {
+                if (!b.id.equals(c.id)) continue;
+                c.zoneCenter = b.zoneCenter;
+                c.zoneWidth = b.zoneWidth;
+                c.zoneTop = b.zoneTop;
+            }
+            s.put(c);
+        }
+        // Only the first time: later the owner may have switched it off, and other views are no reason to change that.
+        if (!s.recorderSetUp) s.startWithCar = true;
         s.recorderSetUp = true;
-        s.startWithCar = true;
     }
 }
