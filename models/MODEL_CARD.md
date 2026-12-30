@@ -85,7 +85,7 @@ found also without that, the old input finds 43 % and the new one 75 % (score 0.
 - No reported train was real (walls, fences), so a train needs 0.3 more and is never called one.
 - The own car stands in the pictures of the left, right and rear cameras and was found in about every fifth view. Boxes at just these places are left out (`WideView.ownCar`).
   Something real that lies fully inside this area is lost too.
-- The own tail lamp in the lower left corner of the rear view, and the corners at the mirrors, were called Person (9 of 181 marks). Two narrow corners more are left out for a Person: that removed 8 of the 9 and none of 109 real people and 44 riders. Who is lower than about 1.2 m and stands exactly there is not seen in this view.
+- The own tail lamp in the lower left corner of the rear view, and the corners at the mirrors, were called Person (9 of 181 marks). Two narrow corners more are left out for a Person: that removed 8 of the 9 and none of 109 real people and 44 riders; of new marks 2 of 3, and none of 81 people and 19 riders. Who is lower than about 1.2 m and stands exactly there is not seen in this view.
   The lamp was seen at the left edge only, so the other corner stays watched. These corners fit the first car.
 - Three-wheelers were counted as vehicles; the model calls most of them car, bus or truck. **They have no name of their own, and with this model they cannot get one.** That needs a model trained with pictures of them.
 
@@ -110,7 +110,7 @@ Reference: 504 things that the network had called car, bus or truck, **named by 
   Left: shops and filling stations as Vehicle, a green pillar and a stall under a tree as Person, and rarely the corner of the own car as Person (6 times).
 - **Riders:** 38 more marks, nearly all of a rider whose motorcycle was hardly seen; an earlier form of the rules lost them. 53 marks of persons from before are missing now, most of them riders sitting among others at a crossing.
 - **Riders called Person:** seen from before or behind, the model is sure of the rider and gives his two-wheeler less than 0.25. In 1800 views by chance, 44 of 181 marks "Person" were riders. A two-wheeler of only 0.05 (`YoloxOutput.WEAK`) at the lower part of a Person now gives him its name:
-  20 of the 44 are right, and 3 of 109 people on foot got a two-wheeler. 0.03 gives 28 and 4, 0.08 gives 17 and 3. The mark, its place and its warnings stay the same. When three looks in a row see only a person, it is a Person again.
+  20 of the 44 are right, and 3 of 109 people on foot got a two-wheeler. 0.03 gives 28 and 4, 0.08 gives 17 and 3. On 135 new marks, judged by eye before the rule was tried on them, 11 of 19 riders were right and 2 of 81 people got a two-wheeler. The mark, its place and its warnings stay the same. When three looks in a row see only a person, it is a Person again.
 - **Alerts:** Vehicle counts as big as a car, while Bus and Lorry count as 0.7 of it because they look near from farther away. Many buses and lorries are called Vehicle now, so there are more warnings about vehicles: 1067 instead of 888 looks (+20 %). With the persons, where false ones have gone, 1294 instead of 1184 (+9 %).
   This is the careful side on purpose: before, three-wheelers were often called Bus or Lorry, which made the warning later.
 - "Object" beside or behind the car: 198 looks on the drive and 2200 with the car parked, nearly all the same thing next to it. None gives an alert. **There was no real obstacle on the road in the recordings, so nobody knows how often one is found.**
