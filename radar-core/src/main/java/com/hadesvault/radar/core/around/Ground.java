@@ -30,8 +30,11 @@ final class Ground {
     private static final double LEAST_LOW = 0.8;
     /** Above this sum of squared errors, in usual errors, the shape does not fit. */
     private static final double FITS = 12;
-    /** A shape that stands across must fit so much better: it is rare. */
-    private static final double RARE = 4;
+    /**
+     * A vehicle whose name says little can be so much wider at each side than its form, in metres; lamps in the dark add to it.
+     * That counts as an angle, at most so many degrees.
+     */
+    private static final double SIZE_ERROR = 0.25, SIZE_MOST = 8;
     /** The errors of one look are not independent of each other, and the size is only a usual one. */
     private static final double MORE_ERROR = 1.5;
     private static final double LEAST_X = 0.25 * 0.25, LEAST_Y = 0.35 * 0.35;
@@ -54,6 +57,9 @@ final class Ground {
     private double seenLeft, seenRight, seenLow;
     private double errorLeft, errorRight, errorLow;
     private double eLeft, eRight, eLow;
+    /** Both ends are seen and the size is not sure: then the direction of its middle and its width count apart. */
+    private boolean apart;
+    private double errorMiddle, errorHalf, errorNarrow;
     /** Result of {@link #fit}. */
     private double x, y, cost, hxx, hxy, hyy;
 
@@ -115,9 +121,13 @@ final class Ground {
         view.toPicture(box);
         s.middleX = (box.left + box.right) / 2;
         s.middleY = (box.top + box.bottom) / 2;
+        s.boxWide = box.right - box.left;
+        s.boxHigh = box.bottom - box.top;
         view.toPicture((d.left + d.right) / 2, d.bottom, out);
         s.footX = out[0];
         s.footY = out[1];
+        s.notCar = d.notCar;
+        s.notBig = d.notBig;
         place(s);
     }
 
@@ -135,33 +145,60 @@ final class Ground {
         to.left += turn;
         to.right += turn;
         to.low += low;
-        place(to);
+        place(to, to.form);
     }
 
-    /** From the angles and the kind to a place. */
+    /** From the angles and the kind to a place, with the form that fits best. */
     void place(Spot s) {
+        place(s, -1);
+    }
+
+    /**
+     * Always along the road. Nearly every box that is too wide for that belongs to a longer vehicle, to two of them, or to one
+     * that is cut off, so a box alone never says that something stands across.
+     *
+     * @param only the form that is known already, or -1
+     */
+    private void place(Spot s, int only) {
         seenLeft = s.left;
         seenRight = s.right;
         seenLow = s.low;
-        double side = s.right - s.left > LONG ? LONG_ERROR : SIDE_ERROR;
-        errorLeft = s.cutLeft ? NOTHING : side;
-        errorRight = s.cutRight ? NOTHING : side;
+        boolean goesOn = s.right - s.left > LONG;
+        double side = goesOn ? LONG_ERROR : SIDE_ERROR;
+        // An end that is cut off so far out says as much as the other one: without it a bus beside the car would slide ahead.
+        errorLeft = s.cutLeft && !goesOn ? NOTHING : side;
+        errorRight = s.cutRight && !goesOn ? NOTHING : side;
         // Too near to the horizon: only its width says how far away it is.
         errorLow = s.low < LEAST_LOW ? NOTHING : LOW_ERROR + LOW_GROWS * s.low;
-        double w = Sizes.wide(s.kind);
-        double l = Sizes.along(s.kind);
-        s.across = false;
-        fit(w, l);
-        s.fits = keep(s);
-        double first = cost;
-        if (l > 1.4 * w && first > RARE) {
-            fit(l, w);
-            if (cost + RARE < first) {
-                s.across = true;
-                s.fits = keep(s);
-            }
+        apart = Sizes.unsure(s.kind) && !s.cutLeft && !s.cutRight;
+        if (apart) {
+            double far = camera.height / Math.tan(Math.toRadians(Math.max(LEAST_LOW, s.low)));
+            double size = Math.min(SIZE_MOST, Math.toDegrees(Math.atan(SIZE_ERROR / far)));
+            errorMiddle = side * Math.sqrt(0.5);
+            errorHalf = Math.sqrt(side * side / 2 + size * size);
+            // A followed box still has the width of its look, and what drives past gets wider.
+            errorNarrow = only < 0 ? errorMiddle : errorHalf;
         }
-        if (!s.fits) rough(s);
+        int best = -1;
+        for (int i = 0; i < Sizes.FORMS; i++) {
+            double rare = only < 0 ? Sizes.rare(s.kind, i, s.notCar, s.notBig) : i == only ? 0 : Double.NaN;
+            s.cost[i] = Double.NaN;
+            if (Double.isNaN(rare)) continue;
+            fit(Sizes.wide(s.kind, i), Sizes.along(s.kind, i));
+            if (!keep(s)) continue;
+            s.cost[i] = cost + rare;
+            double[] at = s.at[i];
+            at[0] = s.x;
+            at[1] = s.y;
+            at[2] = s.xx;
+            at[3] = s.xy;
+            at[4] = s.yy;
+            if (best < 0 || s.cost[i] < s.cost[best]) best = i;
+        }
+        s.fits = best >= 0;
+        s.best = s.form = Math.max(0, s.fits ? best : only);
+        if (s.fits) s.use(best);
+        else rough(s);
     }
 
     private boolean keep(Spot s) {
@@ -227,8 +264,10 @@ final class Ground {
         double c = miss(px, py);
         for (int i = 0; ; i++) {
             double a = eLeft, b = eRight, d = eLow;
-            miss(px + tiny, py);
-            double ax = (eLeft - a) / tiny, bx = (eRight - b) / tiny, dx = (eLow - d) / tiny;
+            // Always away from the camera, so that both sides of it give the same answer.
+            double out = px < camera.x ? -tiny : tiny;
+            miss(px + out, py);
+            double ax = (eLeft - a) / out, bx = (eRight - b) / out, dx = (eLow - d) / out;
             miss(px, py + tiny);
             double ay = (eLeft - a) / tiny, by = (eRight - b) / tiny, dy = (eLow - d) / tiny;
             // A little more than nothing, so that there always is an answer.
@@ -285,8 +324,15 @@ final class Ground {
         double nx = Math.max(0, Math.abs(dx) - wide);
         double ny = Math.max(0, Math.abs(dy) - along);
         double near = Math.max(0.15, Math.sqrt(nx * nx + ny * ny));
-        eLeft = (left - seenLeft) / errorLeft;
-        eRight = (right - seenRight) / errorRight;
+        if (apart) {
+            eLeft = (left + right - seenLeft - seenRight) / 2 / errorMiddle;
+            double less = (right - left - seenRight + seenLeft) / 2;
+            // Lamps make a box wider, but nothing makes a vehicle as narrow as a pole.
+            eRight = less / (less > 0 ? errorNarrow : errorHalf);
+        } else {
+            eLeft = (left - seenLeft) / errorLeft;
+            eRight = (right - seenRight) / errorRight;
+        }
         eLow = (Math.toDegrees(Math.atan2(camera.height, near)) - seenLow) / errorLow;
         return eLeft * eLeft + eRight * eRight + eLow * eLow;
     }

@@ -56,9 +56,31 @@ public final class Around implements Places {
     private static final double JOINS = 0.94;
     /** From here on the direction of a movement is the direction of the thing. */
     private static final double HEADS = 2;
+    /** Two answers of GPS above this speed count more than pictures that seem to stand; one can be an error. In km/h. */
+    private static final float SURELY_DRIVES = 5;
+    /** What the pictures say about the own car is believed for so long. */
+    private static final long STANDS_MS = 2000;
+    /** With a bigger error along that line nobody knows whether it comes nearer. Metres per second. */
+    private static final double NO_SPEED = 3;
+    /** So much of the error of a speed counts when the pictures have proved that the thing moves. */
+    private static final double PROVED = 0.5;
+    /** Not less than this between two things, in metres: then they touch. */
+    private static final double TOUCH = 0.05;
+    /** In this part of a view, in degrees and metres, the detector finds nearly everything; what leaves it goes on a bit farther. */
+    private static final double GOOD_ANGLE = 45, GOOD = 7, LEFT_IT = 10;
+    /** Another camera has seen it for the last time so long ago. */
+    private static final long UNSEEN_MS = 500;
+    /** What comes nearer beside or behind the car that drives backwards: from here to there, not in its way, and so fast. */
+    private static final double BEHIND = -14, AHEAD = 6, BESIDE = 0.8, COMES = 0.7;
+    /** The point behind the car that it drives to, in metres from the middle of the car. */
+    private static final double BACK_TO = -4;
+    /** A side is kept at least so long, and forgotten so long after nothing comes any more. */
+    private static final long SIDE_MS = 2000, NO_SIDE_MS = 3000;
+
+    private static final Place[] PLACES = Place.values();
 
     private final CarCameras cameras;
-    private final Ground[] grounds = new Ground[Place.values().length];
+    private final Ground[] grounds = new Ground[PLACES.length];
     private final WideView[] views = new WideView[grounds.length];
     private final OwnWay own = new OwnWay();
     private final Course course = new Course();
@@ -69,6 +91,15 @@ public final class Around implements Places {
     int count;
     private int nextId = 1;
     private Traffic traffic;
+    /** Until then the pictures say that the own car stands, and so many answers of GPS in a row have said that it surely drives. */
+    private long picturesStandMs = Long.MIN_VALUE;
+    private int driven;
+    /** The own car stands, at the newest moment that anything here belongs to. */
+    private boolean stands;
+    private long newestMs = Long.MIN_VALUE;
+    /** See {@link #side}. */
+    private Place side;
+    private long sideMs, comesMs;
     private final double[] at = new double[2];
     private final AroundThing one = new AroundThing();
 
@@ -118,13 +149,21 @@ public final class Around implements Places {
      * @param ms        when it came
      */
     public synchronized void gps(float kmh, boolean backwards, float bearing, long takenMs, long ms) {
+        kmh = standing(kmh, ms);
         own.speed(ms, backwards ? -kmh : kmh);
         own.turn(ms, course.turn(bearing, kmh, backwards, takenMs));
     }
 
     /** @param kmh negative backwards, NaN when not known. @param ms when it was measured, on the clock of the pictures */
     public synchronized void speed(float kmh, long ms) {
-        own.speed(ms, kmh);
+        own.speed(ms, standing(kmh, ms));
+    }
+
+    /** GPS says 1 to 4 km/h now and then although the car stands, and comes a second late. */
+    private float standing(float kmh, long ms) {
+        // NaN is not above anything.
+        driven = Math.abs(kmh) > SURELY_DRIVES ? driven + 1 : 0;
+        return !Float.isNaN(kmh) && driven < 2 && ms < picturesStandMs ? 0 : kmh;
     }
 
     /**
@@ -134,6 +173,22 @@ public final class Around implements Places {
      * @param ms     when the picture was taken
      */
     public synchronized void still(boolean stands, long ms) {
+        picturesStandMs = stands ? ms + STANDS_MS : Long.MIN_VALUE;
+        if (stands && driven < 2 && own.known(ms) && own.speed(ms) != 0) own.speed(ms, 0);
+    }
+
+    /** The newest moment decides, not that of a look, which can be much older. */
+    private void newest(long ms) {
+        newestMs = Math.max(newestMs, ms);
+        boolean was = stands;
+        stands = own.known(newestMs) && Math.abs(own.speed(newestMs)) <= STANDS;
+        if (stands == was) return;
+        for (int i = 0; i < count; i++) {
+            Body b = bodies[i];
+            // Who was seen to drive goes on when the own car stops.
+            if (stands) b.moves = b.drives(HEADS);
+            else b.leave();
+        }
     }
 
     /** @param degrees in a second, to the right; NaN when not known */
@@ -194,6 +249,7 @@ public final class Around implements Places {
             }
             if (!known) used[n++] = false;
         }
+        newest(ms);
         for (int i = 0; i < count; i++) {
             bodies[i].matched = false;
             bodies[i].from = bodies[i].also = null;
@@ -208,6 +264,7 @@ public final class Around implements Places {
             if (count == MAX) remove(oldest());
             Body b = bodies[count++];
             b.begin(nextId++, s, v, ms, own);
+            if (stands) b.hold(s, v);
             double far = Math.sqrt(s.x * s.x + s.y * s.y);
             b.confirmed = s.kind.moves() && s.fits && far < NEAR && s.score >= SURE + s.kind.doubt;
             b.shown = b.confirmed || s.score >= start + CLEAR + s.kind.doubt;
@@ -219,12 +276,27 @@ public final class Around implements Places {
 
     /** Two boxes of one look around one thing. */
     private static boolean sameSpot(Spot a, Spot b) {
-        return likely(a.kind, b.kind) && a.fits && b.fits && over(a.kind, b.kind, a.x - b.x, a.y - b.y);
+        return likely(a.kind, b.kind) && a.fits && b.fits && over(a.kind, a.form, b.kind, b.form, a.x - b.x, a.y - b.y);
     }
 
-    /** Two such things cannot be so close to each other without being one. */
-    private static boolean over(Kind a, Kind b, double dx, double dy) {
-        return Math.abs(dx) < 0.35 * (Sizes.wide(a) + Sizes.wide(b)) && Math.abs(dy) < 0.35 * (Sizes.along(a) + Sizes.along(b));
+    /**
+     * Two such things cannot be so close to each other without being one. Two halves of a bus are farther apart than two cars, but
+     * a two-wheeler beside a bus is no part of it.
+     */
+    private static boolean over(Kind a, int formA, Kind b, int formB, double dx, double dy) {
+        boolean both = a.group == Kind.Group.VEHICLE && b.group == Kind.Group.VEHICLE;
+        double wide = both ? Sizes.wide(a, formA) + Sizes.wide(b, formB) : Sizes.wide(a) + Sizes.wide(b);
+        double along = both ? Sizes.along(a, formA) + Sizes.along(b, formB) : Sizes.along(a) + Sizes.along(b);
+        return Math.abs(dx) < 0.35 * wide && Math.abs(dy) < 0.35 * along;
+    }
+
+    /**
+     * A car that drives past a bus is no half of it. Only after some looks it is known whether both go the same way; until then
+     * they are one only when they are as close as two cars cannot be.
+     */
+    private static boolean over(Body a, Body b) {
+        boolean same = a.moves == b.moves && a.hits > 2 && b.hits > 2;
+        return over(a.kind, same ? a.form : 0, b.kind, same ? b.form : 0, a.x - b.x, a.y - b.y);
     }
 
     /** Whether both can be answers for one thing, as in the tracker of one camera. */
@@ -254,16 +326,37 @@ public final class Around implements Places {
             if (body < 0) return;
             used[spot] = true;
             Body b = bodies[body];
-            b.aim(spots[spot]);
-            b.look(spots[spot], view, ms);
+            Spot s = spots[spot];
+            name(b, s, view);
+            if (stands && !b.moves && b.comes(s, view, ms)) {
+                b.carry(newestMs, own, cameras);
+                b.since(ms, own, cameras.axle);
+            }
+            b.aim(s);
+            b.look(s, view, ms, stands);
             b.confirmed |= b.hits >= 2;
             b.shown |= b.confirmed;
             b.lane.update(b, own, traffic, cameras.axle, true);
+            b.crosses(stands, ms);
         }
+    }
+
+    /** The place is always that of the kind and the form that most looks say, or it would jump with each word. */
+    private void name(Body b, Spot s, int view) {
+        Kind was = b.kind;
+        int had = b.form;
+        b.vote(s);
+        if (b.kind != s.kind && b.kind.group == s.kind.group) {
+            s.kind = b.kind;
+            grounds[view].place(s);
+        }
+        b.learn(s);
+        if (b.kind != was || b.form != had) b.release();
     }
 
     private double cost(Body b, Spot s) {
         if (!likely(b.kind, s.kind)) return Double.MAX_VALUE;
+        if (s.fits) s.use(s.can(b.form) ? b.form : s.best);
         b.aim(s);
         double misfit = b.misfit();
         boolean mixed = b.kind.group != s.kind.group;
@@ -279,7 +372,7 @@ public final class Around implements Places {
             for (int k = count - 1; k > i; k--) {
                 Body a = bodies[i];
                 Body b = bodies[k];
-                if (a.matched && b.matched || !likely(a.kind, b.kind) || !over(a.kind, b.kind, a.x - b.x, a.y - b.y)) continue;
+                if (a.matched && b.matched || !likely(a.kind, b.kind) || !over(a, b)) continue;
                 if (a.hits > 2 && b.hits > 2 && Math.abs(a.vy - b.vy) > OTHER_SPEED) continue;
                 // The number of the older one stays, and the place of the surer one.
                 boolean first = a.p[0] + a.p[5] <= b.p[0] + b.p[5];
@@ -324,6 +417,8 @@ public final class Around implements Places {
             // The tracker smooths its boxes, so only their further way counts.
             b.footX[v] = b.spots[v].middleX + ((t.left + t.right) - (d.left + d.right)) / 2;
             b.footY[v] = b.spots[v].middleY + ((t.top + t.bottom) - (d.top + d.bottom)) / 2;
+            b.wideAt[v] = b.spots[v].boxWide + t.width() - (d.right - d.left);
+            b.highAt[v] = b.spots[v].boxHigh + t.height() - (d.bottom - d.top);
         }
         joinTracks(place);
         for (int i = 0; i < count; i++) bodies[i].leave(v);
@@ -357,7 +452,8 @@ public final class Around implements Places {
                 if (o == b || o.matched || o.tracks[v] != b.tracks[v] || !likely(b.kind, o.kind)
                         || !sameDirection(b.x - from.x, b.y - from.y, o.x - from.x, o.y - from.y)) continue;
                 // The place is the one that was just seen.
-                b.speed(o, own, cameras.axle);
+                if (stands && o.moves && !b.moves) b.go();
+                if (!stands || b.moves) b.speed(o, own, cameras.axle);
                 b.id = Math.min(b.id, o.id);
                 b.join(o);
                 remove(k);
@@ -377,6 +473,7 @@ public final class Around implements Places {
         int v = place.ordinal();
         Ground g = grounds[v];
         if (g == null) return;
+        newest(ms);
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
             // Another camera has seen it since then and knows better, as long as it follows it.
@@ -390,6 +487,16 @@ public final class Around implements Places {
             b.keptMs = ms;
             double dx = (t.left + t.right) / 2 - b.footX[v];
             double dy = (t.top + t.bottom) / 2 - b.footY[v];
+            if (stands && !moves(b, t, v, dx, dy, ms)) {
+                b.carry(ms, own, cameras);
+                b.stand();
+                b.view = v;
+                b.seenMs = ms;
+                b.missed = b.lost = false;
+                b.lane.update(b, own, traffic, cameras.axle, false);
+                b.crosses(true, ms);
+                continue;
+            }
             // A box also stays where it is when the picture tells nothing. In a driving car that is no proof.
             boolean unmoved = Math.abs(dx) < STILL && Math.abs(dy) < STILL && own.known(ms) && Math.abs(own.speed(ms)) > STANDS;
             boolean proof = !unmoved || t.still;
@@ -406,8 +513,18 @@ public final class Around implements Places {
                 b.missed = b.lost = false;
             }
             b.lane.update(b, own, traffic, cameras.axle, false);
+            b.crosses(stands, ms);
         }
         forget(ms);
+    }
+
+    /** While the own car stands: whether the pictures of this view prove that the thing moves, or still do. */
+    private static boolean moves(Body b, Track t, int v, double dx, double dy, long ms) {
+        boolean moves = b.proof.moves(t, b.spots[v], dx, dy, t.width() - b.wideAt[v], t.height() - b.highAt[v], b.moves, ms);
+        if (moves && !b.moves) b.go();
+        else if (!moves && b.moves) b.release();
+        b.moves = moves;
+        return moves;
     }
 
     /**
@@ -417,16 +534,91 @@ public final class Around implements Places {
      * @param ms time of the picture that the boxes belong to
      */
     public synchronized void measure(Place place, Tracker tracker, long ms) {
+        int v = place.ordinal();
+        for (int i = 0; i < tracker.count; i++) {
+            Track t = tracker.tracks[i];
+            t.noPlace();
+            if (t.lost || grounds[v] == null) continue;
+            for (int k = 0; k < count; k++) {
+                Body b = bodies[k];
+                if (b.tracks[v] == t.id && b.fits && !b.lost && !b.missed && ms - b.seenMs <= FOLLOWS_MS) measure(b, t, ms);
+            }
+        }
+    }
+
+    private void measure(Body b, Track t, long ms) {
+        where(b, ms);
+        double x = at[0];
+        double y = at[1];
+        boolean across = b.across;
+        double gx = Math.max(0, Math.abs(x) - cameras.halfWide - (across ? b.along() : b.wide()) / 2);
+        double gy = Math.max(0, Math.abs(y) - cameras.halfLong - (across ? b.wide() : b.along()) / 2);
+        t.gap = (float) Math.sqrt(gx * gx + gy * gy);
+        t.inWay = Math.abs(x) < cameras.halfWide + b.wide() / 2;
+        double errorX = Math.sqrt(b.p[10]);
+        double errorY = Math.sqrt(b.p[15]);
+        // Only what is sure of the speeds counts. What is proved to move has begun with a big error, which must not make it late.
+        double sure = b.moves ? PROVED : 1;
+        double cx = -Math.signum(x) * b.vx - sure * errorX;
+        double cy = -Math.signum(y) * (b.vy - (b.ground ? own.speed(ms) : 0)) - sure * errorY;
+        double tx = gx <= TOUCH ? 0 : cx > 0 ? gx / cx : Double.POSITIVE_INFINITY;
+        double ty = gy <= TOUCH ? 0 : cy > 0 ? gy / cy : Double.POSITIVE_INFINITY;
+        double reach = Math.max(tx, ty);
+        // It has just been seen to move, and nobody knows how fast: that must not look like "it does not come".
+        if (b.moves && reach == Double.POSITIVE_INFINITY && (gx > TOUCH && errorX > NO_SPEED || gy > TOUCH && errorY > NO_SPEED)) return;
+        t.reach = (float) reach;
+        t.brake = reach > 0 && reach < Double.POSITIVE_INFINITY ? (float) ((tx > ty ? cx : cy) / (2 * reach)) : 0;
     }
 
     /** Something that another camera has seen should be in this view by now, so a look at it is worth more. Any thread. */
     public synchronized boolean expected(Place place, long now) {
+        int v = place.ordinal();
+        if (grounds[v] == null) return false;
+        for (int i = 0; i < count; i++) {
+            Body b = bodies[i];
+            if (!b.shown || b.view == v || !b.kind.moves() || now - b.seenMs < UNSEEN_MS || gone(b, now, limit(b))) continue;
+            where(b, now);
+            if (wellSeen(place, GOOD) && !wellSeen(PLACES[b.view], LEFT_IT)) return true;
+        }
         return false;
+    }
+
+    /** The place in {@link #at} is in the good part of that view. */
+    private boolean wellSeen(Place place, double most) {
+        CameraNumbers c = cameras.of(place);
+        double turn = Math.toRadians(c.turn);
+        double dx = at[0] - c.x;
+        double dy = at[1] - c.y;
+        double aside = dx * Math.cos(turn) - dy * Math.sin(turn);
+        double ahead = dx * Math.sin(turn) + dy * Math.cos(turn);
+        return ahead > 0.5 && Math.abs(Math.toDegrees(Math.atan2(aside, ahead))) <= GOOD_ANGLE && aside * aside + ahead * ahead <= most * most;
     }
 
     /** While the own car drives backwards: the side from which something comes nearer, LEFT or RIGHT, or null. Any thread. */
     public synchronized Place side(long now) {
-        return null;
+        double soonest = Double.MAX_VALUE;
+        Place from = null;
+        for (int i = 0; i < count; i++) {
+            Body b = bodies[i];
+            if (!b.shown || !b.kind.moves() || gone(b, now, limit(b))) continue;
+            where(b, now);
+            if (Math.abs(at[0]) < BESIDE || at[1] > AHEAD || at[1] < BEHIND) continue;
+            double dx = -at[0];
+            double dy = BACK_TO - at[1];
+            double far = Math.sqrt(dx * dx + dy * dy);
+            double closes = (b.vx * dx + (b.vy - (b.ground ? own.speed(now) : 0)) * dy) / Math.max(0.5, far);
+            if (closes < COMES || far / closes >= soonest) continue;
+            soonest = far / closes;
+            from = at[0] < 0 ? Place.LEFT : Place.RIGHT;
+        }
+        if (from != null) {
+            comesMs = now;
+            if (side != from && (side == null || now - sideMs >= SIDE_MS)) {
+                side = from;
+                sideMs = now;
+            }
+        } else if (now - comesMs > NO_SIDE_MS) side = null;
+        return side;
     }
 
     private static long limit(Body b) {
@@ -484,6 +676,7 @@ public final class Around implements Places {
             fill(b, now, one);
             long v = one.id * 31L + one.kind.ordinal();
             v = v * 31 + one.lane.ordinal() * 8 + one.way.ordinal();
+            v = v * 31 + Math.round(one.along * 10) + (one.across ? one.heading < 0 ? 2000 : 4000 : 0);
             v = v * 31 + (one.exact ? 1 : 0) + (stands && one.way == Way.ONCOMING ? 1000 : 0) + 2 * Math.round(one.strength() * 16);
             v = v * 1009 + Math.round(one.aside * 20);
             v = v * 1009 + Math.round(one.y * 20);
@@ -494,7 +687,8 @@ public final class Around implements Places {
         return sum;
     }
 
-    private void fill(Body b, long now, AroundThing t) {
+    /** Its place at that moment, in {@link #at}. */
+    private void where(Body b, long now) {
         double dt = Math.max(0, (now - b.atMs) / 1000.0);
         double x = b.x + b.vx * dt;
         double y = b.before(b.y + b.vy * dt - (b.ground ? own.way(now) - own.way(b.atMs) : 0), cameras);
@@ -504,6 +698,14 @@ public final class Around implements Places {
         double back = y - cameras.axle;
         at[0] = c * x - s * back;
         at[1] = s * x + c * back + cameras.axle;
+    }
+
+    private void fill(Body b, long now, AroundThing t) {
+        double dt = Math.max(0, (now - b.atMs) / 1000.0);
+        double turn = own.turned(now) - own.turned(b.atMs);
+        double c = Math.cos(turn);
+        double s = Math.sin(turn);
+        where(b, now);
         outside(b);
         t.id = b.id;
         t.kind(b.kind);
@@ -511,6 +713,9 @@ public final class Around implements Places {
         t.y = (float) at[1];
         t.aside = (float) (at[0] - LaneRule.bend(at[1] - cameras.axle, own.speed(now), own.turning(now)));
         t.across = b.across;
+        t.calm = b.held;
+        t.wide = b.wide();
+        t.along = b.along();
         System.arraycopy(b.marks, 0, t.marks, 0, t.marks.length);
         t.lane = b.lane.lane(b, own);
         t.way = b.lane.way;
@@ -523,14 +728,14 @@ public final class Around implements Places {
         t.exact = b.fits && t.ageMs <= CARRY_MS && at[0] * at[0] + at[1] * at[1] <= EXACT * EXACT && aside < EXACT_ASIDE * EXACT_ASIDE
                 && along < EXACT_ALONG * EXACT_ALONG;
         double speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-        t.heading = b.ground && b.hits > 1 && speed > HEADS && speed > Math.sqrt(b.p[15])
+        t.heading = b.across ? b.vx < 0 ? -90 : 90 : b.ground && b.hits > 1 && speed > HEADS && speed > Math.sqrt(b.p[15])
                 ? (float) Math.toDegrees(Math.atan2(c * b.vx - s * b.vy, s * b.vx + c * b.vy)) : Float.NaN;
     }
 
     /** Nothing stands inside of the own car: an error is moved out on the shorter way. */
     private void outside(Body b) {
-        double w = cameras.halfWide + Sizes.wide(b.kind) / 2;
-        double l = cameras.halfLong + Sizes.along(b.kind) / 2;
+        double w = cameras.halfWide + b.wide() / 2;
+        double l = cameras.halfLong + b.along() / 2;
         double dx = w - Math.abs(at[0]);
         double dy = l - Math.abs(at[1]);
         if (dx <= 0 || dy <= 0) return;

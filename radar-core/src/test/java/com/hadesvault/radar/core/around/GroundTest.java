@@ -54,7 +54,7 @@ public class GroundTest {
                         if (b == null || b[0] < 0.04f || b[2] > 0.96f || b[3] > 0.98f || b[2] - b[0] < 0.01f) continue;
                         Spot s = place(p, k, b);
                         String what = p + " " + k + " " + x + " " + y + " -> " + s.x + " " + s.y;
-                        assertTrue(what, s.fits && !s.across);
+                        assertTrue(what, s.fits);
                         double error = 0.1 + 0.03 * Math.hypot(x, y);
                         assertEquals(what, x, s.x, error);
                         assertEquals(what, y, s.y, error);
@@ -85,16 +85,21 @@ public class GroundTest {
         assertTrue("20 m and more is only a rough guess: " + before, before > 4);
     }
 
-    /** Its sides are 4 m apart, not 1.7. */
+    /**
+     * Its sides are 4 m apart, not 1.7. A box alone cannot tell that it stands across, and nearly always it does not; but how near
+     * it is must be right all the same.
+     */
     @Test
     public void aCarAcrossTheRoadIsNotNearer() {
         float[] wide = Street.box(Place.FRONT, Kind.CAR, 0, 8);
         double low = 8 - 2.1 - 1.85;
         double half = Math.toDegrees(Math.atan2(2.1, low)) / 176;
-        Spot s = place(Place.FRONT, Kind.CAR, (float) (0.5 - half), wide[1], (float) (0.5 + half), wide[3]);
-        assertTrue(s.across && s.fits);
-        assertEquals(0, s.x, 0.2);
-        assertEquals(low + 1.85 + 0.85, s.y, 0.6);
+        for (Kind k : new Kind[]{Kind.CAR, Kind.VEHICLE}) {
+            Spot s = place(Place.FRONT, k, (float) (0.5 - half), wide[1], (float) (0.5 + half), wide[3]);
+            assertEquals(0, s.x, 0.2);
+            double end = s.y - (s.fits ? s.along() : s.wide()) / 2;
+            assertEquals(k + " " + s.fits + " " + s.form, low + 1.85, end, 0.6);
+        }
     }
 
     /** Real boxes of buses that drove beside the car, right and left. Their front ends were drawn before the own car, at 4 m. */

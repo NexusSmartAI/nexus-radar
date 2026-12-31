@@ -19,8 +19,13 @@ final class Spot {
     double x, y;
     /** How sure that is: the covariance in square metres. */
     double xx, xy, yy;
-    /** It stands across the own way. */
-    boolean across;
+    /** For each of the {@link Sizes#FORMS} how badly it fits, NaN when it cannot be, and the place that it would have. */
+    final double[] cost = new double[Sizes.FORMS];
+    final double[][] at = new double[Sizes.FORMS][5];
+    /** The one that fits best, and the one that the place is of. */
+    int best, form;
+    /** See {@link Detection#notCar}. */
+    boolean notCar, notBig;
     /** Found from its lower edge and its sides, which fit to each other. Else only the direction is of use. */
     boolean fits;
     /** Directions of its sides and the angle of its lower edge below the horizon, as seen from the camera, in degrees. */
@@ -29,6 +34,32 @@ final class Spot {
     boolean cutLeft, cutRight;
     /** Middle of the box in the picture that the mover of the boxes sees, and of its lower edge there. */
     double middleX, middleY, footX, footY;
+    /** Sides of the box there. */
+    double boxWide, boxHigh;
+
+    /** Takes the place that belongs to this form. */
+    void use(int i) {
+        double[] a = at[i];
+        form = i;
+        x = a[0];
+        y = a[1];
+        xx = a[2];
+        xy = a[3];
+        yy = a[4];
+    }
+
+    boolean can(int i) {
+        // NaN is never less.
+        return fits && cost[i] <= Double.MAX_VALUE;
+    }
+
+    float wide() {
+        return Sizes.wide(kind, form);
+    }
+
+    float along() {
+        return Sizes.along(kind, form);
+    }
 
     void copy(Spot o) {
         kind = o.kind;
@@ -41,5 +72,11 @@ final class Spot {
         middleY = o.middleY;
         footX = o.footX;
         footY = o.footY;
+        boxWide = o.boxWide;
+        boxHigh = o.boxHigh;
+        best = o.best;
+        form = o.form;
+        notCar = o.notCar;
+        notBig = o.notBig;
     }
 }
