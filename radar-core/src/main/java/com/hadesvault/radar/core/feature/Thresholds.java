@@ -39,6 +39,18 @@ public final class Thresholds {
     public static final float FAST_GROWTH = 0.6f;
     public static final float SLOW_GROWTH = 0.25f;
 
+    // The same with places in metres: InMetres. Seconds until both touch, and the braking in m/s2 that this needs; a usual stop
+    // behind another car needs about 1.
+    public static final float TOUCH_S = 2, TOUCH_VULNERABLE_S = 3;
+    public static final float TOUCH_BRAKE = 1.5f;
+    public static final float TOUCH_NOW_S = 0.8f, TOUCH_BRAKE_NOW = 3;
+    /** Metres between the moving car and a vehicle beside it. Less is not measured well enough. */
+    public static final float TOUCHES_M = 0.3f;
+    /** The same for one that was seen only once, so that nobody knows how it moves. */
+    public static final float NEW_M = 1;
+    /** Metres to a person or a two-wheeler: in the way or while the car moves, and beside the standing car. */
+    public static final float NEAR_IN_WAY_M = 2, NEAR_BESIDE_M = 1;
+
     // Closing in fast: ClosingIn. The braking (m/s2) that would be needed if the thing ahead stood still.
     // Ordinary braking for a queue is about 2 to 3, an emergency stop on a dry road about 8.
     public static final float BRAKE_WARNING = 3.5f;

@@ -8,7 +8,8 @@ import com.hadesvault.radar.core.detect.Track;
 
 /**
  * A vehicle or bicycle that comes nearer while the car stands. Radar does not know the doors. Traffic also passes at
- * every red light, so there is a tone only after the driver has chosen "parking"; otherwise only a silent notice.
+ * every red light, so there is a tone only after the driver has chosen "parking"; otherwise only a silent notice, and for a
+ * vehicle that only moves up in the queue none. A motorcycle is often taken for a vehicle, but it comes faster.
  */
 final class DoorOpening implements Feature {
     private final TrackMemory memory = new TrackMemory();
@@ -26,7 +27,7 @@ final class DoorOpening implements Feature {
             Track t = s.objects.tracks[i];
             float size = Boxes.size(t);
             boolean comes = t.confirmed && Boxes.rolls(t) && size >= Thresholds.DOOR_MIN_SIZE
-                    && t.growth >= Thresholds.DOOR_MIN_GROWTH;
+                    && t.growth >= (parking || t.kind.vulnerable ? Thresholds.DOOR_MIN_GROWTH : Thresholds.SLOW_GROWTH);
             if (!memory.of(s.source.id, t, s.keepMs).lasts(comes, s.now, Thresholds.DOOR_HOLD_MS)) continue;
             AlertLevel level = !parking ? AlertLevel.NOTICE
                     : t.growth >= Thresholds.FAST_GROWTH && size >= Thresholds.MEDIUM ? AlertLevel.DANGER : AlertLevel.WARNING;
