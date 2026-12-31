@@ -21,7 +21,7 @@ NexusRadar is a free, open source app for Android car players that looks at the 
 which people, vehicles and animals it has noticed around you.
 
 <p align="center">
-  <img src="docs/pictures/car-view.png" alt="The Live page: a road from above with your car on a bright lane. A car ahead and a vehicle behind on the same lane. On the right a vehicle with an arrow and a bus, both paler. A motorcycle on the left, another one on a pale patch with a question mark at the edge of your lane, and a person beside the road" />
+  <img src="docs/pictures/car-view.png" alt="The Live page: your car from above in the middle of a queue, with cars ahead, a bus on the left, vehicles on the right, motorcycles between the lanes and a person beside the road. Around it are four blue arcs; the right one is shorter, because the last look there is longer ago. A dashed outline stands where a vehicle is expected. Below: Radar can miss things. Always look yourself" />
   <br /><sub><b>The road from above</b>, while your car waits in traffic. All of it is an example: nothing here was seen by a real camera. Drawn on a PC
   with the drawing code, words and colours of the app.</sub>
 </p>
@@ -85,7 +85,7 @@ Each hint works only at certain speeds: [table of all features](docs/GUIDE.md#fe
       <br /><sub>Reversing: a person behind the car</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/pictures/car-alert.png" alt="The same page with an amber cone in front, the words Careful: Person, front, and a hatched side that says Right: not watched" />
+      <img src="docs/pictures/car-alert.png" alt="The same page with an amber cone in front, the words Careful: Person, front, and a hatched right side that says Not watched" />
       <br /><sub>A hint in front, and a side that is not watched</sub>
     </td>
   </tr>
