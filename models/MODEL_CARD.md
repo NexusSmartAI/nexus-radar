@@ -131,7 +131,7 @@ Things that the network misses come on top of that, so the real shares are lower
 **On the player itself** (one car, Android 9, eight cores, version 0.4.1 of NexusRadar): one run of the network took 0.2 to 0.29 s, each of the four views was looked at every 1.7 to 2.6 s, and an answer came 0.8 to 0.9 s after its picture was written.
 That is slower than all lines of the table above. How often the marks were right was not counted in the car, only on a PC with recordings.
 
-**By light.** Recordings of the same car, 35 minutes in all, played on a PC as version 0.6 works on the player (3.5 looks a second, pictures 0.55 s old, a grey picture each 0.2 s; with one each 0.4 s up to 6 points fewer near things have a mark):
+**By light.** Recordings of the same car, 35 minutes in all, played on a PC as version 0.5.0 of NexusRadar works on the player (3.5 looks a second, pictures 0.55 s old, a grey picture each 0.2 s; with one each 0.4 s up to 6 points fewer near things have a mark):
 
 | | Near things that have a mark at a given moment | Marks at a wrong place, for each 100 views |
 |---|---|---|
