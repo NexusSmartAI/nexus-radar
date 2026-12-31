@@ -4,10 +4,11 @@
  */
 package com.hadesvault.radar.car;
 
+import static com.hadesvault.radar.car.Palette.*;
+
 import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.Watch;
-import com.hadesvault.radar.core.around.Lane;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
 
@@ -41,42 +42,9 @@ final class CarDrawing {
         }
     }
 
-    // See FigureTest for the contrast of each.
-    static final int GROUND = 0xFF0B1015;
-    static final int TEXT = 0xFFF1F5F8;
-    static final int DIM = 0xFFB9C6D2;
-    static final int PLATE = 0xE6141B22;
-    /** Of the own car, the only warm colour of the drawing. */
-    static final int OWN = 0xFFF6EAD8;
-    /** Outlines of what is not watched. */
-    static final int OFF = 0xFF7C8D9D;
-    private static final int HATCH = 0x997C8D9D;
-    private static final int LANE = 0xFF33414E;
-    /** With places in metres: the own lane, its lines, and the light of the watched sides, which lies over it. */
-    static final int ROAD = 0xFF2B3C4C;
-    private static final int ROAD_LINE = 0xFF7B8FA2;
-    private static final int NEAR_ROAD = 0x4A4F6E8A, FAR_ROAD = 0x1C4F6E8A;
-    /** Under a thing whose lane is not clear, over all the ground where it can be. */
-    private static final int DOUBT = 0x3DC3D2DF;
-    static final int ARROW = 0xFFF1F5F8;
-    private final float[] arrow = new float[6];
-    private static final int LENS = 0xFFA9C0D4;
-    private static final int WHEEL = 0xFF000000;
-    private static final int WHITE = 0xFFFFFFFF;
-    /**
-     * For the symbols on a small surface: from their light alone a blue-grey, like that of the figures. In their own colours an
-     * orange bus or a red motorcycle would look like an alert. Four rows for red, green, blue and alpha, as Android wants it.
-     */
-    static final float[] CALM = {
-            0.13f, 0.44f, 0.05f, 0, 60,
-            0.14f, 0.46f, 0.05f, 0, 66,
-            0.14f, 0.47f, 0.05f, 0, 76,
-            0, 0, 0, 1, 0};
-    /** The light of a watched side, the same for all four: near the lens and at the far side. */
-    static final int NEAR = 0xCC4F6E8A;
-    private static final int FAR = 0x2E4F6E8A;
     /** Edge of a side where something moved, in units. */
     private static final float MOVED_WIDTH = 7;
+    private final float[] arrow = new float[6];
 
     private final Texts texts;
     private final Words alert = new Words();
@@ -138,8 +106,8 @@ final class CarDrawing {
         CarState.Side side = state.side(place);
         float[] c = s.cone(place);
         if (state.still) {
-            p.area(c, 0x264F6E8A, 0);
-            p.area(c, 0x997C8D9D, 3);
+            p.area(c, STILL, 0);
+            p.area(c, HATCH, 3);
         } else if (!side.watch.watched()) {
             p.hatch(c, 24, HATCH, 3);
             p.area(c, OFF, Math.max(3, 1.5f / s.unit));
@@ -154,8 +122,8 @@ final class CarDrawing {
         // Not so strong that the figures and their coloured outlines get lost in it.
         if (side.level.compareTo(AlertLevel.WARNING) >= 0) {
             int color = Marks.color(side.level) & 0xFFFFFF;
-            near = 0x80000000 | color;
-            far = (side.level == AlertLevel.DANGER ? 0x40000000 : 0x26000000) | color;
+            near = ALERT_NEAR | color;
+            far = (side.level == AlertLevel.DANGER ? DANGER_FAR : WARNING_FAR) | color;
         } else if (side.watch == Watch.PARTLY) {
             near = weaker(near);
             far = weaker(far);
@@ -220,7 +188,7 @@ final class CarDrawing {
 
     void live(Pen p, Stage s, CarState state, Things things) {
         p.push(s.x, s.y, s.unit, 0);
-        for (int i = 0; i < things.count; i++) if (things.all[i].lane == Lane.UNCLEAR) doubt(p, s, things.all[i]);
+        for (int i = 0; i < things.count; i++) if (things.all[i].doubt) doubt(p, s, things.all[i]);
         // The most urgent last, so that nothing covers it.
         for (AlertLevel level : LEVELS) {
             for (int i = 0; i < things.count; i++) {
@@ -298,7 +266,7 @@ final class CarDrawing {
         arrow[1] = arrow[3] = top;
         arrow[4] = t.x;
         arrow[5] = top + size * 0.75f;
-        p.area(arrow, t.tone < 1 ? Figure.mix(GROUND, ARROW, Math.max(0.7f, t.tone)) : ARROW, 0);
+        p.area(arrow, t.tone < 1 ? Figure.mix(GROUND, ARROW, Math.max(ARROW_PALEST, t.tone)) : ARROW, 0);
     }
 
     private static void moved(Pen p, Stage s, Things things) {
@@ -386,8 +354,8 @@ final class CarDrawing {
     private static void car(Pen p) {
         p.stroke(Shape.CAR_WHEELS, WHEEL, 14);
         p.fill(Shape.CAR_BODY, OWN);
-        p.fill(Shape.CAR_GLASS, 0xFF2A2722);
-        p.stroke(Shape.CAR_FRONT_LIGHTS, WHITE, 8);
-        p.stroke(Shape.CAR_REAR_LIGHTS, 0xFF8C7F6E, 7);
+        p.fill(Shape.CAR_GLASS, OWN_GLASS);
+        p.stroke(Shape.CAR_FRONT_LIGHTS, FRONT_LIGHTS, 8);
+        p.stroke(Shape.CAR_REAR_LIGHTS, REAR_LIGHTS, 7);
     }
 }

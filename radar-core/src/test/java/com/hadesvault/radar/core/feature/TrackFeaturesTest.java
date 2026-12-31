@@ -111,6 +111,10 @@ public class TrackFeaturesTest {
         assertEquals(AlertLevel.DANGER, door(Kind.BICYCLE, 0.9f, Motion.Choice.PARKING));
         assertEquals("goes away", AlertLevel.NONE, door(Kind.CAR, -0.4f, Motion.Choice.PARKING));
         assertEquals("parked", AlertLevel.NONE, door(Kind.CAR, 0.05f, Motion.Choice.PARKING));
+        assertEquals("moves up in the queue", AlertLevel.NONE, door(Kind.VEHICLE, 0.2f, Motion.Choice.NONE));
+        assertEquals("perhaps a motorcycle", AlertLevel.NOTICE, door(Kind.VEHICLE, 0.25f, Motion.Choice.NONE));
+        assertEquals(AlertLevel.NOTICE, door(Kind.VEHICLE_OR_CYCLE, 0.2f, Motion.Choice.NONE));
+        assertEquals(AlertLevel.WARNING, door(Kind.VEHICLE, 0.2f, Motion.Choice.PARKING));
         assertEquals("not a vehicle", AlertLevel.NONE, door(Kind.PERSON, 0.5f, Motion.Choice.PARKING));
     }
 

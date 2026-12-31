@@ -15,6 +15,8 @@ import com.hadesvault.radar.core.source.Place;
  * a silent notice as long as they do not come nearer.
  */
 final class CloseObjects implements Feature {
+    private final TrackMemory memory = new TrackMemory();
+
     @Override
     public FeatureId id() {
         return FeatureId.CLOSE_OBJECTS;
@@ -30,10 +32,15 @@ final class CloseObjects implements Feature {
             AlertLevel level = s.source.place == Place.TOP ? fromAbove(t) : AlertRules.level(t, zone);
             if (standing && t.kind.group == Kind.Group.VEHICLE && !t.kind.vulnerable && t.growth < Thresholds.SLOW_GROWTH
                     && level != AlertLevel.NONE) level = AlertLevel.NOTICE;
-            if (s.source.measured()) level = InMetres.level(t, level, s);
+            if (s.source.measured()) level = InMetres.level(t, level, s, memory);
             t.raise(id(), level);
             if (level != AlertLevel.NONE) out.add(level, t.kind, t.id);
         }
+    }
+
+    @Override
+    public void reset(String sourceId) {
+        memory.reset(sourceId);
     }
 
     /** In a view from above all things are near, and their size says nothing about the distance. */

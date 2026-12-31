@@ -15,43 +15,35 @@ import com.hadesvault.radar.core.feature.AlertLevel;
  * No Android classes, and nothing here needs memory while drawing.
  */
 enum Figure {
-    PERSON(34, 32, 1.05f, line(Shape.PERSON_STEP, Figure.GREY, 15), line(Shape.PERSON_ARMS, Figure.PEOPLE, 10),
-            area(Shape.PERSON_SHOULDERS, Figure.PEOPLE), detail(Shape.PERSON_HEAD, Figure.GLASS, 5),
-            detail(Shape.PERSON_HEAD, Figure.PEOPLE, 0)),
-    BICYCLE(28, 60, 1, line(Shape.CYCLE_WHEELS, Figure.BODY, 9), line(Shape.CYCLE_FRAME, Figure.BODY, 7),
-            line(Shape.RIDER_ARMS, Figure.PEOPLE, 8), area(Shape.RIDER, Figure.PEOPLE),
-            detail(Shape.RIDER_HEAD, Figure.GLASS, 5), detail(Shape.RIDER_HEAD, Figure.PEOPLE, 0)),
-    MOTORCYCLE(30, 63, 1.05f, line(Shape.CYCLE_WHEELS, Figure.GREY, 15), line(Shape.CYCLE_FRAME, Figure.BODY, 9),
-            area(Shape.MOTORCYCLE_TANK, Figure.BODY), line(Shape.RIDER_ARMS, Figure.PEOPLE, 8),
-            area(Shape.RIDER, Figure.PEOPLE), detail(Shape.RIDER_HEAD, Figure.GLASS, 5),
-            detail(Shape.RIDER_HEAD, Figure.PEOPLE, 0)),
-    CAR(72, 122, 0.72f, area(Shape.CAR_BODY, Figure.BODY), detail(Shape.CAR_GLASS, Figure.GLASS, 0)),
-    VAN(72, 122, 0.75f, area(Shape.VEHICLE_BODY, Figure.BODY), detail(Shape.VAN_GLASS, Figure.GLASS, 0)),
-    THREE_WHEELER(48, 98, 0.72f, line(Shape.THREE_WHEELER_WHEELS, Figure.GREY, 12),
-            area(Shape.THREE_WHEELER_BODY, Figure.BODY), detail(Shape.THREE_WHEELER_ROOF, Figure.GREY, 0)),
-    BUS(74, 162, 0.7f, area(Shape.BUS_BODY, Figure.BODY), detail(Shape.BUS_GLASS, Figure.GLASS, 0)),
-    TRUCK(72, 152, 0.7f, area(Shape.TRUCK_CAB, Figure.BODY), area(Shape.TRUCK_BOX, Figure.BODY),
-            detail(Shape.TRUCK_GLASS, Figure.GLASS, 0), detail(Shape.TRUCK_LINES, Figure.GREY, 5)),
-    TRAIN(56, 182, 0.7f, area(Shape.TRAIN_BODY, Figure.BODY), detail(Shape.TRAIN_GLASS, Figure.GLASS, 0)),
+    PERSON(34, 32, 1.05f, line(Shape.PERSON_STEP, Palette.GREY, 15), line(Shape.PERSON_ARMS, Palette.PEOPLE, 10),
+            area(Shape.PERSON_SHOULDERS, Palette.PEOPLE), detail(Shape.PERSON_HEAD, Palette.GLASS, 5),
+            detail(Shape.PERSON_HEAD, Palette.PEOPLE, 0)),
+    BICYCLE(28, 60, 1, line(Shape.CYCLE_WHEELS, Palette.BODY, 9), line(Shape.CYCLE_FRAME, Palette.BODY, 7),
+            line(Shape.RIDER_ARMS, Palette.PEOPLE, 8), area(Shape.RIDER, Palette.PEOPLE),
+            detail(Shape.RIDER_HEAD, Palette.GLASS, 5), detail(Shape.RIDER_HEAD, Palette.PEOPLE, 0)),
+    MOTORCYCLE(30, 63, 1.05f, line(Shape.CYCLE_WHEELS, Palette.GREY, 15), line(Shape.CYCLE_FRAME, Palette.BODY, 9),
+            area(Shape.MOTORCYCLE_TANK, Palette.BODY), line(Shape.RIDER_ARMS, Palette.PEOPLE, 8),
+            area(Shape.RIDER, Palette.PEOPLE), detail(Shape.RIDER_HEAD, Palette.GLASS, 5),
+            detail(Shape.RIDER_HEAD, Palette.PEOPLE, 0)),
+    CAR(72, 122, 0.72f, area(Shape.CAR_BODY, Palette.BODY), detail(Shape.CAR_GLASS, Palette.GLASS, 0)),
+    VAN(72, 122, 0.75f, area(Shape.VEHICLE_BODY, Palette.BODY), detail(Shape.VAN_GLASS, Palette.GLASS, 0)),
+    THREE_WHEELER(48, 98, 0.72f, line(Shape.THREE_WHEELER_WHEELS, Palette.GREY, 12),
+            area(Shape.THREE_WHEELER_BODY, Palette.BODY), detail(Shape.THREE_WHEELER_ROOF, Palette.GREY, 0)),
+    BUS(74, 162, 0.7f, area(Shape.BUS_BODY, Palette.BODY), detail(Shape.BUS_GLASS, Palette.GLASS, 0)),
+    TRUCK(72, 152, 0.7f, area(Shape.TRUCK_CAB, Palette.BODY), area(Shape.TRUCK_BOX, Palette.BODY),
+            detail(Shape.TRUCK_GLASS, Palette.GLASS, 0), detail(Shape.TRUCK_LINES, Palette.GREY, 5)),
+    TRAIN(56, 182, 0.7f, area(Shape.TRAIN_BODY, Palette.BODY), detail(Shape.TRAIN_GLASS, Palette.GLASS, 0)),
     /** Any vehicle: only what all of them have. */
-    VEHICLE(58, 122, 0.72f, area(Shape.VEHICLE_BODY, Figure.BODY), detail(Shape.VEHICLE_GLASS, Figure.GLASS, 0)),
-    ANIMAL(24, 60, 0.95f, line(Shape.ANIMAL_LEGS, Figure.COAT_DARK, 8), area(Shape.ANIMAL_BODY, Figure.COAT),
-            area(Shape.ANIMAL_HEAD, Figure.COAT_DARK)),
-    ELEPHANT(30, 78, 1.4f, line(Shape.ELEPHANT_TRUNK, Figure.COAT_DARK, 8), line(Shape.ANIMAL_LEGS, Figure.COAT_DARK, 8),
-            area(Shape.ELEPHANT_EARS, Figure.COAT_DARK), area(Shape.ANIMAL_BODY, Figure.COAT),
-            area(Shape.ANIMAL_HEAD, Figure.COAT)),
-    THING(30, 30, 0.9f, area(Shape.THING, Figure.BODY), detail(Shape.THING_LINES, Figure.GREY, 5)),
+    VEHICLE(58, 122, 0.72f, area(Shape.VEHICLE_BODY, Palette.BODY), detail(Shape.VEHICLE_GLASS, Palette.GLASS, 0)),
+    ANIMAL(24, 60, 0.95f, line(Shape.ANIMAL_LEGS, Palette.COAT_DARK, 8), area(Shape.ANIMAL_BODY, Palette.COAT),
+            area(Shape.ANIMAL_HEAD, Palette.COAT_DARK)),
+    ELEPHANT(30, 78, 1.4f, line(Shape.ELEPHANT_TRUNK, Palette.COAT_DARK, 8), line(Shape.ANIMAL_LEGS, Palette.COAT_DARK, 8),
+            area(Shape.ELEPHANT_EARS, Palette.COAT_DARK), area(Shape.ANIMAL_BODY, Palette.COAT),
+            area(Shape.ANIMAL_HEAD, Palette.COAT)),
+    THING(30, 30, 0.9f, area(Shape.THING, Palette.BODY), detail(Shape.THING_LINES, Palette.GREY, 5)),
     /** Something moved, and nobody knows what. */
-    MOVED(44, 27, 1.1f, line(Shape.MOVED_LINES, Figure.PEOPLE, 6), area(Shape.MOVED_SPOT, Figure.PEOPLE),
-            detail(Shape.MOVED_QUESTION, Figure.GLASS, 7), detail(Shape.MOVED_POINT, Figure.GLASS, 0));
-
-    // Calm, light and cool on the dark ground. The own car is the only warm one.
-    static final int PEOPLE = 0xFFF3F6F8;
-    static final int BODY = 0xFFB4C3D0;
-    static final int GREY = 0xFF7E8D9B;
-    static final int GLASS = 0xFF16202A;
-    static final int COAT = 0xFFD8D3C8;
-    private static final int COAT_DARK = 0xFFA39C8E;
+    MOVED(44, 27, 1.1f, line(Shape.MOVED_LINES, Palette.PEOPLE, 6), area(Shape.MOVED_SPOT, Palette.PEOPLE),
+            detail(Shape.MOVED_QUESTION, Palette.GLASS, 7), detail(Shape.MOVED_POINT, Palette.GLASS, 0));
 
     /** Dark around each figure, so that its outline can be seen on every ground. In units of the drawing. */
     private static final float HALO = 4;
@@ -128,12 +120,12 @@ enum Figure {
      */
     void draw(Pen p, AlertLevel level, float scale, float tone, boolean soft) {
         float outline = outline(level) / scale;
-        around(p, 0xFF000000 | CarDrawing.GROUND, outline + HALO / scale);
+        around(p, 0xFF000000 | Palette.GROUND, outline + HALO / scale);
         if (outline > 0) around(p, Marks.color(level), outline);
-        else if (soft) around(p, mix(CarDrawing.GROUND, BODY, tone * EDGE), HALO / scale);
+        else if (soft) around(p, mix(Palette.GROUND, Palette.BODY, tone * EDGE), HALO / scale);
         for (Part part : parts) {
-            int color = soft && part.inside ? mix(part.color, BODY, BLUR) : part.color;
-            part.draw(p, tone < 1 ? mix(CarDrawing.GROUND, color, tone) : color, 0);
+            int color = soft && part.inside ? mix(part.color, Palette.BODY, BLUR) : part.color;
+            part.draw(p, tone < 1 ? mix(Palette.GROUND, color, tone) : color, 0);
         }
     }
 

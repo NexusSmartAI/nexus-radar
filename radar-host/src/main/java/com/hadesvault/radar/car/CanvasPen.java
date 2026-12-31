@@ -34,7 +34,7 @@ final class CanvasPen implements Pen {
     CanvasPen(Context c) {
         context = c;
         fill.setDither(true);
-        calm.setColorFilter(new ColorMatrixColorFilter(CarDrawing.CALM));
+        calm.setColorFilter(new ColorMatrixColorFilter(Palette.CALM));
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);

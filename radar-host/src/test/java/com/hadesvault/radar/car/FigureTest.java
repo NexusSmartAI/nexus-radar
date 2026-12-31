@@ -176,42 +176,42 @@ public class FigureTest {
 
     @Test
     public void wordsAndMarksHaveEnoughContrast() {
-        int plate = over(CarDrawing.PLATE, 0xFFFFFFFF);
-        for (int ground : new int[]{CarDrawing.GROUND, 0xFF000000 | CarDrawing.PLATE}) {
-            assertTrue(contrast(CarDrawing.TEXT, ground) >= 7);
-            assertTrue(contrast(CarDrawing.DIM, ground) >= 7);
+        int plate = over(Palette.PLATE, 0xFFFFFFFF);
+        for (int ground : new int[]{Palette.GROUND, 0xFF000000 | Palette.PLATE}) {
+            assertTrue(contrast(Palette.TEXT, ground) >= 7);
+            assertTrue(contrast(Palette.DIM, ground) >= 7);
             for (AlertLevel l : AlertLevel.values()) assertTrue(l.name(), contrast(Marks.color(l), ground) >= 4.5);
         }
-        assertTrue("the plate of a word over the brightest thing", contrast(CarDrawing.TEXT, plate) >= 4.5);
-        int light = over(CarDrawing.NEAR, CarDrawing.GROUND);
-        for (int color : new int[]{Figure.BODY, Figure.PEOPLE, CarDrawing.OWN, Figure.COAT}) {
-            assertTrue("on the ground", contrast(color, CarDrawing.GROUND) >= 7);
+        assertTrue("the plate of a word over the brightest thing", contrast(Palette.TEXT, plate) >= 4.5);
+        int light = over(Palette.NEAR, Palette.GROUND);
+        for (int color : new int[]{Palette.BODY, Palette.PEOPLE, Palette.OWN, Palette.COAT}) {
+            assertTrue("on the ground", contrast(color, Palette.GROUND) >= 7);
             assertTrue("in the light of a watched side", contrast(color, light) >= 3);
         }
-        assertTrue("edge of a side that is not watched", contrast(CarDrawing.OFF, CarDrawing.GROUND) >= 4.5);
-        assertTrue("a watched side is brighter than the ground", contrast(light, CarDrawing.GROUND) >= 2);
+        assertTrue("edge of a side that is not watched", contrast(Palette.OFF, Palette.GROUND) >= 4.5);
+        assertTrue("a watched side is brighter than the ground", contrast(light, Palette.GROUND) >= 2);
     }
 
     /** Cream against blue-grey: the others are darker, and only the own car is warm. */
     @Test
     public void theOwnCarLooksDifferentFromAllOthers() {
-        assertTrue(contrast(CarDrawing.OWN, Figure.BODY) >= 1.4);
-        assertTrue((CarDrawing.OWN >> 16 & 255) > (CarDrawing.OWN & 255));
-        assertTrue((Figure.BODY >> 16 & 255) < (Figure.BODY & 255));
+        assertTrue(contrast(Palette.OWN, Palette.BODY) >= 1.4);
+        assertTrue((Palette.OWN >> 16 & 255) > (Palette.OWN & 255));
+        assertTrue((Palette.BODY >> 16 & 255) < (Palette.BODY & 255));
     }
 
     /** With places in metres: calmer than in the own lane, but still easy to see, also when it fades. */
     @Test
     public void aCalmFigureCanStillBeSeen() {
-        int road = over(0x4A4F6E8A, CarDrawing.ROAD);
-        assertTrue("the own lane stands out", contrast(CarDrawing.ROAD, CarDrawing.GROUND) >= 1.6);
-        for (int color : new int[]{Figure.BODY, Figure.PEOPLE, Figure.COAT}) {
+        int road = over(0x4A4F6E8A, Palette.ROAD);
+        assertTrue("the own lane stands out", contrast(Palette.ROAD, Palette.GROUND) >= 1.6);
+        for (int color : new int[]{Palette.BODY, Palette.PEOPLE, Palette.COAT}) {
             assertTrue("in the own lane", contrast(color, road) >= 4);
-            assertTrue("in the next lane", contrast(Figure.mix(CarDrawing.GROUND, color, 0.74f), CarDrawing.GROUND) >= 5);
-            assertTrue("far aside", contrast(Figure.mix(CarDrawing.GROUND, color, 0.58f), CarDrawing.GROUND) >= 3);
+            assertTrue("in the next lane", contrast(Figure.mix(Palette.GROUND, color, 0.74f), Palette.GROUND) >= 5);
+            assertTrue("far aside", contrast(Figure.mix(Palette.GROUND, color, 0.58f), Palette.GROUND) >= 3);
         }
-        assertEquals(Figure.BODY, Figure.mix(CarDrawing.GROUND, Figure.BODY, 1));
-        assertEquals(CarDrawing.GROUND, Figure.mix(CarDrawing.GROUND, Figure.BODY, 0));
+        assertEquals(Palette.BODY, Figure.mix(Palette.GROUND, Palette.BODY, 1));
+        assertEquals(Palette.GROUND, Figure.mix(Palette.GROUND, Palette.BODY, 0));
     }
 
     @Test

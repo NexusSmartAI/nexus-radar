@@ -76,6 +76,12 @@ class Things {
         Lane lane;
         /** 1 bright, 0 like the ground. */
         float tone = 1;
+        static final long NEVER = Long.MIN_VALUE;
+        /** Since when nobody knows whether it is in the own lane, and that this is worth a sign. */
+        long unclearMs = NEVER;
+        boolean doubt;
+        /** It stands and has no alert, so it is moved slowly. */
+        boolean calm;
         /** Its place is rough. */
         boolean soft;
         /** An arrow before it: it comes towards us. */

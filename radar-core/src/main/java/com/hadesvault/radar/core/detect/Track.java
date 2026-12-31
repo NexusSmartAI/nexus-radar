@@ -44,6 +44,8 @@ public final class Track {
     public boolean inWay;
     /** Speed of getting bigger: 0.5 means about 50 % more side length in a second. Negative when it goes away. */
     public float growth;
+    /** Whether that is known at all: it needs two boxes of the same form. */
+    public boolean grows;
     public AlertLevel level = AlertLevel.NONE;
     /** What each feature has raised it to. */
     private final AlertLevel[] levels = new AlertLevel[FeatureId.values().length];
@@ -80,6 +82,7 @@ public final class Track {
         confirmed = shown = lost = false;
         still = d.still;
         growth = 0;
+        grows = false;
         noPlace();
         calm();
         hits = 1;
@@ -124,6 +127,7 @@ public final class Track {
         fast += (size - fast) * (1 - (float) Math.exp(-dt / FAST_S));
         slow += (size - slow) * (1 - (float) Math.exp(-dt / SLOW_S));
         growth = (fast - slow) / (SLOW_S - FAST_S);
+        grows = !other;
         lastMs = now;
     }
 
