@@ -37,4 +37,45 @@ interface Outline {
     private static float number(String[] parts, int i) {
         return Float.parseFloat(parts[i]);
     }
+
+    /** How big a shape is, with its bends. */
+    final class Bounds implements Outline {
+        private static final int STEPS = 16;
+        final float[] edges = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        private float x, y;
+
+        @Override
+        public void move(float x, float y) {
+            this.x = x;
+            this.y = y;
+            edges[0] = Math.min(edges[0], x);
+            edges[1] = Math.min(edges[1], y);
+            edges[2] = Math.max(edges[2], x);
+            edges[3] = Math.max(edges[3], y);
+        }
+
+        @Override
+        public void line(float x, float y) {
+            move(x, y);
+        }
+
+        @Override
+        public void curve(float x1, float y1, float x2, float y2, float x3, float y3) {
+            float x0 = x;
+            float y0 = y;
+            for (int i = 1; i <= STEPS; i++) {
+                float t = (float) i / STEPS;
+                float u = 1 - t;
+                float a = u * u * u;
+                float b = 3 * u * u * t;
+                float c = 3 * u * t * t;
+                float d = t * t * t;
+                move(a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3);
+            }
+        }
+
+        @Override
+        public void close() {
+        }
+    }
 }

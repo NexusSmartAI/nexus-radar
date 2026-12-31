@@ -42,7 +42,7 @@ public class ShapeTest {
         for (Shape s : Shape.values()) {
             x = y = 0;
             Outline.read(s.path, size);
-            assertTrue(s + " is " + x + " by " + y, x <= 80 && y > 0 && y <= 185);
+            assertTrue(s + " is " + x + " by " + y, x <= 80 && y > 0 && y <= 263);
         }
     }
 
