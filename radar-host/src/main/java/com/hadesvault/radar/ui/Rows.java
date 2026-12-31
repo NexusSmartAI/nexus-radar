@@ -30,8 +30,6 @@ final class Rows {
         final TextView name;
         final TextView detail;
         private int shown;
-        /** Only in a choice: shows the value once more after it has changed by itself. */
-        Runnable again = () -> { };
 
         /** @param image 0 for none. @param end may be null */
         Row(Context c, int image, CharSequence title, View end, Runnable tap) {
@@ -73,7 +71,7 @@ final class Rows {
             if (shown == image) return;
             shown = image;
             icon.setImageResource(image);
-            icon.setImageTintList(android.content.res.ColorStateList.valueOf(getContext().getColor(colorRes)));
+            icon.setImageTintList(android.content.res.ColorStateList.valueOf(Look.color(colorRes)));
         }
     }
 
@@ -88,17 +86,61 @@ final class Rows {
         return Look.add(l, new Row(l.getContext(), icon, l.getContext().getText(name), null, tap));
     }
 
-    /** A row that goes to the next value with each tap. */
-    static Row choice(LinearLayout l, int icon, int name, Supplier<String> value, Runnable next) {
+    /** A row that goes to the next value with each tap. Only for what cannot stand side by side. */
+    static void choice(LinearLayout l, int icon, int name, Supplier<String> value, Runnable next) {
         Context c = l.getContext();
         TextView now = Look.text(c, value.get(), Look.TEXT, R.color.accent);
-        Runnable show = () -> Look.set(now, value.get());
-        Row row = Look.add(l, new Row(c, icon, c.getText(name), now, () -> {
+        Look.add(l, new Row(c, icon, c.getText(name), now, () -> {
             next.run();
-            show.run();
+            Look.set(now, value.get());
         }));
-        row.again = show;
-        return row;
+    }
+
+    /** All answers side by side, and one tap chooses. */
+    static final class Choice extends LinearLayout {
+        private final TextView[] answers;
+        private final IntSupplier now;
+
+        /** @param detail 0 for none. @param now which answer holds; another number for none of them */
+        Choice(Context c, int name, int detail, int[] labels, IntSupplier now, IntConsumer choose) {
+            super(c);
+            this.now = now;
+            setOrientation(VERTICAL);
+            int pad = Look.dp(c, 14);
+            setPadding(pad, pad, pad, pad);
+            setBackground(Look.area(c, R.color.surface));
+            addView(Look.text(c, c.getText(name), Look.TEXT, R.color.text));
+            if (detail != 0) addView(Look.text(c, c.getText(detail), Look.SMALL, R.color.text_dim));
+            LinearLayout row = new LinearLayout(c);
+            int in = Look.dp(c, 4);
+            row.setPadding(in, in, in, in);
+            row.setBackground(Look.well(c));
+            answers = new TextView[labels.length];
+            for (int i = 0; i < labels.length; i++) {
+                int mine = i;
+                answers[i] = Look.answer(c, labels[i], () -> {
+                    if (now.getAsInt() == mine) return;
+                    choose.accept(mine);
+                    show();
+                });
+                LayoutParams lp = new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                if (i > 0) lp.leftMargin = in;
+                row.addView(answers[i], lp);
+            }
+            LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Look.dp(c, 10);
+            addView(row, lp);
+            show();
+        }
+
+        /** Shows the value once more after it has changed by itself. */
+        void show() {
+            for (int i = 0; i < answers.length; i++) Look.chosen(answers[i], i == now.getAsInt());
+        }
+
+        void offer(int answer, boolean on) {
+            Look.visible(answers[answer], on);
+        }
     }
 
     /** Only shows; the row takes the tap. */

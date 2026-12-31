@@ -81,6 +81,9 @@ final class LivePage extends Page {
     private Tile parking;
     private Tile reversing;
     private Tile sound;
+    private Tile more;
+    /** The tools that are seldom needed are in sight. */
+    private boolean opened;
     private SourceView problem;
     private String alertSource;
     /** Another app with a Radar of its own, or null. While it is installed this one does not start. */
@@ -171,8 +174,10 @@ final class LivePage extends Page {
         lost = lost();
         seen.addView(lost, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
         Look.fill(main, seen);
-        main.addView(strip(), new LinearLayout.LayoutParams(match, wrap));
         int gap = Look.dp(a, Look.GAP);
+        LinearLayout.LayoutParams stripLp = new LinearLayout.LayoutParams(match, wrap);
+        stripLp.setMargins(gap / 2, gap / 2, gap / 2, gap / 2);
+        main.addView(strip(), stripLp);
 
         LinearLayout tools = new LinearLayout(a);
         tools.setOrientation(landscape ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
@@ -195,7 +200,11 @@ final class LivePage extends Page {
             a.radar().settings().muted = !a.radar().settings().muted;
             a.radar().save();
         });
-        for (Tile t : new Tile[]{sound, byItself, display, view, next, parking, reversing, run}) {
+        more = tool(R.drawable.ui_ic_more, R.string.more, () -> {
+            opened = !opened;
+            show(a.radar().state());
+        });
+        for (Tile t : new Tile[]{sound, display, view, more, byItself, next, parking, reversing, run}) {
             LinearLayout.LayoutParams lp = landscape ? new LinearLayout.LayoutParams(match, 0, 1)
                     : new LinearLayout.LayoutParams(0, wrap, 1);
             int space = gap / 4;
@@ -231,7 +240,7 @@ final class LivePage extends Page {
         t.setCompoundDrawables(null, sign, null, null);
         t.setCompoundDrawablePadding(Look.dp(a, 8));
         GradientDrawable area = Look.area(a, R.color.surface);
-        area.setStroke(Look.dp(a, 3), a.getColor(R.color.warning));
+        area.setStroke(Look.dp(a, 3), Look.color(R.color.warning));
         t.setBackground(area);
         t.setVisibility(View.GONE);
         return t;
@@ -247,6 +256,7 @@ final class LivePage extends Page {
         strip.setGravity(Gravity.CENTER_VERTICAL);
         int gap = Look.dp(a, Look.GAP);
         strip.setPadding(gap, gap / 2, gap, gap / 2);
+        strip.setBackground(Look.area(a, R.color.surface));
         sign = new CarSign(a);
         int size = Look.dp(a, 60);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
@@ -588,7 +598,7 @@ final class LivePage extends Page {
             Look.set(lost, what.isEmpty() ? Names.title(a, watched) : Names.title(a, watched) + '\n' + what);
         }
         Look.visible(lost, none && shown != Shown.CAR);
-        int textColor = a.getColor(alert ? color : R.color.text);
+        int textColor = Look.color(alert ? color : R.color.text);
         if (title.getCurrentTextColor() != textColor) title.setTextColor(textColor);
         Look.set(detail, detail(s));
         boolean blocked = other != null && !s.running;
@@ -605,22 +615,15 @@ final class LivePage extends Page {
         }
 
         run.show(s.running ? R.drawable.ui_ic_stop : R.drawable.ui_ic_start, s.running ? R.string.stop : R.string.start);
-        run.look(s.running ? R.color.surface : R.color.accent, s.running ? R.color.text : R.color.on_accent);
-        showView();
-        Motion.Choice m = s.motion.choice;
-        Look.visible(parking, s.running);
-        parking.on(m == Motion.Choice.PARKING);
-        // Not where the player tells it.
-        Look.visible(reversing, s.running && (m == Motion.Choice.REVERSING
-                || MainActivity.host().reversing() == Reversing.UNKNOWN));
-        reversing.on(m == Motion.Choice.REVERSING);
+        run.look(s.running ? R.color.raised : R.color.accent, s.running ? R.color.text : R.color.on_accent);
+        showTools(s);
         boolean muted = a.radar().settings().muted;
         sound.show(muted || s.soundFailed ? R.drawable.ui_ic_sound_off : R.drawable.ui_ic_sound_on,
                 s.soundFailed && !muted ? R.string.sound_failed : R.string.sound);
         sound.on(!muted);
     }
 
-    private void showView() {
+    private void showTools(RadarState s) {
         // These two show what a tap brings.
         boolean above = shown == Shown.CAR;
         boolean all = shown == Shown.ALL;
@@ -630,8 +633,20 @@ final class LivePage extends Page {
                 all ? R.string.view_show_one : R.string.view_show_all);
         byItself.on(chooser.byItself());
         Look.visible(view, sources.size() > 1);
-        Look.visible(byItself, shown == Shown.LARGE && sources.size() > 1);
-        Look.visible(next, all && ViewPlan.pages(sources) > 1);
+        Motion.Choice m = s.motion.choice;
+        boolean itself = shown == Shown.LARGE && sources.size() > 1;
+        boolean pages = all && ViewPlan.pages(sources) > 1;
+        // Not where the player tells it.
+        boolean back = s.running && MainActivity.host().reversing() == Reversing.UNKNOWN;
+        more.show(opened ? R.drawable.ui_ic_less : R.drawable.ui_ic_more, opened ? R.string.less : R.string.more);
+        Look.visible(more, itself || pages || s.running);
+        Look.visible(byItself, itself && opened);
+        Look.visible(next, pages && opened);
+        // What is switched on stays in sight, so that nobody forgets it.
+        Look.visible(parking, s.running && (opened || m == Motion.Choice.PARKING));
+        parking.on(m == Motion.Choice.PARKING);
+        Look.visible(reversing, back && opened || s.running && m == Motion.Choice.REVERSING);
+        reversing.on(m == Motion.Choice.REVERSING);
     }
 
     /** While Radar runs always the same sentence. Else what the driver can do. */

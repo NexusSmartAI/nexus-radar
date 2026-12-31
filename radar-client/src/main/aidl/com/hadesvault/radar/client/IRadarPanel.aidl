@@ -57,4 +57,16 @@ interface IRadarPanel {
      * null when it lets that camera go. Radar does not take it for another app then. It cannot be one of Radar's cameras.
      */
     oneway void ownCamera(String cameraId) = 9;
+
+    /**
+     * Since version 5, only for the launcher that Radar is built into; for any other app nothing happens. Radar tells these
+     * events its warnings and its sound, without a surface and without drawing. It does not start Radar.
+     */
+    oneway void watch(IRadarPanelEvents events) = 10;
+
+    /** Since version 5. Ends watch() for these events. */
+    oneway void unwatch(IRadarPanelEvents events) = 11;
+
+    /** Since version 5, only for the launcher that Radar is built into. Radar keeps it as its own setting. */
+    oneway void sound(boolean on) = 12;
 }

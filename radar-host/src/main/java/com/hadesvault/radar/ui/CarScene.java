@@ -19,8 +19,8 @@ public final class CarScene extends View {
     /** The dark ground, for example for what is around this view. */
     public static final int GROUND = CarPainter.GROUND;
     /** Colours for words over it, both easy to read. */
-    public static final int TEXT = 0xFFF1ECFB;
-    public static final int TEXT_DIM = 0xFFB3A6D1;
+    public static final int TEXT = 0xFFF5F5F7;
+    public static final int TEXT_DIM = 0xFFB4B4BA;
 
     private final CarPainter painter;
     private float dim = 0.45f;

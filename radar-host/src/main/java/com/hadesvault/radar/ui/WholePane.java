@@ -72,7 +72,7 @@ final class WholePane extends ViewGroup {
         paint.setTextSize(Look.sp(c, Look.TITLE));
         cover = Look.text(c, "", Look.TEXT, R.color.text);
         cover.setGravity(Gravity.CENTER);
-        cover.setBackgroundColor(c.getColor(R.color.surface));
+        cover.setBackgroundColor(Look.color(R.color.surface));
         int pad = Look.dp(c, 24);
         cover.setPadding(pad, pad, pad, pad);
         addView(picture);

@@ -107,13 +107,13 @@ final class LivePane extends FrameLayout implements PictureSink {
         super(c);
         this.large = large;
         setWillNotDraw(false);
-        setBackgroundColor(c.getColor(R.color.surface));
+        setBackgroundColor(Look.color(R.color.surface));
         painter = new BoxPainter(c, large);
         lanes = large ? new LanePainter(c) : null;
         pace = new ReadPlan(large ? LARGE_MS : SMALL_MS);
         cover = Look.text(c, "", large ? Look.TEXT : Look.SMALL, R.color.text);
         cover.setGravity(Gravity.CENTER);
-        cover.setBackgroundColor(c.getColor(R.color.surface));
+        cover.setBackgroundColor(Look.color(R.color.surface));
         addView(cover, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         border.setStyle(Paint.Style.STROKE);
         plate.setColor(Marks.PLATE);
@@ -319,7 +319,7 @@ final class LivePane extends FrameLayout implements PictureSink {
         int color = Marks.color(level);
         if (width == 0 && chosen) {
             width = Look.dp(getContext(), 3);
-            color = getContext().getColor(R.color.accent);
+            color = Look.color(R.color.accent);
         }
         if (width == 0) return;
         border.setColor(color);

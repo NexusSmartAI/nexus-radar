@@ -78,21 +78,20 @@ final class Tile extends LinearLayout {
 
     /** Another kind of button. */
     void look(int areaColor, int color) {
-        if (area == areaColor) return;
-        area = areaColor;
-        Context c = getContext();
-        icon.setImageTintList(ColorStateList.valueOf(c.getColor(color)));
-        label.setTextColor(c.getColor(color));
-        setBackgroundTintList(ColorStateList.valueOf(c.getColor(areaColor)));
+        look(areaColor, color, color);
     }
 
-    /** Marks the page that is open. The colour is not the only sign: the area behind it changes too. */
+    private void look(int areaColor, int iconColor, int textColor) {
+        if (area == areaColor) return;
+        area = areaColor;
+        icon.setImageTintList(ColorStateList.valueOf(Look.color(iconColor)));
+        label.setTextColor(Look.color(textColor));
+        Look.ground(this, areaColor);
+    }
+
+    /** Marks the page that is open. The colour is not the only sign: it becomes a raised key. */
     void choose(boolean on) {
-        Context c = getContext();
-        int color = c.getColor(on ? R.color.on_accent : R.color.text_dim);
-        icon.setImageTintList(ColorStateList.valueOf(color));
-        label.setTextColor(color);
-        setBackgroundTintList(ColorStateList.valueOf(c.getColor(on ? R.color.accent : R.color.surface)));
+        look(on ? R.color.chosen : 0, on ? R.color.accent : R.color.text_dim, on ? R.color.text : R.color.text_dim);
         setSelected(on);
     }
 
@@ -110,13 +109,13 @@ final class Tile extends LinearLayout {
         protected void onDraw(Canvas canvas) {
             float line = Look.dp(getContext(), 2);
             float half = getHeight() / 2f;
-            paint.setColor(getContext().getColor(on ? R.color.accent : R.color.text_dim));
+            paint.setColor(Look.color(on ? R.color.accent : R.color.text_dim));
             paint.setStyle(on ? Paint.Style.FILL : Paint.Style.STROKE);
             paint.setStrokeWidth(line);
             float in = on ? 0 : line / 2;
             canvas.drawRoundRect(in, in, getWidth() - in, getHeight() - in, half, half, paint);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(getContext().getColor(on ? R.color.on_accent : R.color.text_dim));
+            paint.setColor(Look.color(on ? R.color.on_accent : R.color.text_dim));
             canvas.drawCircle(on ? getWidth() - half : half, half, half - 2 * line, paint);
         }
     }

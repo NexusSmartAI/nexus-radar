@@ -59,7 +59,7 @@ final class PicturePane extends ViewGroup implements PictureSink {
         overlay = new OverlayView(c);
         cover = Look.text(c, "", Look.TEXT, R.color.text);
         cover.setGravity(Gravity.CENTER);
-        cover.setBackgroundColor(c.getColor(R.color.surface));
+        cover.setBackgroundColor(Look.color(R.color.surface));
         cover(R.string.no_live_picture);
         addView(layer);
         addView(overlay);

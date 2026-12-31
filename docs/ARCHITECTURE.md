@@ -54,7 +54,7 @@ has the tests of the own package. All classes of `radar-host` kept their Java pa
 `ui` may call `RadarService.start/stop`.
 
 **What differs between the apps** is in `RadarHost`; the class itself stands for the separate app. A launcher calls `RadarHost.use()` in `Application.onCreate()`:
-- `ownApp()` true: before Android 10 the pages are dark until the owner chooses, because Android knows no night there (`RadarSettings.colours`). False: no choice of colours, no approvals, no name, version or licence of a separate app on the pages. The launcher opens them with `RadarPages.intent()`, which says
+- `ownApp()` true: the owner chooses one of the three dark themes (`ui/Skin`) in the settings. False: no choice of a theme, no approvals, no name, version or licence of a separate app on the pages. The launcher opens them with `RadarPages.intent()`, which says
   the colours and the wanted page; the separate app ignores such extras, because its activity is exported. The floating window hides while the card of the launcher shows the picture.
 - `otherRadar()`: the separate app is installed too. Then nothing starts here, and the live page says why. The running service asks once a minute and ends itself when that app has come.
 - `started()` and `startsWithCar()` tell the launcher about a start and about the owner's switch.
@@ -469,7 +469,7 @@ Radar.get(c).settings();  save();  retry(id);  choose(motion);  cameras(answer);
 - `startRadar()` (version 3) starts Radar only for an approved caller and only as "start with the car" would: `RunPlan.withCar` decides. That needs the owner's switch
   **and** `RadarSettings.reverseChecked`, his word that the reversing picture came every time while Radar ran. A new camera takes that word back.
 - For the launcher that Radar is built into (same UID, since version 4): no approval; `startNow()` starts after a tap without the owner's switch; `ownCamera()` names the camera that the launcher opens itself; `startRadar()` works once in
-  each start of the car (`StartOnce`; a sleep of the player of a minute or more counts as one), because Android's message about the start and the card both ask; `night()` says the colours. `onSetUp()` tells every launcher whether anything is set up.
+  each start of the car (`StartOnce`; a sleep of the player of a minute or more counts as one), because Android's message about the start and the card both ask; `night()` has no effect on the pages any more. `onSetUp()` tells every launcher whether anything is set up.
 - **Radar comes back.** The service is `START_STICKY`. When the process was ended while Radar ran, by Android, a pulled stick or an update, Radar goes on without a tap (`StartOnce.mayComeBack`), at most five times in ten minutes.
   A stop by the user, or by Radar itself, clears that. After it no camera is opened that "start with the car" would not open. Three ways lead there, and none of them looks again and again:
   - Android starts the service again after 1 s, then 4, 16 and 64 s; but after the second fault within a minute only after half an hour.

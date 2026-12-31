@@ -11,7 +11,7 @@ Note first: player, Android version, number and kind of cameras, camera app of t
 
 ## 2. Start
 1. Install and open Radar. The first notice comes before anything else, and "Agree and start" is visible without searching.
-2. Nothing is cut off, in day and night colours. If the screen can turn, turn it.
+2. Nothing is cut off, in all three themes. If the screen can turn, turn it.
 3. **Settings**, **About and notices**, **Read the licences** shows the licences; **Next part** goes on.
 4. Was the installation refused, or does the app close when you tap **Start**? Open it again: it must say that detection is off, and the pictures must run. Note it, and save the
    fault report.
