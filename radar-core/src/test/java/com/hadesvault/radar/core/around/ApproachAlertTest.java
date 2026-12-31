@@ -88,6 +88,34 @@ public class ApproachAlertTest {
         }
     }
 
+    /** Something hid it, or it comes in from the side: the first look at it is a close one, and it is called a vehicle. */
+    @Test
+    public void whatIsSeenLateHasItsAlertAtTheFirstLook() {
+        List<String> wrong = new ArrayList<>();
+        for (double seen : new double[]{8, 6, 5, 4}) {
+            for (long every : new long[]{250, 1000, 1200}) {
+                late(wrong, Thing.MOTORCYCLE, Place.REAR, 0, -25, 0, 5 - 10 / 3.6, seen, every);
+                late(wrong, Thing.MOTORCYCLE, Place.REAR, 1.3, -25, 0, 5 - 10 / 3.6, seen, every);
+                late(wrong, Thing.MOTORCYCLE, Place.FRONT, 0.5, 30, 0, -6, seen, every);
+                late(wrong, Thing.MOTORCYCLE, Place.LEFT, -8, 0.5, 2, 0, seen, every);
+                late(wrong, Thing.MOTORCYCLE, Place.LEFT, -3, -1, 0.7, 0.2, seen, every);
+                late(wrong, Thing.PERSON, Place.FRONT, 3, 8, -1, -10 / 3.6, seen, every);
+                late(wrong, Thing.CAR, Place.FRONT, 3.5, 8, -1.2, -1, seen, every);
+            }
+        }
+        // Two of 5040 runs: a crossing motorcycle and a car that cuts in, whose shaking box is wide or small at one look.
+        assertTrue(wrong.size() + "\n" + wrong, wrong.size() <= 2);
+    }
+
+    private static void late(List<String> wrong, Thing thing, Place place, double x, double y, double vx, double vy, double seen, long every) {
+        Kind named = thing == Thing.CAR ? Kind.CAR : Kind.VEHICLE;
+        for (int seed = 0; seed < 60; seed++) {
+            long[] at = run(thing, named, place, x, y, vx, vy, 10, Metres.PLACES, every, seed, seen);
+            if (at[0] < 0 || at[1] >= 0 && at[1] <= at[0] + PICTURE) continue;
+            wrong.add(thing + " at " + place + " x " + x + " seen from " + seen + " m every " + every + " ms, " + seed + ": " + at[1] + " instead of " + at[0] + "\n");
+        }
+    }
+
     /** Each one also as what the detector often says for it, and with looks as often and as seldom as the player gives them. */
     private static void compare(Thing thing, Place place, double x, double y, double vx, double vy, float own) {
         List<String> wrong = new ArrayList<>();
@@ -97,7 +125,7 @@ public class ApproachAlertTest {
             for (Metres metres : Metres.values()) {
                 for (long every : new long[]{250, 500, 1000, 1500}) {
                     for (int seed = 0; seed < 12; seed++) {
-                        long[] at = run(thing, named, place, x, y, vx, vy, own, metres, every, seed);
+                        long[] at = run(thing, named, place, x, y, vx, vy, own, metres, every, seed, 99);
                         String who = thing + " named " + named + " at " + place + " x " + x + " own " + own + " " + metres + " every " + every + " ms, " + seed;
                         runs++;
                         if (at[0] < 0) continue;
@@ -112,9 +140,12 @@ public class ApproachAlertTest {
         assertTrue("the test shows something: " + alerts + " of " + runs, alerts > runs / 4);
     }
 
-    /** @return when a warning begins from the picture alone, and with metres; and the last look with one for both. -1 for never */
+    /**
+     * @param seen the camera sees it only when it is so near, in metres
+     * @return when a warning begins from the picture alone, and with metres; and the last look with one for both. -1 for never
+     */
     private static long[] run(Thing thing, Kind named, Place place, double x0, double y0, double vx, double vy, float own, Metres metres,
-            long every, int seed) {
+            long every, int seed, double seen) {
         Random r = new Random(seed);
         Around around = Street.around();
         Tracker tracker = new Tracker();
@@ -137,7 +168,7 @@ public class ApproachAlertTest {
             if (gap < 0.1 || y0 > 0 != y > 0 || vx * x > 0 && gapX > 0) break;
             street.empty();
             float[] b = box(place, thing, x, y);
-            if (b != null) {
+            if (b != null && gap <= seen) {
                 float w = b[2] - b[0];
                 float h = b[3] - b[1];
                 for (int i = 0; i < 4; i++) b[i] = (float) Math.max(0, Math.min(1, b[i] + r.nextGaussian() * 0.015 * (i % 2 == 0 ? w : h)));

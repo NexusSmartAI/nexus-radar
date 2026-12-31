@@ -38,6 +38,8 @@ public final class Thresholds {
     public static final float MEDIUM = 0.3f;
     public static final float FAST_GROWTH = 0.6f;
     public static final float SLOW_GROWTH = 0.25f;
+    /** Too little for an alert by itself: boxes shake as much. */
+    public static final float SOME_GROWTH = 0.1f;
 
     // The same with places in metres: InMetres. Seconds until both touch, and the braking in m/s2 that this needs; a usual stop
     // behind another car needs about 1.
@@ -47,7 +49,12 @@ public final class Thresholds {
     /** Metres between the moving car and a vehicle beside it. Less is not measured well enough. */
     public static final float TOUCHES_M = 0.3f;
     /** The same for one that was seen only once, so that nobody knows how it moves. */
-    public static final float NEW_M = 1;
+    public static final float NEW_M = 1.1f;
+    /**
+     * And while the own car drives for one that can be a two-wheeler, although it is called a vehicle: its box is at the most so many
+     * times as wide as it is high, before or behind the car and on a side, where it is seen in its length.
+     */
+    public static final float NEW_NARROW_M = 3, NARROW = 1.1f, NARROW_SIDE = 2;
     /** Metres to a person or a two-wheeler: in the way or while the car moves, and beside the standing car. */
     public static final float NEAR_IN_WAY_M = 2, NEAR_BESIDE_M = 1;
 
