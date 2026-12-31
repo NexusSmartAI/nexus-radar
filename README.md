@@ -22,7 +22,7 @@ which people, vehicles and animals it has noticed around you.
 
 <p align="center">
   <img src="docs/pictures/car-view.png" alt="The Live page: a road from above with your car on a bright lane. A car ahead and a vehicle behind on the same lane. On the right a vehicle with an arrow and a bus, both paler. A motorcycle on the left, another one on a pale patch with a question mark at the edge of your lane, and a person beside the road" />
-  <br /><sub><b>The road from above</b>, with a recorder that Radar knows. All of it is an example: nothing here was seen by a real camera. Drawn on a PC
+  <br /><sub><b>The road from above</b>, while your car waits in traffic. All of it is an example: nothing here was seen by a real camera. Drawn on a PC
   with the drawing code, words and colours of the app.</sub>
 </p>
 
@@ -31,8 +31,11 @@ which people, vehicles and animals it has noticed around you.
 | bright band, bright figure | your own lane, and what is in it |
 | paler figure | in another lane or beside the road |
 | **?** on a pale patch | Radar is not sure of the lane. Take it as if it were yours |
-| white arrow | it comes towards you. Most oncoming vehicles get none |
+| white arrow | it comes towards you. Only while your own car stands, and most oncoming vehicles get none |
 | plain block with one window | a vehicle, and Radar is not sure which kind |
+
+**The lanes are off at first.** They are right only in a car whose cameras sit like those of the one car that was measured, and Radar cannot find that out by itself. If yours do, say so under **Settings**, **Lanes and places in metres**.
+Without them each thing is drawn at its side of your car, only roughly near or far.
 
 > **It is only an aid, not a collision warning.** It misses things, it can react late, and it can be wrong. When it
 > shows no figure and gives no alert, something can still be there. Always look around yourself.
@@ -49,11 +52,11 @@ which people, vehicles and animals it has noticed around you.
 | In recordings of that car, played on a PC | |
 |---|---|
 | Near things that had a mark at a given moment | about half by day, a third at night |
-| Marks at a wrong place | 9 to 17 for each 100 views |
-| Vehicles beside your lane, but drawn in it | about 1 to 2 of 100 |
-| Vehicles ahead in your lane, but drawn in another one | up to 3 of 100; within 10 m, while driving, about 8 of 100 |
-| Vehicles ahead in your lane, but drawn with "?" | 6 to 15 of 100 |
-| White arrows while driving | 11 of 25 were right |
+| Marks at a wrong place | 9 to 15 for each 100 views |
+| Vehicles beside your lane, but drawn in it | up to 2 of 100 |
+| Vehicles ahead in your lane, but drawn in another one | up to 4 of 100; within 10 m, while driving, 2 to 5 of 100 |
+| Vehicles ahead in your lane, but drawn with "?" | 5 to 15 of 100 |
+| White arrows, which are only there while your car stands | 33 of 49 were right |
 
 No person judged these: the reference came from the same detection model and our own calculation, so what the model never sees is not even counted. More: [model card](models/MODEL_CARD.md).
 
@@ -62,8 +65,8 @@ No person judged these: the reference came from the same detection model and our
 
 ## What it does
 
-- **Shows the road from above** with one figure for each thing, also when two cameras see it. The places are guessed from the picture; they are no distances. With another recorder or with single
-  cameras Radar knows only the side and a rough near or far, and draws no lanes.
+- **Shows the road from above** with one figure for each thing, also when two cameras see it. The places are guessed from the picture; they are no distances. The lanes need the recorder that Radar knows and
+  your word that the cameras sit as in the measured car. Else Radar shows only the side and a rough near or far.
 - **Says what it does not know.** A side that is not watched is hatched and says so. A thing of an unsure kind is a Vehicle, an Animal or an Object.
 - **Shows the camera pictures**, one large or all side by side, with a box and a name for each thing.
 - **Gives hints** by picture and sound: someone or something close to the car, crossing traffic while reversing, a vehicle beside you, traffic from behind

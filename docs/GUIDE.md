@@ -108,7 +108,7 @@ Vehicle and Animal warn just like an exact name. A plain word is no fault: more 
 
 - In the car from above it is a figure seen from above. In a very small window it is a small symbol instead, in calm blue-grey.
 - On the large live picture it is a box with the name above it.
-- On the small camera pictures it is a box with a symbol: walking person, bicycle, motorcycle, car, bus, lorry, train, dog, cat, cow, horse or sheep. The plain words have symbols of their own.
+- On the small camera pictures it is a box with a symbol: walking person, bicycle, motorcycle, car, bus, lorry, dog, cat, cow or horse. The plain words have symbols of their own.
   The symbol stands on the thing, or beside it when it is small.
 
 A thicker line in amber or red means an alert. A question mark with lines behind it means that something moved
