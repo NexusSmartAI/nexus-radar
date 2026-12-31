@@ -641,11 +641,12 @@ public class EngineTest {
         e.motion(new Motion(50, Motion.Choice.NONE));
         for (int i = 0; i < 100; i++) {
             now += 30;
+            e.tick();
             pictures(e, all);
             while (!looker.isEmpty()) looker.poll().run();
             work();
         }
-        assertEquals(42, percent("FRONT"), 3);
+        assertTrue(looks.toString(), percent("FRONT") >= 38 && percent("FRONT") <= 50);
         looks.clear();
         e.reversing(true);
         for (int i = 0; i < 100; i++) {
@@ -1476,37 +1477,40 @@ public class EngineTest {
 
     /** In a queue the vehicles beside the car are often gone when the answer comes. They have no box, but they were there. */
     @Test
-    public void aVehicleThatHasGonePastStillCountsForTheSituation() {
+    public void aVehicleThatHasGonePastStillCountsForTheOrder() {
         Shaped d = new Shaped();
         d.takes = 0;
         d.thing = PostProcessTest.d(PostProcessTest.CAR, 0, 0.42f, 0.5f, 0.58f, 0.99f);
         Engine e = two(Place.FRONT, Place.REAR);
         e.detector(PostProcessTest.LABELS, () -> d);
         looker.poll().run();
-        for (int i = 0; i < 25; i++) {
-            e.motion(new Motion(10, Motion.Choice.NONE));
-            now += 1000;
-        }
-        for (Place p : new Place[]{Place.FRONT, Place.REAR}) {
-            e.tick();
-            work();
-            assertEquals(Situation.NORMAL, situation);
-            int top = p == Place.FRONT ? 60 : 30; // The rear camera looks down more.
-            e.offer("rec:" + p, new Street(140, top));
-            Runnable slow = looker.poll();
-            work();
-            now += 100;
-            e.offer("rec:" + p, new Street(270, top));
-            work();
-            slow.run();
-            work();
-            assertEquals(0, e.scene("rec:" + p).count);
-            now += 2000; // The picture that is ready gets too old.
-            e.motion(new Motion(10, Motion.Choice.NONE));
+        e.motion(new Motion(10, Motion.Choice.NONE));
+        e.offer("rec:FRONT", new Street(140, 60));
+        Runnable slow = looker.poll();
+        work();
+        now += 100;
+        e.offer("rec:FRONT", new Street(270, 60));
+        work();
+        slow.run();
+        work();
+        assertEquals(0, e.scene("rec:FRONT").count);
+        // 27 and 23 % of the looks, and more for the front as long as something was close there a moment ago.
+        for (boolean soon : new boolean[]{true, false}) {
+            now += soon ? 100 : 2000;
+            for (int i = 0; i < 2; i++) {
+                now += 50;
+                e.offer("rec:FRONT", new Street(270, 60));
+                e.offer("rec:REAR", new Street(270, 30));
+                while (!looker.isEmpty()) looker.poll().run();
+                work();
+                d.thing = null;
+            }
+            double ratio = (double) e.plan.gapMs("rec:FRONT") / e.plan.gapMs("rec:REAR");
+            assertEquals(23 / 27.0 / (soon ? 1.43 : 1), ratio, 0.03);
         }
         e.tick();
         work();
-        assertEquals(Situation.HEAVY_TRAFFIC, situation);
+        assertEquals(Situation.ALL_ROUND, situation);
     }
 
     /** Both threads at the same moment: the worker answers and the next look begins before the first one has ended its call. */
