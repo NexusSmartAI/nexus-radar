@@ -348,6 +348,7 @@ public class AroundTest {
         int id = tracker.tracks[0].id;
         for (int i = 1; i <= 4; i++) {
             see(Place.RIGHT, Kind.CAR, 9, 8, i * 700);
+            toPicture(Place.RIGHT);
             tracker.tracks[0].id = street.post.found[0].track = id;
             around.linked(Place.RIGHT, street.post, tracker);
             for (int ms = 0; ms <= 600; ms += 200) around.followed(Place.RIGHT, tracker, i * 700 + ms);
@@ -677,7 +678,7 @@ public class AroundTest {
         assertNotEquals("it fades without a look", first, around.look(2700));
         street.empty();
         look(Place.FRONT, 1800);
-        assertNotEquals("it fades sooner when it was not found", around.look(1900), around.look(2100));
+        assertNotEquals("it fades sooner when it was not found", around.look(2250), around.look(2450));
         assertEquals("it is gone", 0, around.look(9000));
     }
 

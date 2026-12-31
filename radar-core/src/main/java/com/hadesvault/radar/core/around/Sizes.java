@@ -31,12 +31,41 @@ final class Sizes {
         set(Kind.DOG, 0.3f, 0.9f);
     }
 
+    /**
+     * The forms that a vehicle can have when its name says little: the usual one of that name, a three-wheeler, a lorry or small
+     * bus, and a bus.
+     */
+    static final int FORMS = 4;
+    private static final float[] FORM_WIDE = {0, 1.3f, 2.2f, 2.5f}, FORM_LONG = {0, 2.7f, 7, 11};
+    /** So much better, in squared usual errors, a form must fit than another one: how rare it is. And when it is too high for a car. */
+    private static final double[] RARE = {0, 2, 3, 4}, RARE_HIGH = {2, 3, 1, 1.5};
+
     private Sizes() {
     }
 
     private static void set(Kind k, float wide, float along) {
         WIDE[k.ordinal()] = wide;
         LONG[k.ordinal()] = along;
+    }
+
+    /** Its name does not say which form it has. */
+    static boolean unsure(Kind k) {
+        return k == Kind.VEHICLE || k == Kind.VAN || k == Kind.TRUCK || k == Kind.BUS;
+    }
+
+    /** @return how rare this form is among such things, NaN when it cannot be */
+    static double rare(Kind k, int form, boolean notCar, boolean notBig) {
+        if (form == 0) return notCar && k == Kind.VEHICLE ? RARE_HIGH[0] : 0;
+        if (!unsure(k) || (form == 1 ? notCar || k == Kind.TRUCK || k == Kind.BUS : notBig)) return Double.NaN;
+        return notCar ? RARE_HIGH[form] : RARE[form];
+    }
+
+    static float wide(Kind k, int form) {
+        return form == 0 ? wide(k) : FORM_WIDE[form];
+    }
+
+    static float along(Kind k, int form) {
+        return form == 0 ? along(k) : FORM_LONG[form];
     }
 
     static float wide(Kind k) {

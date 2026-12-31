@@ -24,11 +24,11 @@ public final class AroundThing {
     public float x, y;
     /** So far to the right of the own way, which can be a bend: for a drawing in which the road is straight. */
     public float aside;
-    /** Usual sides of such a thing in metres, not measured. */
+    /** Sides of it in metres: the usual ones of its kind and form, not measured. */
     public float wide, along;
     /** Its front in degrees to the right of the front of the own car, NaN when not known. */
     public float heading;
-    /** It stands across the own way, as far as one look tells it. */
+    /** It drives across the own way while the own car stands; {@link #heading} says to which side. */
     public boolean across;
     public Lane lane;
     public Way way;
@@ -58,9 +58,12 @@ public final class AroundThing {
         along = Sizes.along(k);
     }
 
-    /** How strongly to draw it, 1 to 0.35: it fades while nobody sees it, slowly while a picture still follows its box. */
+    /**
+     * How strongly to draw it, 1 to 0.35: it fades while nobody sees it, slowly while a picture still follows its box. Not before
+     * the usual time between two looks has passed, or everything would blink.
+     */
     public float strength() {
-        float part = state == State.CARRIED ? (ageMs - 300) / 1200f : (ageMs - 1000) / 4000f;
+        float part = state == State.CARRIED ? (ageMs - 700) / 800f : (ageMs - 1000) / 4000f;
         return Math.max(0.35f, Math.min(1, 1 - 0.65f * part));
     }
 

@@ -20,6 +20,17 @@ final class Body {
     private static final double APART_S = 0.25;
     /** How sure the first guess of the speeds is: it can stand, or be as fast as any vehicle. */
     private static final double ASIDE = 1.2, ALONG = 9;
+    /** The same aside when a picture has just proved that it moves: before a car that stands, it can also cross. And for what stands. */
+    private static final double STARTS_ASIDE = 6, RESTS = 0.3;
+    /** And when the own car sets off: what stood beside it stands or sets off too, but nothing is fast at once. */
+    private static final double SETS_ASIDE = 0.5, SETS_ALONG = 2;
+    /** What stands gets another place only when that is so many metres away, and so many more for each metre of distance. */
+    private static final double STAYS = 0.35, STAYS_GROWS = 0.04;
+    /** Usual errors that a form has when it does not fit at all, how fast looks are learned, and so much better must another be. */
+    private static final float NOT = 15, LEARNS = 0.35f, BETTER = 1.5f;
+    /** It drives across only after so long and so many metres, and until so long after the last time that it seemed so. */
+    private static final long CROSS_MS = 700, CROSSED_MS = 1500;
+    private static final double CROSS_WAY = 1.5;
 
     /** So many boxes of one view can belong to it: the one that is followed now, and others that still stand there. */
     static final int MARKS = 3;
@@ -62,7 +73,17 @@ final class Body {
     boolean lost;
     /** The last look at the view where it was seen last did not find it. */
     boolean missed;
+    /** It drives across the road, see {@link #crosses}. */
     boolean across;
+    private long crossMs, crossedMs;
+    private double crossX;
+    /** Its {@link Sizes#FORMS form}, and how badly each one has fitted lately. */
+    int form;
+    private final float[] misses = new float[Sizes.FORMS];
+    /** While the own car stands: the pictures have proved that it moves. Without that it stands too. */
+    boolean moves;
+    /** It stands, at the place that the {@link Votes} have found. */
+    boolean held;
     /** The last look gave a place that fits. */
     boolean fits;
     /** Its speed is the one over the ground; else the one against the own car, because the own speed was not known. */
@@ -74,17 +95,25 @@ final class Body {
     final int[] marks = new int[spots.length * MARKS];
     final double[] footX = new double[spots.length];
     final double[] footY = new double[spots.length];
+    /** Sides of its box in the tracker of that view, as they were in that look. */
+    final double[] wideAt = new double[spots.length];
+    final double[] highAt = new double[spots.length];
     /** The view that saw it last. */
     int view;
     /** Only during a look: it was seen in it, in this box. */
     boolean matched;
     Detection from, also;
     final LaneRule lane = new LaneRule();
+    final Votes places = new Votes(spots.length);
+    final Proof proof = new Proof();
 
     void begin(int id, Spot s, int view, long ms, OwnWay own) {
         this.id = id;
         for (int i = 0; i < votes.length; i++) votes[i] = 0;
         vote(s);
+        // The rarer form needs more than a slightly better look.
+        form = s.can(0) && s.cost[0] <= s.cost[s.best] + BETTER ? 0 : s.best;
+        if (s.can(form)) s.use(form);
         x = s.x;
         y = s.y;
         vx = 0;
@@ -100,7 +129,11 @@ final class Body {
         hits = 1;
         score = s.score;
         confirmed = shown = lost = missed = false;
-        across = s.across;
+        across = moves = false;
+        crossMs = 0;
+        for (int i = 0; i < misses.length; i++) misses[i] = miss(s, i);
+        release();
+        proof.clear();
         fits = s.fits;
         ground = own.known(ms);
         taken = own.speed(ms);
@@ -145,7 +178,7 @@ final class Body {
         missed |= this.view == view;
     }
 
-    private void vote(Spot s) {
+    void vote(Spot s) {
         votes[s.kind.ordinal()] += s.score;
         choose();
     }
@@ -161,6 +194,116 @@ final class Body {
         kind = KINDS[KINDS[best] == Kind.PERSON && cycle >= 0 ? cycle : best];
     }
 
+    float wide() {
+        return Sizes.wide(kind, form);
+    }
+
+    float along() {
+        return Sizes.along(kind, form);
+    }
+
+    private static float miss(Spot s, int i) {
+        return s.can(i) ? (float) Math.min(NOT, s.cost[i]) : NOT;
+    }
+
+    /** One more look says which form it has. Its near end stays where it is, so its middle moves with the form. */
+    void learn(Spot s) {
+        if (!s.fits) return;
+        int best = form;
+        for (int i = 0; i < misses.length; i++) misses[i] += (miss(s, i) - misses[i]) * LEARNS;
+        for (int i = 0; i < misses.length; i++) if (misses[i] + BETTER < misses[form] && misses[i] < misses[best]) best = i;
+        if (best != form && s.can(best)) {
+            if (s.can(form)) {
+                x += s.at[best][0] - s.at[form][0];
+                y += s.at[best][1] - s.at[form][1];
+            }
+            form = best;
+        }
+        if (s.can(form)) s.use(form);
+    }
+
+    /** Its place is free to change: the votes begin anew. */
+    void release() {
+        places.clear();
+        held = false;
+    }
+
+    /** One look while the own car stands, at a thing that is not proved to move. */
+    void hold(Spot s, int view) {
+        places.add(s, view);
+        hold();
+    }
+
+    private void hold() {
+        if (!places.count()) return;
+        double dx = places.x - x;
+        double dy = places.y - y;
+        double most = STAYS + STAYS_GROWS * Math.sqrt(x * x + y * y);
+        if (!held || dx * dx + dy * dy > most * most) {
+            x = places.x;
+            y = places.y;
+        }
+        held = true;
+        stand();
+        p[0] = places.xx;
+        p[1] = p[4] = places.xy;
+        p[5] = places.yy;
+    }
+
+    /** It has no speed, as far as anybody can see. */
+    void stand() {
+        vx = vy = 0;
+        speeds(RESTS, RESTS);
+    }
+
+    /** How sure its speeds are from now on, whatever its place was. */
+    private void speeds(double aside, double along) {
+        for (int i = 0; i < 4; i++) p[8 + i] = p[12 + i] = p[4 * i + 2] = p[4 * i + 3] = 0;
+        p[10] = aside * aside;
+        p[15] = along * along;
+    }
+
+    /** The picture proves that it moves: any speed is possible. */
+    void go() {
+        moves = true;
+        release();
+        speeds(STARTS_ASIDE, ALONG);
+    }
+
+    /** The own car sets off, so from now on nobody can say what stands by the picture alone. */
+    void leave() {
+        if (held) {
+            release();
+            speeds(SETS_ASIDE, SETS_ALONG);
+        }
+        moves = across = false;
+        crossMs = 0;
+    }
+
+    /** It has a clear speed already. */
+    boolean drives(double least) {
+        double v = vx * vx + vy * vy;
+        return ground && hits > 1 && v > least * least && v > 4 * Math.max(p[10], p[15]);
+    }
+
+    /**
+     * Only a way over the ground that the pictures prove shows it, never the form of a box, and only while the own car stands: a
+     * wrong turn of the own car would let everything cross.
+     */
+    void crosses(boolean stands, long ms) {
+        if (stands && moves && lane.way == Way.CROSSING && kind.rolls()) {
+            if (crossMs == 0) {
+                crossMs = ms;
+                crossX = x;
+            }
+            crossedMs = ms;
+            across |= ms - crossMs >= CROSS_MS && Math.abs(x - crossX) >= CROSS_WAY && hits > 2;
+        } else if (!stands || crossMs != 0 && ms - crossedMs > CROSSED_MS) {
+            crossMs = 0;
+            across = false;
+        }
+    }
+
     void end() {
         kind = null;
         hits = 0;
@@ -170,6 +313,13 @@ final class Body {
     void carry(long ms, OwnWay own, CarCameras car) {
         double dt = (ms - atMs) / 1000.0;
         if (dt <= 0) return;
+        if (held) {
+            // Also its error stays: nothing has nodded or driven on.
+            atMs = ms;
+            ground = own.known(ms);
+            taken = own.speed(ms);
+            return;
+        }
         double turn = own.turned(ms) - own.turned(atMs);
         x += vx * dt;
         double on = y + vy * dt - (ground ? own.way(ms) - own.way(atMs) : 0);
@@ -204,7 +354,7 @@ final class Body {
     /** What is before or behind the own car in its way is not on the other side of it a moment later. @return where it is at most */
     double before(double on, CarCameras car) {
         if (Math.abs(x) >= car.halfWide) return on;
-        double end = Math.min(Math.abs(y), car.halfLong + Sizes.along(kind) / 2);
+        double end = Math.min(Math.abs(y), car.halfLong + along() / 2);
         return y > 0 ? Math.max(on, end) : Math.min(on, -end);
     }
 
@@ -285,13 +435,12 @@ final class Body {
         return Math.log((p[0] + txx) * (p[5] + tyy) - xy * xy);
     }
 
-    /** One more look at it, after {@link #aim}. */
-    void look(Spot s, int view, long ms) {
-        vote(s);
-        measure(1);
+    /** One more look at it, after {@link #vote}, {@link #learn} and {@link #aim}. @param stands the own car does */
+    void look(Spot s, int view, long ms, boolean stands) {
+        if (stands && !moves) hold(s, view);
+        else measure(1);
         lookX = p[0];
         lookY = p[5];
-        across = s.across;
         fits = s.fits;
         score += (s.score - score) / 2;
         hits++;
@@ -363,8 +512,28 @@ final class Body {
 
     /** Takes over what another record of the same thing knows. */
     void join(Body o) {
+        Kind was = kind;
+        int had = form;
         for (int i = 0; i < votes.length; i++) votes[i] += o.votes[i];
         choose();
+        for (int i = 0; i < misses.length; i++) misses[i] = (misses[i] * hits + o.misses[i] * o.hits) / (hits + o.hits);
+        // Two halves of a bus are one bus, when the looks at both say so together.
+        if (misses[o.form] + BETTER < misses[form]) form = o.form;
+        across |= o.across;
+        if (held) {
+            // When it has moved between the two, the older votes are about another place.
+            boolean there = o.held && places.same(o.places);
+            // Each vote is about the place of one form of one thing.
+            if (kind != was || form != had) release();
+            if (there && kind == o.kind && form == o.form) {
+                places.take(o.places);
+                if (o.firstMs < firstMs) {
+                    x = o.x;
+                    y = o.y;
+                }
+            }
+            hold();
+        }
         hits += o.hits;
         confirmed |= o.confirmed;
         shown |= o.shown;
@@ -378,16 +547,14 @@ final class Body {
             lost = o.lost;
             missed = o.missed;
             spots[view].copy(o.spots[view]);
-            footX[view] = o.footX[view];
-            footY[view] = o.footY[view];
+            foot(o, view);
         }
         for (int i = marks.length - 1; i >= 0; i--) mark(i / MARKS, o.marks[i]);
         for (int i = 0; i < tracks.length; i++) {
             if (tracks[i] != 0 || o.tracks[i] == 0) continue;
             tracks[i] = o.tracks[i];
             spots[i].copy(o.spots[i]);
-            footX[i] = o.footX[i];
-            footY[i] = o.footY[i];
+            foot(o, i);
         }
         for (int i = 0; i < tracks.length; i++) mark(i, tracks[i]);
         keptMs = Math.max(keptMs, o.keptMs);
@@ -397,5 +564,12 @@ final class Body {
             lost = o.lost;
             missed = o.missed;
         }
+    }
+
+    private void foot(Body o, int view) {
+        footX[view] = o.footX[view];
+        footY[view] = o.footY[view];
+        wideAt[view] = o.wideAt[view];
+        highAt[view] = o.highAt[view];
     }
 }
