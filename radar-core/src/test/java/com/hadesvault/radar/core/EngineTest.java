@@ -1761,4 +1761,24 @@ public class EngineTest {
         e.sources(Collections.singletonList(c));
         assertNull(e.around());
     }
+
+    /** The thread of a grey picture is that of all of Radar: a fault there may cost this picture, but not the process. */
+    @Test
+    public void aFaultWithAGreyPictureEndsNothing() {
+        EngineRig rig = new EngineRig(() -> now, looker::add, (ms, r) -> { });
+        rig.state(SourceState.RUNNING);
+        now = 1000;
+        rig.stepping = () -> {
+            throw new IllegalStateException("made up");
+        };
+        rig.picture(Place.FRONT, new Street(140));
+        assertEquals("[step java.lang.IllegalStateException: made up]", rig.faults.toString());
+        rig.stepping = () -> { };
+        for (int i = 0; i < 8; i++) {
+            now += 100;
+            rig.picture(SourceConfig.RECORDER_PLACES[i % 4], new Street(140 + i));
+        }
+        assertFalse("the next pictures are worked on", rig.greys.get(Place.REAR).isEmpty());
+        assertEquals(1, rig.faults.size());
+    }
 }

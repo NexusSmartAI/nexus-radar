@@ -689,4 +689,88 @@ public class AroundTest {
         AroundThing t = only(1000);
         assertEquals(t.x, t.aside, 0.01);
     }
+
+    /**
+     * A look finds a thing that is a new record at first and then joins one that another camera knows. The box, its angles and its
+     * view belong together: once only the box went over, and the next picture was compared with nothing.
+     */
+    @Test
+    public void theMatchOfAJoinedRecordGoesOverWhole() {
+        Body known = new Body();
+        Body fresh = new Body();
+        OwnWay own = new OwnWay();
+        int right = Place.RIGHT.ordinal();
+        known.begin(1, spot(Place.FRONT, 4, 6), Place.FRONT.ordinal(), 1000, own);
+        known.matched = false;
+        // Its picture is older than the newest one of the other camera, because a look takes time.
+        Spot seen = spot(Place.RIGHT, 4, 6);
+        fresh.begin(2, seen, right, 800, own);
+        known.join(fresh);
+        assertTrue(known.matched);
+        assertSame(seen.from, known.from);
+        assertEquals("the number of the box is looked for in this view", right, known.view);
+        assertEquals(Kind.CAR, known.spots[right].kind);
+        assertEquals(seen.middleX, known.spots[right].middleX, 0);
+        assertEquals(seen.low, known.spots[right].low, 0);
+    }
+
+    private static Spot spot(Place p, double x, double y) {
+        Spot s = new Spot();
+        float[] b = Street.box(p, Kind.CAR, x, y);
+        s.from = new Detection();
+        s.from.set(0, 0.8f, b[0], b[1], b[2], b[3]);
+        s.kind = Kind.CAR;
+        s.score = 0.8f;
+        Street.ground(p).place(s.from, s);
+        return s;
+    }
+
+    /** Things jump, change their names and are missed. Nothing of that may end the thread that all of Radar runs on. */
+    @Test
+    public void confusingLooksEndNothing() {
+        String bad = "";
+        // Seven of these ended in an exception once.
+        for (int seed = 450; seed < 1800; seed++) {
+            try {
+                confusing(new Random(seed));
+            } catch (RuntimeException e) {
+                bad += " " + seed;
+            }
+        }
+        assertEquals("", bad);
+    }
+
+    private static void confusing(Random random) {
+        Kind[] kinds = {Kind.CAR, Kind.PERSON, Kind.THREE_WHEELER};
+        Around around = Street.around();
+        Street street = new Street();
+        Tracker[] trackers = new Tracker[Street.PLACES.length];
+        for (int i = 0; i < trackers.length; i++) trackers[i] = new Tracker();
+        int n = 1 + random.nextInt(3);
+        double[] x = new double[n];
+        double[] y = new double[n];
+        Kind[] kind = new Kind[n];
+        for (int i = 0; i < n; i++) {
+            x[i] = random.nextDouble() * 8 - 4;
+            y[i] = random.nextDouble() * 16 - 8;
+            kind[i] = kinds[random.nextInt(kinds.length)];
+        }
+        for (long ms = 0; ms < 20_000; ms += 200) {
+            around.speed(10, ms);
+            int v = random.nextInt(trackers.length);
+            Place p = Street.PLACES[v];
+            street.empty();
+            for (int i = 0; i < n; i++) {
+                if (random.nextInt(5) == 0) continue;
+                Kind k = random.nextInt(6) == 0 ? kinds[random.nextInt(kinds.length)] : kind[i];
+                street.with(p, k, x[i] + random.nextGaussian() * 0.6, y[i] + random.nextGaussian() * 1.2, 0.6f);
+            }
+            PostProcess post = street.look();
+            around.look(p, post, START, ms);
+            for (int i = 0; i < post.count; i++) Street.view(p).toPicture(post.found[i]);
+            trackers[v].update(post, ms, 3000, START);
+            around.linked(p, post, trackers[v]);
+            for (int i = 0; i < trackers.length; i++) around.followed(Street.PLACES[i], trackers[i], ms + 100);
+        }
+    }
 }

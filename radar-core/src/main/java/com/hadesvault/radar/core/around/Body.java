@@ -373,6 +373,13 @@ final class Body {
             matched = true;
             from = o.from;
             also = o.also;
+            // The box gets its number only in the view that it is from, and is followed from the angles of that same look.
+            view = o.view;
+            lost = o.lost;
+            missed = o.missed;
+            spots[view].copy(o.spots[view]);
+            footX[view] = o.footX[view];
+            footY[view] = o.footY[view];
         }
         for (int i = marks.length - 1; i >= 0; i--) mark(i / MARKS, o.marks[i]);
         for (int i = 0; i < tracks.length; i++) {

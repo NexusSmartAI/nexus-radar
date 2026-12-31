@@ -1100,6 +1100,9 @@ public final class Engine {
             alert(start);
             // Mostly nothing is new; the tick tells the rest.
             if (changed || frozen != was || alert != before) listener.onChange();
+        } catch (RuntimeException e) {
+            // It costs this picture. Without this it would end the thread, and with it the process.
+            listener.onFault("step", e);
         } finally {
             turns.finished(start - p.readMs, clock.getAsLong());
             greys.free(p);
