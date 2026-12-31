@@ -7,7 +7,7 @@ package com.hadesvault.radar.client;
 /** Fixed names and numbers between NexusRadar and a launcher. Values never change their meaning. */
 public final class RadarContract {
     /** Version of IRadarPanel in this library. */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
     public static final String PACKAGE = "com.hadesvault.radar";
     /** Bind the live panel with this action and PACKAGE. */
     public static final String ACTION_PANEL = "com.hadesvault.radar.action.PANEL";

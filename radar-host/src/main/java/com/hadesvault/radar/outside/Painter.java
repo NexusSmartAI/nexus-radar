@@ -15,6 +15,7 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
 
+import com.hadesvault.radar.KeptTheme;
 import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.Watch;
@@ -54,6 +55,7 @@ final class Painter {
     private final Rect target = new Rect();
     private final Scene scene = new Scene();
     private final Marks marks;
+    private final Context context;
     private final CarPainter car;
     private final Map<String, Bitmap> bitmaps = new HashMap<>();
     /** In the order of drawing: two for each of the four tiles, and one for the alert. */
@@ -69,10 +71,20 @@ final class Painter {
     private String reading;
 
     Painter(Context c) {
+        this(c, new CarPainter(c, true));
+    }
+
+    /** For a surface that is drawn so seldom that each picture has to be complete, so it waits for its figures. */
+    static Painter seldom(Context c) {
+        return new Painter(c, CarPainter.seldom(c));
+    }
+
+    private Painter(Context c, CarPainter car) {
+        context = c;
+        this.car = car;
         unseen = c.getString(Names.brief(Watch.NOT));
         least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TextFit.LEAST_SP, c.getResources().getDisplayMetrics());
         marks = new Marks(c);
-        car = new CarPainter(c, true);
         line.setStyle(Paint.Style.STROKE);
         plate.setColor(Marks.PLATE);
         text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -93,7 +105,10 @@ final class Painter {
             last = s;
             bitmaps.keySet().retainAll(s.ids());
         }
-        if (s.car != null) return car.draw(c, w, h, s.car, SystemClock.elapsedRealtime());
+        if (s.car != null) {
+            car.theme(KeptTheme.of(context));
+            return car.draw(c, w, h, s.car, SystemClock.elapsedRealtime());
+        }
         pictures(c, w, h, s, pictures);
         return false;
     }

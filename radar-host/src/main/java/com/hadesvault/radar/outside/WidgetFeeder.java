@@ -48,7 +48,7 @@ final class WidgetFeeder {
 
     WidgetFeeder(Context c) {
         context = c;
-        painter = new Painter(c);
+        painter = Painter.seldom(c);
         power = c.getSystemService(PowerManager.class);
     }
 

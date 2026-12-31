@@ -15,6 +15,7 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.view.Surface;
 
+import com.hadesvault.radar.KeptTheme;
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.client.IRadarPanel;
 import com.hadesvault.radar.client.IRadarPanelEvents;
@@ -190,6 +191,15 @@ public final class PanelService extends Service {
         public void night(boolean on) {
             if (!isOwnApp()) return;
             main.post(() -> remember(on));
+        }
+
+        @Override
+        public void theme(String name) {
+            if (!isOwnApp() || name == null || name.length() > PanelLimits.THEME) return;
+            main.post(() -> {
+                if (!KeptTheme.keep(PanelService.this, name)) return;
+                for (Session s : PanelService.this.open()) s.loop.dirty();
+            });
         }
 
         @Override

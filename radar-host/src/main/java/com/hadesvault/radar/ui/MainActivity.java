@@ -23,6 +23,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Toast;
 
+import com.hadesvault.radar.KeptTheme;
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.RadarHost;
 import com.hadesvault.radar.RadarNeeds;
@@ -127,12 +128,12 @@ public final class MainActivity extends Activity {
     }
 
     private Skin kept() {
-        return Skin.of(own().getString(RadarPages.THEME, null));
+        return Skin.of(KeptTheme.of(this));
     }
 
     /** The caller creates the activity again when it is open already. */
     void theme(Skin s) {
-        own().edit().putString(RadarPages.THEME, s.name()).apply();
+        KeptTheme.keep(this, s.name());
     }
 
     @Override

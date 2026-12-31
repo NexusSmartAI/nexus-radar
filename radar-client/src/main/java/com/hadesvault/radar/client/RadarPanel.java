@@ -77,6 +77,7 @@ public final class RadarPanel {
     private IRadarPanel panel;
     /** What the launcher has said about its colours, or null. */
     private Boolean night;
+    private String theme;
     private String ownCamera;
 
     /** Binds the separate NexusRadar app. Call it before the view is shown for the first time. */
@@ -172,6 +173,20 @@ public final class RadarPanel {
         tellNight();
     }
 
+    /** Only for a launcher that has Radar built in: the name of its theme, for the drawing and the pages of Radar. */
+    public void theme(String name) {
+        theme = name;
+        tellTheme();
+    }
+
+    private void tellTheme() {
+        try {
+            if (panel != null && theme != null) panel.theme(theme);
+        } catch (RemoteException | RuntimeException e) {
+            // Told again with the next connection.
+        }
+    }
+
     /**
      * Only for a launcher that has Radar built in: the camera that it is about to open itself, or null when it lets it go.
      * Without this word Radar would take the launcher for another app, and close its own cameras.
@@ -247,6 +262,7 @@ public final class RadarPanel {
             if (connection != this) return;
             panel = IRadarPanel.Stub.asInterface(service);
             tellNight();
+            tellTheme();
             if (ownCamera != null) ownCamera(ownCamera);
             link.onConnected(now());
         }

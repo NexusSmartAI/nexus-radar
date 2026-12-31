@@ -69,4 +69,10 @@ interface IRadarPanel {
 
     /** Since version 5, only for the launcher that Radar is built into. Radar keeps it as its own setting. */
     oneway void sound(boolean on) = 12;
+
+    /**
+     * Since version 6, only for the launcher that Radar is built into: the name of its theme, such as "GRAPHITE", "DUSK" or "TEAL".
+     * The drawing and the pages take its colours. The first theme stands for a name that Radar does not know.
+     */
+    oneway void theme(String name) = 13;
 }

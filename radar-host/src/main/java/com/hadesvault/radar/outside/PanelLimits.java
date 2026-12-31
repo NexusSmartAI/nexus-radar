@@ -8,6 +8,8 @@ import com.hadesvault.radar.client.RadarContract;
 
 /** Limits for values that come from other apps. */
 final class PanelLimits {
+    /** No name of a theme is longer. */
+    static final int THEME = 20;
     /** Panels at the same time, each of another app. */
     static final int PANELS = 3;
 

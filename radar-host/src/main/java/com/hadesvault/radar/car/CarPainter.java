@@ -89,6 +89,11 @@ public final class CarPainter {
         return new CarPainter(c, false, Runnable::run);
     }
 
+    /** With words, for a surface that is drawn so seldom that each picture has to be complete. */
+    public static CarPainter seldom(Context c) {
+        return new CarPainter(c, true, Runnable::run);
+    }
+
     private static Executor worker() {
         ThreadPoolExecutor e = new ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
             Thread t = new Thread(r, "radar-figures");
