@@ -554,4 +554,46 @@ public class LookPlanTest {
         r = new Run(plan, 285, FOUR);
         for (Place p : FOUR) assertTrue(r.of(p) > 0);
     }
+
+    /** In some views something is close and expected all the time. @return the longest gap of any view in ms */
+    private long longestGap(Situation s, int took, Place... busy) {
+        LookPlan plan = plan(s);
+        long longest = 0;
+        for (int minute = 0; minute < 5; minute++) {
+            Map<Place, Long> last = new EnumMap<>(Place.class);
+            for (long until = clock + 60_000; clock < until; clock += 10) {
+                for (int i = 0; i < 4; i++) plan.offered("v" + i, FOUR[i], clock);
+                for (Place p : busy) {
+                    plan.expected("v" + p2(p), true);
+                    plan.found("v" + p2(p), true, clock);
+                }
+                if (plan.restMs(clock) > 0) continue;
+                for (int i = 0; i < 4; i++) {
+                    if (!plan.next("v" + i, clock)) continue;
+                    plan.began("v" + i, clock, clock);
+                    if (last.containsKey(FOUR[i])) longest = Math.max(longest, clock - last.get(FOUR[i]));
+                    last.put(FOUR[i], clock);
+                    clock += took;
+                    plan.finished(clock - took, clock, took, 1);
+                    break;
+                }
+            }
+        }
+        return longest;
+    }
+
+    private static int p2(Place p) {
+        return Arrays.asList(FOUR).indexOf(p);
+    }
+
+    @Test
+    public void noViewWaitsMuchLongerThanFourSeconds() {
+        for (Situation s : new Situation[]{Situation.ALL_ROUND, Situation.FAST}) {
+            for (Place other : new Place[]{B, L, R}) {
+                long slow = longestGap(s, 435, F, other), usual = longestGap(s, 285, F, other);
+                assertTrue(s + " " + other + " slow " + slow, slow <= 4900);
+                assertTrue(s + " " + other + " usual " + usual, usual <= 4300);
+            }
+        }
+    }
 }
