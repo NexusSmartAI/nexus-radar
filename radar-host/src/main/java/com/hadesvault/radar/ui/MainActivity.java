@@ -71,9 +71,7 @@ public final class MainActivity extends Activity {
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
         radar = Radar.get(base);
-        int theme = radar.settings().theme;
-        // A launcher that has not said its colours yet is dark.
-        if (!host().ownApp() && theme == RadarSettings.THEME_AUTO) theme = RadarSettings.THEME_NIGHT;
+        int theme = RadarSettings.colours(radar.settings().theme, host().ownApp(), Build.VERSION.SDK_INT);
         if (theme == RadarSettings.THEME_AUTO) return;
         Configuration c = new Configuration();
         c.fontScale = 0; // Not set: keep the size the user has chosen in Android.

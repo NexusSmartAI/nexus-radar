@@ -169,6 +169,20 @@ public final class RadarSettings {
         else on.remove(f);
     }
 
+    /**
+     * The colours of Radar's pages. Before Android 10 (29) there is no choice between day and night in Android, and its answer
+     * would be white at night, so they are dark there until the owner chooses. A launcher that has not said its colours yet is dark.
+     */
+    public static int colours(int theme, boolean ownApp, int sdk) {
+        return theme == THEME_AUTO && (!ownApp || sdk < 29) ? THEME_NIGHT : theme;
+    }
+
+    /** What the next tap chooses in the separate app. */
+    public static int nextTheme(int theme, int sdk) {
+        if (sdk >= 29) return (theme + 1) % 3;
+        return colours(theme, true, sdk) == THEME_NIGHT ? THEME_DAY : THEME_NIGHT;
+    }
+
     /** Detector answers below this score are ignored. */
     public float minScore() {
         return sensitivity == 0 ? 0.65f : sensitivity == 1 ? 0.5f : 0.4f;

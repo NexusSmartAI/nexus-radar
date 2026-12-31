@@ -99,9 +99,12 @@ final class SettingsPage extends Page {
     /** A launcher chooses the colours in its own settings. */
     private void theme(LinearLayout l, RadarSettings o) {
         Rows.choice(l, R.drawable.ui_ic_view_one, R.string.set_theme,
-                () -> a.getString(o.theme == RadarSettings.THEME_AUTO ? R.string.theme_auto
-                        : o.theme == RadarSettings.THEME_DAY ? R.string.theme_day : R.string.theme_night), () -> {
-                    o.theme = (o.theme + 1) % 3;
+                () -> {
+                    int now = RadarSettings.colours(o.theme, true, Build.VERSION.SDK_INT);
+                    return a.getString(now == RadarSettings.THEME_AUTO ? R.string.theme_auto
+                            : now == RadarSettings.THEME_DAY ? R.string.theme_day : R.string.theme_night);
+                }, () -> {
+                    o.theme = RadarSettings.nextTheme(o.theme, Build.VERSION.SDK_INT);
                     a.radar().save();
                     // The colours are chosen when the activity is created.
                     a.getWindow().getDecorView().post(a::recreate);

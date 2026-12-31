@@ -188,6 +188,22 @@ public class SettingsTest {
         assertEquals("# new\nend", cut);
     }
 
+    /** Android 9 knows no night, and a white page in a dark car blinds. */
+    @Test
+    public void thePagesAreDarkWhereAndroidHasNoNight() {
+        int auto = RadarSettings.THEME_AUTO, day = RadarSettings.THEME_DAY, night = RadarSettings.THEME_NIGHT;
+        assertEquals(night, RadarSettings.colours(auto, true, 28));
+        assertEquals(auto, RadarSettings.colours(auto, true, 29));
+        assertEquals("in a launcher", night, RadarSettings.colours(auto, false, 34));
+        for (boolean own : new boolean[] {true, false}) assertEquals("the owner's choice", day, RadarSettings.colours(day, own, 28));
+        assertEquals(day, RadarSettings.nextTheme(auto, 28));
+        assertEquals(night, RadarSettings.nextTheme(day, 28));
+        assertEquals(day, RadarSettings.nextTheme(night, 28));
+        assertEquals(day, RadarSettings.nextTheme(auto, 34));
+        assertEquals(night, RadarSettings.nextTheme(day, 34));
+        assertEquals(auto, RadarSettings.nextTheme(night, 34));
+    }
+
     /** Nothing tells Radar in which car it is. Only the owner does, or an edition that is made for one car. */
     @Test
     public void metresNeedTheWordOfTheOwner() {
