@@ -42,9 +42,9 @@ Without them each thing is drawn at its side of your car, only roughly near or f
 
 ## State
 
-**Experimental. Do not rely on it.** This page describes version 0.5.0.
+**Experimental. Do not rely on it.** This page describes version 0.5.1.
 
-- **One car.** The version before this one was tried in one car, on one player with Android 9, on several days. What is new in 0.5.0 (the lanes, the set-up of other recorders and
+- **One car.** Versions before 0.5.0 were tried in one car, on one player with Android 9, on several days. What is new from 0.5.0 on (the lanes, the set-up of other recorders and
   much of the detection) was tested on a PC only, with recordings of that car.
 - **It is late.** In that car each camera was checked about every 2 seconds, and what the screen showed was about a second old. In that time a car at 50 km/h drives 14 metres.
 - **It misses a lot, and is sometimes wrong:**
@@ -141,7 +141,7 @@ left out for long. Elsewhere a slow player leaves out the sides that matter leas
 
 Only while parked.
 
-1. Look on the [releases page](https://github.com/NexusSmartAI/nexus-radar/releases) for version 0.5.0 (about 30 MB). If only older ones are there, [build it yourself](#build): this page does not describe them.
+1. Look on the [releases page](https://github.com/NexusSmartAI/nexus-radar/releases) for version 0.5.1 (about 30 MB). If only older ones are there, [build it yourself](#build): this page does not describe them.
    Copy the APK to a USB stick.
 2. Open it with the file manager of the player, and allow that app to install others if Android asks.
 3. Play Protect may warn, because the app does not come from the Play Store. Go on only if the file is from the page above and you trust it.

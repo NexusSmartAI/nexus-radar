@@ -186,6 +186,7 @@ The normal display of panel, widget and floating window: your car in the middle,
 | a figure on a pale patch with "?" (in a small widget only the patch) | Radar is not sure whether it is in your lane. Take it as if it were |
 | a white arrow at a vehicle | it comes towards you. It is drawn only while your car stands, because on recorded drives the arrows were wrong too often while it drove. Many oncoming vehicles get no arrow, so no arrow says nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
 | a figure with soft lines | its place is only rough |
+| a figure across the road | it was seen to cross while your car stood. Most crossing vehicles are still drawn lengthwise |
 | a figure that fades | no camera sees it now |
 
 Close to your car the figures stand where they are; farther away the road is pressed together, so that 20 m have room. Vehicles are sometimes drawn in a wrong lane or not at all.
@@ -215,8 +216,9 @@ All of them share one engine, so Radar never opens a camera twice.
 - On many Android versions, Android 9 for example, only one app can read the screen at a time. If a screen recorder starts, Radar loses its part of the screen, says "Another app reads the screen now", and waits for your
   tap. Your cameras go on. End the recorder first, then tap **Allow screen**.
 - Many players can open only one or two cameras at once. The cameras then take turns, and a resting camera sees nothing.
+- In a queue a vehicle that stands close to you gives no alert as long as the picture does not show it coming nearer. This needs the picture of a 360 recorder and **Lanes and places in metres**. No alert never means that there is room.
 - All thresholds are first estimates. On the one player that was measured, with the version before 0.5.0, each of four views was looked at about every 2 seconds, one look at a picture took 0.2 to 0.3 seconds,
-  and Radar needed about one of eight processor cores and up to 170 MB of memory. Version 0.5.0 looks more often and may use up to a quarter of the processor; that was not measured in the car yet. Heat was not measured. Other players are unknown.
+  and Radar needed about one of eight processor cores and up to 170 MB of memory. Since version 0.5.0 it looks more often and may use up to a quarter of the processor; that was not measured in the car yet. Heat was not measured. Other players are unknown.
 - A picture that stands completely still is treated as stopped.
 - A message or window that covers only the chosen part of the screen, and not the marked fixed place, can be taken for the 360 picture.
 - Texts are in English only so far.
