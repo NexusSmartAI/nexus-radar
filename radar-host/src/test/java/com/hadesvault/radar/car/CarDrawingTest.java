@@ -98,6 +98,45 @@ public class CarDrawingTest {
         }
 
         @Override
+        public void fill(Shape s, Fade f) {
+            for (int c : f.colors) if (c >>> 24 > 0) colors.add(c);
+        }
+
+        @Override
+        public void soft(Shape s, int color, float width, float blur) {
+            colors.add(color);
+        }
+
+        @Override
+        public void dashes(Shape s, int color, float width, float on, float off) {
+            colors.add(color);
+        }
+
+        @Override
+        public void oval(float x, float y, float rx, float ry, int color, float width) {
+            colors.add(color);
+        }
+
+        @Override
+        public void arc(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
+            colors.add(color);
+        }
+
+        @Override
+        public void arc(float x, float y, float rx, float ry, float start, float sweep, Fade f, float width) {
+            for (int c : f.colors) colors.add(c);
+        }
+
+        @Override
+        public void area(float[] corners, Fade f, float width) {
+            for (int c : f.colors) colors.add(c);
+        }
+
+        @Override
+        public void picture(Picture p, float left, float top, float tone, int ground, float strength) {
+        }
+
+        @Override
         public void stroke(Shape s, int color, float width) {
             colors.add(color);
             strokes.computeIfAbsent(s, k -> new HashSet<>()).add(color);
@@ -338,8 +377,9 @@ public class CarDrawingTest {
             add(s, 2, Kind.CAR, 0.6f, 0.3f, 0.9f, 0.8f);
             Notes n = draw(540, 423, state(live(Place.REAR, s, l, false)));
             boolean alert = l != AlertLevel.NONE;
-            assertEquals(l.name(), alert, n.strokes.get(Shape.PERSON_SHOULDERS).contains(Marks.color(l)));
-            assertFalse(l != AlertLevel.NONE && n.strokes.get(Shape.CAR_BODY).contains(Marks.color(l)));
+            int line = l == AlertLevel.NOTICE ? Marks.color(l) : Coat.INK;
+            assertEquals(l.name(), alert, n.strokes.containsKey(Shape.PERSON) && n.strokes.get(Shape.PERSON).contains(line));
+            assertFalse(alert && n.strokes.get(Shape.SEDAN).contains(line));
             assertTrue("no second sign", n.symbols.isEmpty());
         }
     }

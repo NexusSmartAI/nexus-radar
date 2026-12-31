@@ -5,105 +5,115 @@
 package com.hadesvault.radar.car;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.Marks;
+import com.hadesvault.radar.car.Figure.Look;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.feature.AlertLevel;
 
 import org.junit.Test;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
+
 /** The drawn things, and whether they can be seen in the sun and at night. */
 public class FigureTest {
-    /** Takes the farthest point of all parts, with the width of the lines. */
-    private static final class Size implements Pen, Outline {
-        float x;
-        float y;
-        private float more;
-
-        private void read(Shape s, float width) {
-            more = width / 2;
-            Outline.read(s.path, this);
-        }
+    /** Takes the farthest points of all parts, with the width of their lines and what is seen of a blur. */
+    private static final class Size extends Quiet {
+        final float[] all = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        /** Colours of the parts. */
+        final Set<Integer> colors = new HashSet<>();
+        private final Deque<float[]> pushed = new ArrayDeque<>();
+        private float x, y, scale = 1, turn;
 
         @Override
-        public void fill(Shape s, int color) {
-            read(s, 0);
-        }
-
-        @Override
-        public void stroke(Shape s, int color, float width) {
-            read(s, width);
-        }
-
-        @Override
-        public void move(float a, float b) {
-            x = Math.max(x, Math.abs(a) + more);
-            y = Math.max(y, Math.abs(b) + more);
-        }
-
-        @Override
-        public void line(float a, float b) {
-            move(a, b);
-        }
-
-        @Override
-        public void curve(float x1, float y1, float x2, float y2, float a, float b) {
-            move(a, b);
-        }
-
-        @Override
-        public void close() {
-        }
-
-        @Override
-        public void push(float a, float b, float scale, float turn) {
-            throw new AssertionError("a figure does not know where it stands");
+        public void push(float x, float y, float scale, float turn) {
+            assertTrue("figures are turned by quarters", turn % 90 == 0);
+            pushed.push(new float[]{this.x, this.y, this.scale, this.turn});
+            float[] to = at(x, y);
+            this.x = to[0];
+            this.y = to[1];
+            this.scale *= scale;
+            this.turn += turn;
         }
 
         @Override
         public void pop() {
-            throw new AssertionError();
+            float[] p = pushed.pop();
+            x = p[0];
+            y = p[1];
+            scale = p[2];
+            turn = p[3];
+        }
+
+        private float[] at(float a, float b) {
+            double r = Math.toRadians(turn);
+            return new float[]{(float) (x + scale * (a * Math.cos(r) - b * Math.sin(r))), (float) (y + scale * (a * Math.sin(r) + b * Math.cos(r)))};
+        }
+
+        private void add(float l, float t, float r, float b, float more) {
+            for (float[] p : new float[][]{at(l - more, t - more), at(r + more, b + more)}) {
+                all[0] = Math.min(all[0], p[0]);
+                all[1] = Math.min(all[1], p[1]);
+                all[2] = Math.max(all[2], p[0]);
+                all[3] = Math.max(all[3], p[1]);
+            }
+        }
+
+        private void add(Shape s, float more) {
+            float[] b = s.bounds();
+            add(b[0], b[1], b[2], b[3], more);
+        }
+
+        @Override
+        public void fill(Shape s, int color) {
+            add(s, 0);
+            colors.add(color);
+        }
+
+        @Override
+        public void fill(Shape s, Fade f) {
+            add(s, 0);
+            for (int c : f.colors) colors.add(c);
+        }
+
+        @Override
+        public void stroke(Shape s, int color, float width) {
+            add(s, width / 2);
+            colors.add(color);
+        }
+
+        /** Farther out less than a twentieth of it is left. */
+        @Override
+        public void soft(Shape s, int color, float width, float blur) {
+            add(s, width / 2 + 1.65f * blur);
+        }
+
+        @Override
+        public void dashes(Shape s, int color, float width, float on, float off) {
+            add(s, width / 2);
+            colors.add(color);
         }
 
         @Override
         public void circle(float a, float b, float r, int color, float width) {
-            throw new AssertionError();
+            oval(a, b, r, r, color, width);
+        }
+
+        @Override
+        public void oval(float a, float b, float rx, float ry, int color, float width) {
+            add(a - rx, b - ry, a + rx, b + ry, width / 2);
+            colors.add(color);
         }
 
         @Override
         public void box(float l, float t, float r, float b, float round, int color, float width) {
-            throw new AssertionError("no frame around a figure");
-        }
-
-        @Override
-        public void area(float[] corners, int color, float width) {
-            throw new AssertionError();
-        }
-
-        @Override
-        public void glow(float[] corners, float a, float b, float radius, int near, int far) {
-            throw new AssertionError();
-        }
-
-        @Override
-        public void hatch(float[] corners, float gap, int color, float width) {
-            throw new AssertionError();
-        }
-
-        @Override
-        public void lane(float a, float top, float bottom, int color, float width) {
-            throw new AssertionError();
-        }
-
-        @Override
-        public void text(String s, float left, float middle, float size, int color) {
-            throw new AssertionError();
-        }
-
-        @Override
-        public float textWidth(String s, float size) {
-            throw new AssertionError();
+            add(l, t, r, b, width / 2);
+            colors.add(color);
         }
 
         @Override
@@ -112,29 +122,82 @@ public class FigureTest {
         }
     }
 
-    /** Things counts with this size when it keeps two of them apart. */
+    private static Size paint(Figure f, Coat coat, float metre, int turn, Look look) {
+        Size s = new Size();
+        f.paint(s, coat, metre, turn, look);
+        assertTrue("every push has its pop", s.pushed.isEmpty());
+        return s;
+    }
+
+    /** Its picture is as big as this, and what reaches out of it is cut off. */
     @Test
-    public void aFigureStaysInsideOfItsSize() {
+    public void aFigureStaysInsideOfItsPicture() {
         for (Figure f : Figure.values()) {
-            for (AlertLevel l : AlertLevel.values()) {
-                Size s = new Size();
-                f.draw(s, l, f.scale);
-                assertTrue(f + " is " + s.x + " wide", s.x * f.scale <= f.halfWidth * f.scale + Things.PAD + 4);
-                assertTrue(f + " is " + s.y + " long", s.y * f.scale <= f.halfLength * f.scale + Things.PAD + 4);
-                assertTrue(f + " is not much smaller either", s.x > f.halfWidth * 0.8f && s.y > f.halfLength * 0.8f);
+            for (Look l : Look.values()) {
+                for (float metre : new float[]{20, 24, 27, 38}) {
+                    for (int turn = 0; turn < (f.upright() ? 90 : 360); turn += 90) {
+                        Size s = paint(f, Coat.GRAPHITE, metre, turn, l);
+                        float[] room = f.room(metre, turn, l);
+                        for (int i = 0; i < 4; i++) {
+                            float over = i < 2 ? room[i] - s.all[i] : s.all[i] - room[i];
+                            assertTrue(f + " " + l + " " + turn + " edge " + i + " by " + over + " at " + metre, over <= 0.5f);
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    /** Things counts with this size when it keeps two of them apart. Who stands upright reaches up from the ground that he takes. */
+    @Test
+    public void theGroundOfAFigureIsAsBigAsItsOutline() {
+        for (Figure f : Figure.values()) {
+            float[] b = f.outline.bounds().clone();
+            if (f.upright()) {
+                assertTrue(f.name(), b[1] < -40 && b[3] <= f.halfLength + 4);
+                continue;
+            }
+            assertTrue(f + " is " + b[2] + " wide", b[2] <= f.halfWidth + 1 && b[2] > f.halfWidth * 0.55f);
+            assertTrue(f + " is " + b[1] + " long", Math.max(-b[1], b[3]) <= f.halfLength + 1 && -b[1] > f.halfLength * 0.8f);
+        }
+    }
+
+    @Test
+    public void allAreTrueToScale() {
+        Object[][] sizes = {{Figure.CAR, 1.88, 4.28}, {Figure.OWN, 1.88, 4.28}, {Figure.VAN, 1.84, 4.82}, {Figure.BUS, 2.5, 10.5},
+                {Figure.TRUCK, 2.28, 6.9}, {Figure.THREE_WHEELER, 1.36, 2.7}, {Figure.MOTORCYCLE, 1.1 * 1.25, 2.3 * 1.25},
+                {Figure.BICYCLE, 0.9 * 1.25, 1.96 * 1.25}, {Figure.SMALL_VEHICLE, 1.3, 2.7}, {Figure.VEHICLE, 1.8, 4.3},
+                {Figure.LONG_VEHICLE, 2.3, 7.0}, {Figure.LONGEST_VEHICLE, 2.5, 10.5}};
+        for (Object[] o : sizes) {
+            Figure f = (Figure) o[0];
+            float[] b = f.outline.bounds();
+            float metres = f.scale(1, Look.SEEN);
+            assertEquals(f + " wide", (double) o[1], (b[2] - b[0]) * metres, 0.06);
+            assertEquals(f + " long", (double) o[2], (b[3] - b[1]) * metres, 0.06);
         }
     }
 
     @Test
     public void everyKindHasAFigure() {
-        for (Kind k : Kind.values()) {
-            assertTrue(k.name(), Figure.of(k) != Figure.MOVED);
-            assertTrue(Figure.size(k) > 0.5f && Figure.size(k) < 1.5f);
-        }
-        assertEquals("not sure which one", Figure.VEHICLE, Figure.of(Kind.VEHICLE_OR_CYCLE));
+        for (Kind k : Kind.values()) assertTrue(k.name(), Figure.of(k) != Figure.MOVED && Figure.of(k) != Figure.OWN);
+        assertEquals("not sure which one", Figure.SMALL_VEHICLE, Figure.of(Kind.VEHICLE_OR_CYCLE));
         assertEquals(Figure.THING, Figure.of(Kind.KERB));
-        assertEquals(Figure.ANIMAL, Figure.of(Kind.COW));
+        assertEquals(Figure.COW, Figure.of(Kind.HORSE));
+        assertEquals(Figure.ANIMAL, Figure.of(Kind.SHEEP));
+        assertTrue(Figure.of(Kind.PERSON).upright() && Figure.of(Kind.CAT).upright() && !Figure.of(Kind.BICYCLE).upright());
+    }
+
+    /** Without a sure name it must not look like a car or a bus. */
+    @Test
+    public void aVehicleWithoutANameIsOnlyAForm() {
+        float[] along = {2.7f, 4.3f, 7, 11};
+        Figure[] forms = {Figure.SMALL_VEHICLE, Figure.VEHICLE, Figure.LONG_VEHICLE, Figure.LONGEST_VEHICLE};
+        for (int i = 0; i < 4; i++) {
+            assertEquals(forms[i], Figure.of(Kind.VEHICLE, along[i]));
+            assertEquals(forms[i], Figure.of(Kind.VEHICLE_OR_CYCLE, along[i]));
+            assertEquals("a name counts more", Figure.CAR, Figure.of(Kind.CAR, along[i]));
+            for (Coat c : Coat.values()) assertFalse("no windows", paint(forms[i], c, 24, 0, Look.SEEN).colors.contains(c.others.glass));
+        }
     }
 
     @Test
@@ -192,37 +255,86 @@ public class FigureTest {
         assertTrue("a watched side is brighter than the ground", contrast(light, Palette.GROUND) >= 2);
     }
 
-    /** Cream against blue-grey: the others are darker, and only the own car is warm. */
-    @Test
-    public void theOwnCarLooksDifferentFromAllOthers() {
-        assertTrue(contrast(Palette.OWN, Palette.BODY) >= 1.4);
-        assertTrue((Palette.OWN >> 16 & 255) > (Palette.OWN & 255));
-        assertTrue((Palette.BODY >> 16 & 255) < (Palette.BODY & 255));
+    private static float[] hsv(int c) {
+        int r = c >> 16 & 255;
+        int g = c >> 8 & 255;
+        int b = c & 255;
+        float most = Math.max(r, Math.max(g, b));
+        return new float[]{r, g, b, most == 0 ? 0 : (most - Math.min(r, Math.min(g, b))) / most};
     }
 
-    /** With places in metres: calmer than in the own lane, but still easy to see, also when it fades. */
+    /** Amber and red mean an alert, and nothing else; nothing is green. */
+    @Test
+    public void onlyAnAlertHasAColour() {
+        for (Coat coat : Coat.values()) {
+            for (Figure f : Figure.values()) {
+                for (int c : paint(f, coat, 24, 0, Look.SEEN).colors) {
+                    float[] v = hsv(c);
+                    // The rear lamps of the own car are a dark red.
+                    boolean lamp = f == Figure.OWN && (c & 0xFFFFFF) == 0x8E4A4C;
+                    assertTrue(f + " " + coat + " " + Integer.toHexString(c), lamp || v[3] < 0.35f || Math.max(v[0], Math.max(v[1], v[2])) < 0x50);
+                }
+                for (Look l : new Look[]{Look.WARNING, Look.DANGER}) {
+                    boolean seen = false;
+                    for (int c : paint(f, coat, 24, 0, l).colors) {
+                        float[] v = hsv(c);
+                        seen |= v[3] > 0.5f && v[0] > 200;
+                        assertTrue("no green", v[3] < 0.35f || v[1] <= v[0]);
+                    }
+                    assertTrue(f + " " + l, seen);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void theOwnCarIsTheOnlyWhiteOne() {
+        for (Coat c : Coat.values()) {
+            assertTrue(contrast(Coat.OWN.upper, c.others.upper) >= 1.4);
+            assertTrue(contrast(Coat.OWN.upper, c.ground) >= 14);
+        }
+    }
+
+    /** Own lane, next lane, farther, and farther during an alert: each paler than the one before, but still easy to see. */
     @Test
     public void aCalmFigureCanStillBeSeen() {
-        int road = over(0x4A4F6E8A, Palette.ROAD);
-        assertTrue("the own lane stands out", contrast(Palette.ROAD, Palette.GROUND) >= 1.6);
-        for (int color : new int[]{Palette.BODY, Palette.PEOPLE, Palette.COAT}) {
-            assertTrue("in the own lane", contrast(color, road) >= 4);
-            assertTrue("in the next lane", contrast(Figure.mix(Palette.GROUND, color, 0.74f), Palette.GROUND) >= 5);
-            assertTrue("far aside", contrast(Figure.mix(Palette.GROUND, color, 0.58f), Palette.GROUND) >= 3);
+        for (Coat c : Coat.values()) {
+            double before = 99;
+            for (float tone : new float[]{0.9f, 0.76f, 0.62f, 0.62f * 0.72f}) {
+                double now = contrast(Coat.mix(c.ground, c.others.upper, tone), c.ground);
+                assertTrue(c + " " + tone + ": " + now, now < before && now >= (tone > 0.6f ? 4 : 2.4));
+                before = now;
+            }
+            assertEquals(c.others.upper, Coat.mix(c.ground, c.others.upper, 1));
+            assertEquals(c.ground, Coat.mix(c.ground, c.others.upper, 0));
         }
-        assertEquals(Palette.BODY, Figure.mix(Palette.GROUND, Palette.BODY, 1));
-        assertEquals(Palette.GROUND, Figure.mix(Palette.GROUND, Palette.BODY, 0));
+    }
+
+    /** In a copy without colours an alert is still brighter than all others, and it has a dark and a light line. */
+    @Test
+    public void anAlertCanBeToldWithoutColours() {
+        for (Coat c : Coat.values()) {
+            int dimmed = Coat.mix(c.ground, c.others.upper, 0.9f * 0.72f);
+            assertTrue(contrast(Coat.AMBER.upper, dimmed) >= 1.7);
+            assertTrue(contrast(Coat.RED.shine, dimmed) >= 1.7);
+            for (Look l : new Look[]{Look.WARNING, Look.DANGER}) assertTrue(paint(Figure.CAR, c, 24, 0, l).colors.contains(Coat.INK));
+        }
     }
 
     @Test
-    public void aSoftFigureIsNotBigger() {
+    public void anExpectedThingIsOnlyAnOutline() {
         for (Figure f : Figure.values()) {
-            Size sharp = new Size();
-            Size soft = new Size();
-            f.draw(sharp, AlertLevel.NONE, f.scale);
-            f.draw(soft, AlertLevel.NONE, f.scale, 0.7f, true);
-            assertEquals(sharp.x, soft.x, 0.01);
-            assertEquals(sharp.y, soft.y, 0.01);
+            for (int c : paint(f, Coat.GRAPHITE, 24, 0, Look.EXPECTED).colors) {
+                assertEquals(f.name(), Coat.GRAPHITE.light & 0xFFFFFF, c & 0xFFFFFF);
+                assertTrue("paler than one that is seen", c >>> 24 < 170);
+            }
         }
+    }
+
+    @Test
+    public void theThemeIsFoundByItsName() {
+        assertEquals(Coat.TEAL, Coat.of("TEAL"));
+        assertEquals(Coat.GRAPHITE, Coat.of(null));
+        assertEquals(Coat.GRAPHITE, Coat.of("a new one"));
     }
 }
