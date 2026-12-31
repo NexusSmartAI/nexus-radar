@@ -84,7 +84,7 @@ def found(raw, size, cut):
 
 
 def part_of(small, big):
-    """Legs are not a second person, and ten flower pots are one thing in the way."""
+    """Legs are not a second person, and ten cones are one thing in the way."""
     l, t, r, b = small["box"]
     w = min(r, big["box"][2]) - max(l, big["box"][0])
     h = min(b, big["box"][3]) - max(t, big["box"][1])
