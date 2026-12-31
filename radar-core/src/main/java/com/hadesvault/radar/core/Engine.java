@@ -821,8 +821,10 @@ public final class Engine {
         if (plain) turns.offered(id, now);
         if (state != State.READY) return;
         plan.offered(id, s.config.place, now);
-        plan.expected(id, inMetres(s) && around.expected(s.config.place, now));
-        plan.side(metres && backwards() ? around.side(now) : null, now);
+        // What this picture shows counts, not where a thing is now: the picture is already half a second old, and so is what is known.
+        long at = taken > 0 ? taken : now;
+        plan.expected(id, inMetres(s) && around.expected(s.config.place, at));
+        plan.side(metres && backwards() ? around.side(at) : null, now);
     }
 
     /** Source thread. The last picture of this view once more, for what it did not serve yet. @return false when it is not needed */

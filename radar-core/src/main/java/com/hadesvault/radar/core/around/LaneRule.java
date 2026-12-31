@@ -16,6 +16,8 @@ final class LaneRule {
     private static final double MARGIN = 0.4;
     /** What the place does not tell about its error: usual metres, and metres for each metre of distance. */
     private static final double ERROR = 0.15, GROWS = 0.025;
+    /** The same for what stands beside the standing car: each camera leans to its own side, and more looks do not cure that. */
+    private static final double HELD_ERROR = 0.3;
     /** A bend bends the road aside; so much of that is not sure, and more than so many metres are not believed. */
     private static final double BEND_ERROR = 0.3, BEND_MOST = 5;
     /** Below this speed a turn says nothing about the road. Metres per second. */
@@ -54,7 +56,7 @@ final class LaneRule {
         way = way(b);
         double bend = bend(b.y - axle, car.speed(b.atMs), car.turning(b.atMs));
         double aside = b.x - bend;
-        double error = ERROR + GROWS * Math.sqrt(b.x * b.x + b.y * b.y);
+        double error = (b.held ? HELD_ERROR : ERROR) + GROWS * Math.sqrt(b.x * b.x + b.y * b.y);
         double spread = Math.sqrt(b.p[0] + error * error + BEND_ERROR * BEND_ERROR * bend * bend);
         double left = below((-HALF - aside) / spread);
         double right = below((aside - HALF) / spread);

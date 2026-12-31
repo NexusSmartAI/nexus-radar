@@ -62,7 +62,7 @@ public final class Around implements Places {
     private static final long STANDS_MS = 2000;
     /** With a bigger error along that line nobody knows whether it comes nearer. Metres per second. */
     private static final double NO_SPEED = 3;
-    /** So much of the error of a speed counts when the pictures have proved that the thing moves. */
+    /** So much of the error of a speed counts for a person or a two-wheeler that the pictures have proved to move. */
     private static final double PROVED = 0.5;
     /** Not less than this between two things, in metres: then they touch. */
     private static final double TOUCH = 0.05;
@@ -557,8 +557,9 @@ public final class Around implements Places {
         t.inWay = Math.abs(x) < cameras.halfWide + b.wide() / 2;
         double errorX = Math.sqrt(b.p[10]);
         double errorY = Math.sqrt(b.p[15]);
-        // Only what is sure of the speeds counts. What is proved to move has begun with a big error, which must not make it late.
-        double sure = b.moves ? PROVED : 1;
+        // Only what is sure of the speeds counts. What is proved to move has begun with a big error, which must not make a person or
+        // a two-wheeler late. For a car it would only be a warning about a speed that nobody knows.
+        double sure = b.moves && b.kind.vulnerable ? PROVED : 1;
         double cx = -Math.signum(x) * b.vx - sure * errorX;
         double cy = -Math.signum(y) * (b.vy - (b.ground ? own.speed(ms) : 0)) - sure * errorY;
         double tx = gx <= TOUCH ? 0 : cx > 0 ? gx / cx : Double.POSITIVE_INFINITY;
@@ -570,7 +571,11 @@ public final class Around implements Places {
         t.brake = reach > 0 && reach < Double.POSITIVE_INFINITY ? (float) ((tx > ty ? cx : cy) / (2 * reach)) : 0;
     }
 
-    /** Something that another camera has seen should be in this view by now, so a look at it is worth more. Any thread. */
+    /**
+     * Something that another camera has seen should be in this view by now, so a look at it is worth more. Any thread.
+     *
+     * @param now when the picture was taken that would be looked at
+     */
     public synchronized boolean expected(Place place, long now) {
         int v = place.ordinal();
         if (grounds[v] == null) return false;
@@ -594,7 +599,7 @@ public final class Around implements Places {
         return ahead > 0.5 && Math.abs(Math.toDegrees(Math.atan2(aside, ahead))) <= GOOD_ANGLE && aside * aside + ahead * ahead <= most * most;
     }
 
-    /** While the own car drives backwards: the side from which something comes nearer, LEFT or RIGHT, or null. Any thread. */
+    /** While the own car drives backwards: the side from which something comes nearer, LEFT or RIGHT, or null. Time and thread as above. */
     public synchronized Place side(long now) {
         double soonest = Double.MAX_VALUE;
         Place from = null;
