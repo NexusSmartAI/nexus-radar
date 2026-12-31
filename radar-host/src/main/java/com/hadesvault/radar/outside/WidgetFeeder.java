@@ -20,8 +20,6 @@ import java.util.function.Supplier;
 
 /** Keeps the widgets up to date while Radar runs. Main thread, called about four times a second. */
 final class WidgetFeeder {
-    private static final long PICTURE_MS = 2000;
-    private static final long TEXT_MS = 500;
     private static final long SEARCH_MS = 3000;
     /** Without a widget; Android tells when one is added, see {@link #changed}. */
     private static final long NONE_MS = 60_000;
@@ -30,7 +28,7 @@ final class WidgetFeeder {
     private static final int HEIGHT = 180;
 
     private final Context context;
-    private final Pictures pictures = new Pictures(PICTURE_MS / 2, SystemClock::elapsedRealtime, () -> { });
+    private final Pictures pictures = new Pictures(PushPlan.PICTURE_MS / 2, SystemClock::elapsedRealtime, () -> { });
     private final Painter painter;
     private final PowerManager power;
     private final StatusWidget.Content content = new StatusWidget.Content();
@@ -40,7 +38,7 @@ final class WidgetFeeder {
     private boolean wantsPicture;
     private boolean sink;
     private long searchedMs = -NONE_MS;
-    private long pushedMs = -PICTURE_MS;
+    private final PushPlan plan = new PushPlan();
     private long checkMs = -CHECK_MS;
     private String pushed = "";
     private String lastAlert = "";
@@ -48,7 +46,7 @@ final class WidgetFeeder {
 
     WidgetFeeder(Context c) {
         context = c;
-        painter = Painter.seldom(c);
+        painter = new Painter(c);
         power = c.getSystemService(PowerManager.class);
     }
 
@@ -91,16 +89,18 @@ final class WidgetFeeder {
         // A picture that is lost goes at once, not only when the next one is due.
         String text = content.state + '\n' + content.last + '\n' + (draw && s.live());
         boolean changed = !text.equals(pushed);
-        if (now - pushedMs < (changed ? TEXT_MS : PICTURE_MS) || !changed && !draw) return;
-        pushed = text;
-        pushedMs = now;
+        if (!plan.due(now, changed, draw && s.live(), painter.waits())) return;
         content.picture = null;
         if (draw && s.live()) {
             if (bitmap == null) bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.RGB_565);
             painter.draw(new Canvas(bitmap), WIDTH, HEIGHT, s, pictures);
+            if (!plan.push(now, changed, painter.waits())) return;
             content.picture = bitmap;
             content.pictureTime = DateFormat.format("HH:mm:ss", new Date()).toString();
+        } else {
+            plan.push(now, true, false);
         }
+        pushed = text;
         for (int i = 0; i < ids.length; i++) StatusWidget.show(context, ids[i], sizes[i], content);
     }
 

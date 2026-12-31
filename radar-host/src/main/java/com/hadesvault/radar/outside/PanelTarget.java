@@ -85,7 +85,7 @@ final class PanelTarget implements DrawLoop.Target, IBinder.DeathRecipient {
     boolean differs(long now) {
         Shown s = shown;
         boolean same = !resized && drawn != null && s.car != null && drawn.car != null && s.car.same(drawn.car);
-        if (same && now - drawnMs < AGAIN_MS) return false;
+        if (same && now - drawnMs < AGAIN_MS && !painter.differs(s, now)) return false;
         resized = false;
         drawn = s;
         drawnMs = now;

@@ -223,9 +223,10 @@ final class Figures {
             Made n = m = add(at);
             float metre = sets[0].metre;
             int light = look.alert() ? look.color : sets[0].coat.light;
-            float strength = look.alert() ? 0.55f : 0.34f;
+            // Behind a narrow one a wide trail would look like a beam of light.
+            float strength = look.alert() ? 0.55f : f.narrow() ? 0.24f : 0.34f;
             float scale = f.scale(metre, look);
-            float half = f.outline.bounds()[2] * 0.84f * metre / Figure.METRE;
+            float half = f.outline.bounds()[2] * (f.narrow() ? 0.5f : 0.84f) * metre / Figure.METRE;
             float from = f.outline.bounds()[3] * 0.6f * scale;
             float to = from + (step + 1) * TRAIL_MOST / TURNS * metre;
             worker.execute(() -> make(n, new float[]{-half - 1, from - 1, half + 1, to + 1}, q -> q.area(

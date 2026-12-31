@@ -38,6 +38,8 @@ final class Stage {
         private static final long HOLD_MS = 5000;
         private Scale now;
         private long sinceMs;
+        /** When another scale can come without anything new, else never. */
+        long dueMs = Long.MAX_VALUE;
 
         /** Within one step no speed changes the scale. */
         static int step(float kmh) {
@@ -48,7 +50,9 @@ final class Stage {
         Scale of(boolean back, float kmh, long ms) {
             Scale to = back ? Scale.BACK : kmh >= ROAD_KMH || now == Scale.ROAD && !(kmh < NEAR_KMH) ? Scale.ROAD : Scale.NEAR;
             // Whoever drives backwards cannot wait.
-            if (now != null && to != now && to != Scale.BACK && ms - sinceMs < HOLD_MS) return now;
+            boolean waits = now != null && to != now && to != Scale.BACK && ms - sinceMs < HOLD_MS;
+            dueMs = waits ? sinceMs + HOLD_MS : Long.MAX_VALUE;
+            if (waits) return now;
             if (to != now) sinceMs = ms;
             now = to;
             return to;
@@ -85,8 +89,6 @@ final class Stage {
     final float ringWidth;
     /** The band for words reaches from here to the lower edge; the same as the height without one. */
     final float bottom;
-    /** Below this line the ground goes over long vehicles, so that the words stand before them. */
-    final int cover;
     /** Sizes of texts. */
     final float text;
     final float least;
@@ -118,8 +120,6 @@ final class Stage {
         ringX = width / 2f;
         ringY = (top + end) / 2;
         ringWidth = full ? 7 * size : Math.max(3, 5 * size);
-        // On the whole screen the ring touches the band.
-        cover = words ? (int) (full ? bottom + ringWidth : bottom - 4) : height;
         // Of the usual card: 157 is half the height of its ring, 170 a little more than half of its width.
         metre = scale.metre * Math.min(ringRy / 157, ringRx / 170) * (full ? FULL_METRE : 1);
         x = ringX;
@@ -159,12 +159,17 @@ final class Stage {
 
     /** What a view looks at: its lens and then the points of its arc, x and y in turn. Needs memory. @param share as above */
     float[] view(Place p, float share) {
+        return view(p, share, 0);
+    }
+
+    /** @param less so many degrees less at both ends */
+    float[] view(Place p, float share, float less) {
         int steps = 24;
         float[] c = new float[2 * steps + 4];
         c[0] = lensX(p);
         c[1] = lensY(p);
         for (int i = 0; i <= steps; i++) {
-            float at = middle(p) + half(p) * (2f * i / steps - 1);
+            float at = middle(p) + (half(p) - less) * (2f * i / steps - 1);
             c[2 * i + 2] = ringX(at, share);
             c[2 * i + 3] = ringY(at, share);
         }

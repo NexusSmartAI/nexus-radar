@@ -35,10 +35,11 @@ import java.util.Set;
 /** What is drawn, and above all what is not. */
 public class CarDrawingTest {
     static final CarDrawing.Texts TEXTS = new CarDrawing.Texts(new String[]{"Not watched", "Starting", "Partly watched", null},
+            new String[]{"Top view: not watched", "Top view: starting", "Top view: partly watched", null},
             "Radar can miss things. Always look yourself.", "Radar can miss things", "Something moved",
             "Seen now", "Expected here", "Place not sure", "Time since last look");
     private static final int[][] SIZES = {{256, 487}, {256, 423}, {520, 392}, {240, 160}, {320, 180}, {914, 514}, {1280, 720}};
-    private static final CarState.Drive STANDS = new CarState.Drive(false, 0, false);
+    private static final CarState.Drive STANDS = new CarState.Drive(false, 0, CarState.Drive.NO_LINES);
     private final Scene none = new Scene();
 
     /** Writes down what a surface would show. A letter is half as wide as it is high. */
@@ -69,6 +70,7 @@ public class CarDrawingTest {
         int ovals, dashes, areas, pictures;
         /** Shares of the light at the lens of each view, as alpha. */
         final List<Integer> lights = new ArrayList<>();
+        private Fade light;
         final Set<Integer> colors = new HashSet<>();
         final Set<Shape> shapes = new HashSet<>();
         private final float[] offsets = new float[8];
@@ -146,9 +148,14 @@ public class CarDrawingTest {
         @Override
         public void arc(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
             colors.add(color);
-            if (on > 2 * width / 5) broken++;
-            else if (on > 0) dotted++;
+            if (on > 0) dotted++;
             else whole++;
+        }
+
+        @Override
+        public void broken(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
+            colors.add(color);
+            broken++;
         }
 
         @Override
@@ -171,7 +178,11 @@ public class CarDrawingTest {
         @Override
         public void area(float[] corners, Fade f, float width) {
             fade(f);
-            if (f.radius > 0) lights.add(f.colors[0] >>> 24);
+            if (f.radius == 0) return;
+            // One light is drawn several times, for its soft edge.
+            if (f == light) lights.set(lights.size() - 1, lights.get(lights.size() - 1) + (f.colors[0] >>> 24));
+            else lights.add(f.colors[0] >>> 24);
+            light = f;
         }
 
         @Override
@@ -229,7 +240,7 @@ public class CarDrawingTest {
         ring.update(state, ms);
         CarDrawing d = new CarDrawing(TEXTS, new Figures(Notes::make, Runnable::run, () -> { }));
         d.theme(theme);
-        d.ground(n, stage, state, ring, state.drive.lines);
+        d.ground(n, stage, state, ring, state.drive.linesMs != CarState.Drive.NO_LINES);
         d.live(n, stage, state, things, ring);
         d.message(n, stage, state);
         assertEquals("every push has its pop", 0, n.depth);
@@ -271,7 +282,7 @@ public class CarDrawingTest {
                 m.add(k, 3.4, 9, Lane.RIGHT).way = Way.ONCOMING;
                 m.add(k, -2, -6, Lane.UNCLEAR).exact = false;
                 m.add(k, 4, -6, Lane.RIGHT).state = AroundThing.State.CARRIED;
-                CarState all = m.state(CarState.Say.NOTHING, new CarState.Drive(false, 0, true));
+                CarState all = m.state(CarState.Say.NOTHING, new CarState.Drive(false, 0, 1));
                 for (int[] z : new int[][]{{520, 392}, {240, 160}, {1280, 720}}) {
                     for (int c : draw(z[0], z[1], all, theme.name(), 0).colors) {
                         // The own car has dull rear lights.
@@ -324,7 +335,7 @@ public class CarDrawingTest {
     @Test
     public void anUnwatchedSideIsSaidOnEverySizeAndInEveryScale() {
         for (int[] z : SIZES) {
-            for (CarState.Drive drive : new CarState.Drive[]{STANDS, new CarState.Drive(false, 60, true), new CarState.Drive(true, 3, false)}) {
+            for (CarState.Drive drive : new CarState.Drive[]{STANDS, new CarState.Drive(false, 60, 1), new CarState.Drive(true, 3, CarState.Drive.NO_LINES)}) {
                 for (Place p : CarState.SIDES) {
                     CarState.Camera[] all = new CarState.Camera[4];
                     for (Place q : CarState.SIDES) all[q.ordinal()] = q == p ? dark(q) : live(q, none);
@@ -387,6 +398,29 @@ public class CarDrawingTest {
         }
         Notes n = draw(520, 392, state(live(Place.LEFT, none, AlertLevel.NOTICE, false)));
         assertEquals("a notice is not that urgent", 0, n.alerts);
+    }
+
+    /** The view from above says no side, so its alert stands around all of them, whatever cameras they have. */
+    @Test
+    public void anAlertOfTheViewFromAboveIsSeenThoughEachSideHasItsOwnCamera() {
+        for (AlertLevel l : new AlertLevel[]{AlertLevel.WARNING, AlertLevel.DANGER}) {
+            Notes n = draw(520, 392, state(live(Place.TOP, none, l, false), live(Place.FRONT, none), live(Place.REAR, none), live(Place.LEFT, none),
+                    live(Place.RIGHT, none)));
+            assertEquals(4, n.alerts);
+            assertTrue(n.colors.contains(Palette.alert(l)[1]));
+        }
+    }
+
+    /** All sides have their own camera and are watched, so only its own words tell that the view from above is lost. */
+    @Test
+    public void aLostViewFromAboveIsSaid() {
+        for (int[] z : SIZES) {
+            CarState.Camera[] all = {live(Place.TOP, none), live(Place.FRONT, none), live(Place.REAR, none), live(Place.LEFT, none), live(Place.RIGHT, none)};
+            assertFalse(draw(z[0], z[1], state(all)).said().contains("Top view"));
+            all[0] = dark(Place.TOP);
+            assertTrue(draw(z[0], z[1], state(all)).said().contains("Top view: not watched"));
+        }
+        assertFalse("the sides say it", draw(520, 392, state(dark(Place.TOP), live(Place.REAR, none))).said().contains("Top view"));
     }
 
     @Test
@@ -482,11 +516,61 @@ public class CarDrawingTest {
     public void theLegendStandsOnlyOnTheWholeScreenOfACarThatStands() {
         List<CarState.Camera> all = Collections.singletonList(live(Place.REAR, none));
         for (int kmh : new int[]{0, 20}) {
-            CarState s = new CarState(all, CarState.Say.NOTHING, null, null, 0, new CarState.Drive(false, kmh, false));
+            CarState s = new CarState(all, CarState.Say.NOTHING, null, null, 0, new CarState.Drive(false, kmh, CarState.Drive.NO_LINES));
             assertEquals(kmh == 0, draw(1280, 720, s).texts.contains("Expected here"));
             assertFalse(draw(520, 392, s).texts.contains("Expected here"));
         }
         assertFalse("nobody knows how fast it is", draw(1280, 720, state(live(Place.REAR, none))).texts.contains("Expected here"));
+    }
+
+    /** Also on whole screens that are not 16:9 or small. */
+    @Test
+    public void theLegendNeverTouchesTheSentence() {
+        for (int[] z : new int[][]{{800, 480}, {1024, 600}, {1280, 720}, {1280, 800}, {1920, 720}, {1280, 480}}) {
+            List<Float> heights = new ArrayList<>();
+            Quiet p = new Quiet() {
+                @Override
+                public void text(String s, float left, float middle, float size, int color) {
+                    if (s.startsWith("Radar can") || s.equals("Expected here")) {
+                        heights.add(middle);
+                        heights.add(size);
+                    }
+                }
+
+                @Override
+                public float textWidth(String s, float size) {
+                    return s.length() * size * 0.5f;
+                }
+            };
+            Stage s = new Stage(z[0], z[1], 18, true, Stage.Scale.NEAR);
+            CarState state = new CarState(Collections.singletonList(live(Place.REAR, none)), CarState.Say.NOTHING, null, null, 0, STANDS);
+            new CarDrawing(TEXTS, new Figures(Notes::make, Runnable::run, () -> { })).ground(p, s, state, new Ring(), false);
+            String size = z[0] + "x" + z[1] + " " + heights;
+            assertTrue(size, heights.size() >= 2 && heights.get(0) > s.bottom);
+            if (heights.size() < 4) continue;
+            assertTrue(size, heights.get(2) - heights.get(0) > 0.55f * (heights.get(1) + heights.get(3)));
+            assertTrue(size, heights.get(2) + heights.get(3) / 2 < z[1]);
+        }
+    }
+
+    /** The feet are the place, so whoever stands close behind the car is drawn over it. */
+    @Test
+    public void aPersonCloseBehindTheCarIsNotHiddenByIt() {
+        Metres m = new Metres();
+        AroundThing t = m.add(Kind.PERSON, 0, -3, Lane.OWN);
+        m.mark(Place.REAR, t, 5, AlertLevel.DANGER);
+        List<Boolean> own = new ArrayList<>();
+        Quiet p = new Quiet() {
+            @Override
+            public void picture(Picture q, float left, float top, float tone, int ground, float strength) {
+                own.add(((Notes.Part) q).notes.shapes.contains(Shape.SEDAN));
+            }
+        };
+        Stage s = new Stage(520, 392, 18, true, Stage.Scale.BACK);
+        Placed things = new Placed();
+        things.update(m.state(), s, 0);
+        new CarDrawing(TEXTS, new Figures(Notes::make, Runnable::run, () -> { })).live(p, s, m.state(), things, new Ring());
+        assertEquals(Arrays.asList(true, false), own);
     }
 
     @Test

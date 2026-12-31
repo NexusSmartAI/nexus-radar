@@ -126,26 +126,30 @@ public final class CarState {
 
     /** How the own car moves, as far as the drawing needs it. */
     static final class Drive {
-        static final Drive UNKNOWN = new Drive(false, Float.NaN, false);
+        static final long NO_LINES = Long.MIN_VALUE;
+        static final Drive UNKNOWN = new Drive(false, Float.NaN, NO_LINES);
         final boolean back;
         /** NaN when not known. */
         final float kmh;
-        /** Both lines of the own lane are surely seen now. */
-        final boolean lines;
+        /** When both lines of the own lane were surely seen, if that was in the last look for them; else {@link #NO_LINES}. */
+        final long linesMs;
 
-        Drive(boolean back, float kmh, boolean lines) {
+        Drive(boolean back, float kmh, long linesMs) {
             this.back = back;
             this.kmh = kmh;
-            this.lines = lines;
+            this.linesMs = linesMs;
         }
 
         boolean stands() {
             return kmh <= Thresholds.STANDING_MAX;
         }
 
-        /** The scale changes only at some speeds, see {@link Stage.Choice}, and the driver reads the speed elsewhere. */
+        /**
+         * The scale changes only at some speeds, see {@link Stage.Choice}, and the driver reads the speed elsewhere. The lines stay
+         * for a moment, so only {@link CarPainter#differs} knows whether they would change.
+         */
         boolean same(Drive o) {
-            return back == o.back && lines == o.lines && stands() == o.stands() && Stage.Choice.step(kmh) == Stage.Choice.step(o.kmh);
+            return back == o.back && stands() == o.stands() && Stage.Choice.step(kmh) == Stage.Choice.step(o.kmh);
         }
     }
 
@@ -165,7 +169,7 @@ public final class CarState {
     final Places places;
     /** What it looked like when this state was made. */
     private final long look;
-    private final long madeMs;
+    private final boolean live, silent, lost;
     final Drive drive;
     /** Radar does not run, so the sides are only drawn, and nothing is said about them. */
     final boolean still;
@@ -188,7 +192,6 @@ public final class CarState {
     CarState(List<Camera> all, Say say, Outage.State outage, Places places, long now, Drive drive) {
         this.places = places;
         this.drive = drive;
-        madeMs = now;
         watched.outage(outage);
         List<Camera> outside = new ArrayList<>();
         for (Camera c : all) {
@@ -205,6 +208,11 @@ public final class CarState {
         look = placed() ? places.look(now) : 0;
         around = make(Place.TOP);
         for (Place p : SIDES) sides[p.ordinal()] = make(p);
+        boolean any = false;
+        for (Camera c : outside) any |= c.live;
+        live = any;
+        lost = !still && watched.lost();
+        silent = !say.message.isEmpty() && (!live || lost && say.alert.isEmpty());
     }
 
     /** The car alone with unlit cameras, for the time when Radar does not run. */
@@ -220,8 +228,7 @@ public final class CarState {
 
     /** At least one picture is live. Without one there is room for the words that say why. */
     boolean live() {
-        for (Camera c : cameras) if (c.live) return true;
-        return false;
+        return live;
     }
 
     /**
@@ -229,7 +236,7 @@ public final class CarState {
      * detector something that moved can be seen.
      */
     boolean silent() {
-        return !say.message.isEmpty() && (!live() || lost() && say.alert.isEmpty());
+        return silent;
     }
 
     /** Something moved, and nobody knows what. There is never more than one alert, so also this is at one place only. */
@@ -240,17 +247,20 @@ public final class CarState {
 
     /** Radar runs and sees nothing at all, which gets a sign of its own. */
     boolean lost() {
-        return !still && watched.lost();
+        return lost;
     }
 
     Side side(Place p) {
         return p == Place.TOP ? around : sides[p.ordinal()];
     }
 
-    /** How urgent it is at this side. An alert of the view from above is one for each side that only this view watches. */
+    /**
+     * How urgent it is at this side. An alert of the view from above is one for all sides, also for those with a camera of their own:
+     * nothing else would show it there.
+     */
     AlertLevel level(Place p) {
         AlertLevel level = side(p).level;
-        return !side(p).camera && around.level.compareTo(level) > 0 ? around.level : level;
+        return around.level.compareTo(level) > 0 ? around.level : level;
     }
 
     /** The worst of all sides. */
@@ -281,7 +291,7 @@ public final class CarState {
         return oldest == Long.MAX_VALUE ? 0 : oldest;
     }
 
-    /** Whether the whole drawing would be the same again. */
+    /** Whether the whole drawing would be the same again, but for what changes with the time alone: see {@link CarPainter#differs}. */
     public boolean same(CarState o) {
         if (!looksLike(o) || !drive.same(o.drive) || (places == null) != (o.places == null)
                 || changes != o.changes || look != o.look || cameras.size() != o.cameras.size()) return false;
@@ -290,7 +300,6 @@ public final class CarState {
             Camera b = o.cameras.get(i);
             if (!a.id.equals(b.id) || a.place != b.place || a.scene != b.scene || a.onlyUrgent != b.onlyUrgent) return false;
         }
-        for (Place p : SIDES) if (Ring.step(side(p), madeMs) != Ring.step(o.side(p), o.madeMs)) return false;
         return true;
     }
 

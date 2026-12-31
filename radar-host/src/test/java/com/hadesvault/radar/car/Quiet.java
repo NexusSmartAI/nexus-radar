@@ -47,6 +47,10 @@ class Quiet implements Pen {
     }
 
     @Override
+    public void broken(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
+    }
+
+    @Override
     public void arc(float x, float y, float rx, float ry, float start, float sweep, Fade f, float width) {
     }
 

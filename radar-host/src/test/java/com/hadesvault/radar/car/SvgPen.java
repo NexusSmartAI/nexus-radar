@@ -152,6 +152,11 @@ final class SvgPen implements Pen {
     }
 
     @Override
+    public void broken(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
+        path(arc(x, y, rx, ry, start, sweep), look(color, width).replace("linecap=\"round\"", "linecap=\"butt\"") + broken(on, off));
+    }
+
+    @Override
     public void arc(float x, float y, float rx, float ry, float start, float sweep, Fade f, float width) {
         path(arc(x, y, rx, ry, start, sweep), look(f, width));
     }

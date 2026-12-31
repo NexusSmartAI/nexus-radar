@@ -127,6 +127,7 @@ final class FloatingWindow {
         } catch (IllegalArgumentException e) {
             Base.of(context).report("window_remove", e);
         }
+        content.painter.rest();
     }
 
     private boolean add(long now, long spot) {

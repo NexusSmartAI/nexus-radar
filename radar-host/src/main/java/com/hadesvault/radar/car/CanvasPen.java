@@ -179,6 +179,13 @@ final class CanvasPen implements Pen {
         canvas.drawArc(x - rx, y - ry, x + rx, y + ry, start, sweep, false, line(color, width, on > 0 ? effect(on, off) : null));
     }
 
+    @Override
+    public void broken(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
+        line.setStrokeCap(Paint.Cap.BUTT);
+        arc(x, y, rx, ry, start, sweep, color, width, on, off);
+        line.setStrokeCap(Paint.Cap.ROUND);
+    }
+
     private DashPathEffect effect(float on, float off) {
         Dashes d = dashes[0];
         if (d.on != on || d.off != off) {
@@ -218,10 +225,14 @@ final class CanvasPen implements Pen {
 
     private void faded(Path path, Fade f, Paint p) {
         p.setColor(Color.WHITE);
-        p.setShader(f.radius > 0 ? new RadialGradient(f.x0, f.y0, f.radius, f.colors, f.at, Shader.TileMode.CLAMP)
-                : new LinearGradient(f.x0, f.y0, f.x1, f.y1, f.colors, f.at, Shader.TileMode.CLAMP));
+        p.setShader(shader(f));
         canvas.drawPath(path, p);
         p.setShader(null);
+    }
+
+    static Shader shader(Fade f) {
+        return f.radius > 0 ? new RadialGradient(f.x0, f.y0, f.radius, f.colors, f.at, Shader.TileMode.CLAMP)
+                : new LinearGradient(f.x0, f.y0, f.x1, f.y1, f.colors, f.at, Shader.TileMode.CLAMP);
     }
 
     @Override

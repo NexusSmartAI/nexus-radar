@@ -47,6 +47,9 @@ interface Pen {
      */
     void arc(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off);
 
+    /** The same with dashes that have flat ends. Only dashes that are new need memory. */
+    void broken(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off);
+
     /** The same as a whole line that changes its colour. Needs memory. */
     void arc(float x, float y, float rx, float ry, float start, float sweep, Fade f, float width);
 

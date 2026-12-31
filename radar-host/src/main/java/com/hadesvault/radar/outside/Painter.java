@@ -71,17 +71,8 @@ final class Painter {
     private String reading;
 
     Painter(Context c) {
-        this(c, new CarPainter(c, true));
-    }
-
-    /** For a surface that is drawn so seldom that each picture has to be complete, so it waits for its figures. */
-    static Painter seldom(Context c) {
-        return new Painter(c, CarPainter.seldom(c));
-    }
-
-    private Painter(Context c, CarPainter car) {
         context = c;
-        this.car = car;
+        car = new CarPainter(c, true);
         unseen = c.getString(Names.brief(Watch.NOT));
         least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TextFit.LEAST_SP, c.getResources().getDisplayMetrics());
         marks = new Marks(c);
@@ -89,6 +80,23 @@ final class Painter {
         plate.setColor(Marks.PLATE);
         text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         for (int i = 0; i < lines.length; i++) lines[i] = new Line();
+    }
+
+    /** See {@link CarPainter#waits}. */
+    boolean waits() {
+        return last != null && last.car != null && car.waits();
+    }
+
+    /** See {@link CarPainter#differs}. */
+    boolean differs(Shown s, long now) {
+        return s.car != null && car.differs(s.car, now);
+    }
+
+    /** Frees all pictures while nothing is shown. The next drawing makes them again. */
+    void rest() {
+        car.rest();
+        bitmaps.clear();
+        last = null;
     }
 
     /** For a canvas that is not shown pixel by pixel. */

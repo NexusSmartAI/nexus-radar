@@ -6,13 +6,18 @@ package com.hadesvault.radar.car;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.ComposeShader;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.Shader;
 import android.util.TypedValue;
 
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.Watch;
+import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.host.R;
 
 import java.util.Arrays;
@@ -32,8 +37,6 @@ public final class CarPainter {
     private static final float LEAST_SP = 18;
     /** The ground of the drawing in the first theme. */
     public static final int GROUND = Palette.GRAPHITE.top;
-    /** The lines of the lane stay so long after the last time when both were seen, so that they do not blink. */
-    private static final long LINES_MS = 1000;
     private static final CarState STILL = CarState.still(CarState.Say.NOTHING);
     /** One for all surfaces. It ends when it has nothing to do. */
     private static final Executor WORKER = worker();
@@ -50,11 +53,13 @@ public final class CarPainter {
     private final Stage.Choice choice = new Stage.Choice();
     private final Paint copy = new Paint();
     private final Rect band = new Rect();
+    /** The ground once more, over what reaches into the band. */
+    private final Paint over = new Paint();
+    private final Drawn drawn = new Drawn();
     private final boolean words;
     private String theme;
     private float least;
     private Stage stage;
-    private long linesMs = Long.MIN_VALUE;
     private Bitmap ground;
     // What the ground was drawn for.
     private CarState grounded;
@@ -89,9 +94,18 @@ public final class CarPainter {
         return new CarPainter(c, false, Runnable::run);
     }
 
-    /** With words, for a surface that is drawn so seldom that each picture has to be complete. */
-    public static CarPainter seldom(Context c) {
-        return new CarPainter(c, true, Runnable::run);
+    /** Some figures are still their plain forms, because their pictures are being made. */
+    public boolean waits() {
+        return waiting.get() > 0;
+    }
+
+    /**
+     * Whether this state would look different now only because time has passed since the last drawing. Any thread.
+     *
+     * @param now on the clock of {@link #draw}
+     */
+    public boolean differs(CarState state, long now) {
+        return drawn.differs(state, now);
     }
 
     private static Executor worker() {
@@ -106,8 +120,13 @@ public final class CarPainter {
 
     private static CarDrawing.Texts texts(Context c) {
         String[] watch = new String[Watch.values().length];
-        for (Watch w : Watch.values()) if (w != Watch.YES) watch[w.ordinal()] = c.getString(Names.brief(w));
-        return new CarDrawing.Texts(watch, c.getString(R.string.car_aid), c.getString(R.string.car_aid_brief), c.getString(R.string.car_moved),
+        String[] above = new String[watch.length];
+        for (Watch w : Watch.values()) {
+            if (w == Watch.YES) continue;
+            watch[w.ordinal()] = c.getString(Names.brief(w));
+            above[w.ordinal()] = Names.side(c, Place.TOP, w);
+        }
+        return new CarDrawing.Texts(watch, above, c.getString(R.string.car_aid), c.getString(R.string.car_aid_brief), c.getString(R.string.car_moved),
                 c.getString(R.string.car_seen), c.getString(R.string.car_expected), c.getString(R.string.car_not_sure),
                 c.getString(R.string.car_last_look));
     }
@@ -133,8 +152,8 @@ public final class CarPainter {
     public boolean draw(Canvas c, int w, int h, CarState state, long now) {
         stage(w, h, choice.of(state.drive.back, state.drive.kmh, now));
         ring.update(state, now);
-        if (state.drive.lines) linesMs = now;
-        boolean lines = linesMs != Long.MIN_VALUE && now - linesMs < LINES_MS && stage.scale != Stage.Scale.BACK;
+        boolean lines = drawn.lines(state, stage.scale == Stage.Scale.BACK, now);
+        drawn.drawn(state, choice.dueMs, now);
         if (grounded == null || !state.looksLike(grounded) || lines != lined || state.drive.stands() != grounded.drive.stands() && stage.full
                 || !sameLight()) {
             if (ground == null || ground.getWidth() != w || ground.getHeight() != h) {
@@ -143,6 +162,8 @@ public final class CarPainter {
             }
             pen.on(new Canvas(ground));
             drawing.ground(pen, stage, state, ring, lines);
+            over.setShader(new ComposeShader(new BitmapShader(ground, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
+                    CanvasPen.shader(CarDrawing.over(stage)), PorterDuff.Mode.DST_IN));
             grounded = state;
             lined = lines;
             System.arraycopy(ring.steps, 0, steps, 0, steps.length);
@@ -152,13 +173,15 @@ public final class CarPainter {
         pen.on(c);
         int before = made.get();
         drawing.live(pen, stage, state, things, ring);
-        // A long vehicle behind the car reaches into the band, but the words stand before it.
-        if (stage.cover < h) {
-            band.set(0, stage.cover, w, h);
-            c.drawBitmap(ground, band, band, copy);
+        // A long vehicle behind the car reaches into the band and fades away there, and the words stand before it.
+        if (CarDrawing.below(stage, things)) {
+            c.drawRect(0, stage.bottom, w, h, over);
+            float[] said = drawing.said;
+            band.set((int) said[0], (int) said[1], (int) Math.ceil(said[2]), (int) Math.ceil(said[3]));
+            if (!band.isEmpty() && band.intersect(0, 0, w, h)) c.drawBitmap(ground, band, band, copy);
         }
         drawing.message(pen, stage, state);
-        return things.moving || ring.moving || lines != state.drive.lines || waiting.get() > 0 || made.get() != before;
+        return things.moving || ring.moving || waiting.get() > 0 || made.get() != before;
     }
 
     private void stage(int w, int h, Stage.Scale scale) {
@@ -186,10 +209,12 @@ public final class CarPainter {
     /** Frees all pictures while something else is shown. */
     public void rest() {
         ground = null;
+        over.setShader(null);
         grounded = null;
         stage = null;
         ring = new Ring();
         figures.rest();
+        drawn.forget();
         Arrays.fill(steps, 0);
     }
 }

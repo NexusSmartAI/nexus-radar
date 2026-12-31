@@ -74,7 +74,39 @@ public class RingTest {
                 AlertLevel.NONE, false, true, 2000)), CarState.Say.NOTHING, null, null, 2900);
         assertTrue(a.same(b));
         CarState late = new CarState(b.cameras, CarState.Say.NOTHING, null, null, 3300);
-        assertFalse(b.same(late));
-        assertTrue("but the ground is the same", b.looksLike(late));
+        assertTrue("the ground is the same", b.looksLike(late));
+        Drawn d = new Drawn();
+        assertFalse("nothing is drawn yet", d.differs(a, 1100));
+        d.drawn(a, Long.MAX_VALUE, 1100);
+        assertFalse(d.differs(b, 2900));
+        assertTrue(d.differs(late, 3300));
+        // The arc was drawn shorter than it was when its state was made; the next answer comes before the next state.
+        d.drawn(a, Long.MAX_VALUE, 2250);
+        assertTrue(d.differs(b, 2300));
+    }
+
+    /** One frame when they go, none before, and none for each new look. */
+    @Test
+    public void theLinesStayOneSecondAfterTheirLastLook() {
+        Drawn d = new Drawn();
+        CarState seen = lines(5000);
+        CarState gone = lines(CarState.Drive.NO_LINES);
+        assertTrue(d.lines(seen, false, 5400));
+        d.drawn(seen, Long.MAX_VALUE, 5400);
+        assertFalse("the next look has not seen them", d.differs(gone, 5900));
+        assertTrue(d.differs(gone, 6000));
+        assertFalse("they were seen again", d.differs(lines(5600), 6000));
+        assertFalse(d.lines(gone, false, 6000));
+        d.drawn(gone, Long.MAX_VALUE, 6000);
+        assertFalse(d.differs(gone, 60_000));
+        assertTrue(d.differs(lines(60_000), 60_100));
+        assertFalse("nobody looks while it reverses", d.lines(lines(60_000), true, 60_100));
+        d.drawn(gone, 65_000, 60_100);
+        assertFalse(d.differs(gone, 64_999));
+        assertTrue("the scale changes", d.differs(gone, 65_000));
+    }
+
+    private static CarState lines(long ms) {
+        return new CarState(java.util.Collections.emptyList(), CarState.Say.NOTHING, null, null, 0, new CarState.Drive(false, 20, ms));
     }
 }

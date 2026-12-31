@@ -96,8 +96,11 @@ public class StageTest {
     public void theScaleChangesSeldom() {
         Stage.Choice c = new Stage.Choice();
         assertEquals(Stage.Scale.NEAR, c.of(false, Float.NaN, 0));
+        assertEquals("nothing waits", Long.MAX_VALUE, c.dueMs);
         assertEquals("not yet", Stage.Scale.NEAR, c.of(false, 60, 3000));
+        assertEquals("so a drawing is needed then", 5000, c.dueMs);
         assertEquals(Stage.Scale.ROAD, c.of(false, 60, 6000));
+        assertEquals(Long.MAX_VALUE, c.dueMs);
         assertEquals("between both it stays", Stage.Scale.ROAD, c.of(false, 25, 20000));
         assertEquals(Stage.Scale.NEAR, c.of(false, 21, 21000));
         assertEquals("between both it stays", Stage.Scale.NEAR, c.of(false, 29, 40000));

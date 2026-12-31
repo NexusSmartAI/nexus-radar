@@ -36,6 +36,13 @@ final class Ring {
         return side.watch.watched() ? step(side.answeredMs, now) : 0;
     }
 
+    /** The steps of all sides in one number, to see whether another moment or state would look different. */
+    static int steps(CarState state, long now) {
+        int all = 0;
+        for (Place p : CarState.SIDES) all = all * (WHOLE + 1) + step(state.side(p), now);
+        return all;
+    }
+
     void update(CarState state, long now) {
         float more = lastMs == Long.MIN_VALUE ? 1 : Math.max(0, now - lastMs) / FILL_MS;
         lastMs = now;

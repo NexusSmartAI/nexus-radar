@@ -37,20 +37,18 @@ public final class CarReading {
             }
         }
         return new CarState(cameras, say, s.outage, cameras.isEmpty() ? null : s.around, SystemClock.elapsedRealtime(),
-                new CarState.Drive(s.reversing, s.motion.kmh, lines(s)));
+                new CarState.Drive(s.reversing, s.motion.kmh, linesMs(s)));
     }
 
-    private static final long LINES_MS = 1000;
-
-    /** Only while both are seen: a line that is only guessed is not drawn. */
-    private static boolean lines(RadarState s) {
+    /** Only when both are seen: a line that is only guessed is not drawn. How long it stays, says {@link Drawn}. */
+    private static long linesMs(RadarState s) {
         for (SourceView v : s.sources) {
             if (v.road == null || !v.live()) continue;
             RoadMarks marks = new RoadMarks();
             v.road.copyTo(marks);
             // Radar does not look for them all the time, and an old line stands somewhere else by now.
-            return marks.left.seen && marks.right.seen && SystemClock.elapsedRealtime() - marks.lookMs < LINES_MS;
+            return marks.left.seen && marks.right.seen ? marks.lookMs : CarState.Drive.NO_LINES;
         }
-        return false;
+        return CarState.Drive.NO_LINES;
     }
 }

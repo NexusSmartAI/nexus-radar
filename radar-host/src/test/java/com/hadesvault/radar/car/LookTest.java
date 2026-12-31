@@ -28,14 +28,21 @@ import java.util.List;
 /** The pictures that the owner has chosen, by the real classes, and what they cost. Open build/pictures/radar-*.html to look at them. */
 public class LookTest {
     private static final long NOW = 100_000;
-    private static final CarState.Drive JAM = new CarState.Drive(false, 6, true), ROAD = new CarState.Drive(false, 60, true),
-            BACK = new CarState.Drive(true, 3, false), STANDS = new CarState.Drive(false, 0, true);
+    private static final CarState.Drive JAM = new CarState.Drive(false, 6, NOW), ROAD = new CarState.Drive(false, 60, NOW),
+            BACK = new CarState.Drive(true, 3, CarState.Drive.NO_LINES), STANDS = new CarState.Drive(false, 0, NOW);
     private final Metres m = new Metres();
     private final Watch[] watch = {Watch.YES, Watch.YES, Watch.YES, Watch.YES};
     private final long[] ages = {200, 1100, 500, 900};
 
     private AroundThing add(Kind k, double x, double y, Lane lane) {
         return m.add(k, x, y, lane);
+    }
+
+    /** Its place is not sure by so many metres. */
+    private void rough(AroundThing t, double along, double aside) {
+        t.exact = false;
+        t.errorAlong = (float) along;
+        t.errorAside = (float) aside;
     }
 
     private AroundThing moves(AroundThing t, double speed) {
@@ -72,19 +79,26 @@ public class LookTest {
         Ring ring = new Ring();
         ring.update(state, NOW);
         SvgPen p = new SvgPen();
-        d.ground(p, s, state, ring, state.drive.lines);
+        d.ground(p, s, state, ring, state.drive.linesMs != CarState.Drive.NO_LINES);
         int[] calls = new int[1];
         d.live(counting(p, calls), s, state, things, ring);
         d.message(p, s, state);
-        // The band goes over long vehicles, as CarPainter does it.
+        // The band goes over what reaches into it, as CarPainter does it.
         SvgPen band = new SvgPen();
-        d.ground(band, s, state, ring, state.drive.lines);
-        int top = s.cover;
+        d.ground(band, s, state, ring, state.drive.linesMs != CarState.Drive.NO_LINES);
+        float[] said = {(int) d.said[0], (int) d.said[1], (int) Math.ceil(d.said[2]), (int) Math.ceil(d.said[3])};
+        String part = said[0] + " " + said[1] + " " + (said[2] - said[0]) + " " + (said[3] - said[1]);
         String page = p.page(w, h, 0xFF000000);
         int end = page.lastIndexOf("</svg>");
         String under = band.page(w, h, 0xFF000000);
-        page = page.substring(0, end) + "<svg y=\"" + top + "\" width=\"" + w + "\" height=\"" + (h - top) + "\" viewBox=\"0 " + top + " " + w + " "
-                + (h - top) + "\">" + under.substring(under.indexOf("<rect")) + "</svg>";
+        String ground = under.substring(under.indexOf("<rect"), under.lastIndexOf("</svg>"));
+        Fade over = CarDrawing.over(s);
+        String fades = "<linearGradient id=\"over\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" x2=\"0\" y1=\"" + over.y0 + "\" y2=\"" + over.y1
+                + "\"><stop stop-color=\"#000\"/><stop offset=\"1\" stop-color=\"#fff\"/></linearGradient><mask id=\"band\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\""
+                + s.bottom + "\" width=\"" + w + "\" height=\"" + (h - s.bottom) + "\"><rect width=\"" + w + "\" height=\"" + h
+                + "\" fill=\"url(#over)\"/></mask><g mask=\"url(#band)\">" + ground + "</g>";
+        if (CarDrawing.below(s, things)) page = page.substring(0, end) + fades + "<svg x=\"" + said[0] + "\" y=\"" + said[1] + "\" width=\"" + (said[2] - said[0]) + "\" height=\"" + (said[3] - said[1])
+                + "\" viewBox=\"" + part + "\">" + ground + "</svg></svg>";
         File folder = new File("build/pictures");
         assertTrue(folder.isDirectory() || folder.mkdirs());
         Files.write(new File(folder, "radar-" + name + ".html").toPath(), page.getBytes(StandardCharsets.UTF_8));
@@ -129,10 +143,11 @@ public class LookTest {
         moves(add(Kind.CAR, 3.6, 6.6, Lane.RIGHT), 14).way = Way.ONCOMING;
         moves(add(Kind.TRUCK, 3.75, -2.45, Lane.RIGHT), 14).way = Way.ONCOMING;
         moves(add(Kind.CAR, -3.5, -3, Lane.LEFT), 14);
-        add(Kind.VEHICLE, 0.05, -4.95, Lane.OWN).exact = false;
+        rough(add(Kind.VEHICLE, 0.05, -4.95, Lane.OWN), 0.8, 0.35);
         add(Kind.BICYCLE, -5.7, 3.2, Lane.ROADSIDE);
         add(Kind.OBJECT, 6.8, 2.8, Lane.ROADSIDE);
         ages[Place.LEFT.ordinal()] = 2300;
+        ages[Place.REAR.ordinal()] = 1400;
         picture("road", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, ROAD));
     }
 
@@ -163,6 +178,7 @@ public class LookTest {
         old.state = AroundThing.State.CARRIED;
         old.ageMs = 300;
         m.mark(Place.LEFT, t, 5, AlertLevel.WARNING);
+        ages[Place.RIGHT.ordinal()] = 1400;
         for (Palette p : Palette.values()) {
             picture("warning-" + p.name().toLowerCase(), 520, 392, p.name(),
                     state(Cars.alert(AlertLevel.WARNING, "Careful: Motorcycle, left", "Motorcycle, left"), JAM));
@@ -175,15 +191,15 @@ public class LookTest {
     @Test
     public void unsureAtNight() throws IOException {
         m.stands = false;
-        add(Kind.VEHICLE, 0.3, 5.2, Lane.OWN).exact = false;
-        add(Kind.OBJECT, 3.3, 3.6, Lane.RIGHT).exact = false;
-        add(Kind.PERSON, 5.6, -0.8, Lane.ROADSIDE).exact = false;
+        rough(add(Kind.VEHICLE, 0.3, 5.2, Lane.OWN), 1.1, 0.7);
+        rough(add(Kind.OBJECT, 3.3, 3.6, Lane.RIGHT), 0.9, 0.9);
+        rough(add(Kind.PERSON, 5.6, -0.8, Lane.ROADSIDE), 0.8, 0.8);
         add(Kind.VEHICLE, -0.15, -4.6, Lane.OWN).state = AroundThing.State.CARRIED;
         watch[0] = watch[1] = watch[3] = Watch.PARTLY;
         watch[2] = Watch.NOT;
         ages[1] = 2700;
-        picture("unsure", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, new CarState.Drive(false, 24, false)));
-        picture("unsure-little", 320, 180, "GRAPHITE", state(CarState.Say.NOTHING, new CarState.Drive(false, 24, false)));
+        picture("unsure", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, new CarState.Drive(false, 24, CarState.Drive.NO_LINES)));
+        picture("unsure-little", 320, 180, "GRAPHITE", state(CarState.Say.NOTHING, new CarState.Drive(false, 24, CarState.Drive.NO_LINES)));
     }
 
     @Test
@@ -193,7 +209,9 @@ public class LookTest {
         add(Kind.TRUCK, -3.75, -2.65, Lane.LEFT);
         add(Kind.THREE_WHEELER, 3.1, 3.2, Lane.RIGHT);
         add(Kind.BUS, 7.2, 1.45, Lane.FAR_RIGHT);
-        add(Kind.VEHICLE, 0, -4.95, Lane.OWN).exact = false;
+        rough(add(Kind.VEHICLE, 0, -4.95, Lane.OWN), 0.8, 0.4);
+        // Three more far ahead, for which there is no room.
+        for (int i = 0; i < 3; i++) add(Kind.CAR, 0, 11 + 6 * i, Lane.OWN);
         add(Kind.MOTORCYCLE, 1.65, -3.6, Lane.RIGHT);
         add(Kind.BICYCLE, -5.2, 2.9, Lane.FAR_LEFT);
         AroundThing old = add(Kind.VEHICLE, 3.3, -2.2, Lane.RIGHT);
@@ -203,6 +221,9 @@ public class LookTest {
         add(Kind.PERSON, -8.2, 3, Lane.ROADSIDE);
         add(Kind.COW, -10.6, 4.6, Lane.ROADSIDE);
         for (Palette p : Palette.values()) picture("full-" + p.name().toLowerCase(), 1280, 720, p.name(), state(CarState.Say.NOTHING, STANDS));
+        for (int[] z : new int[][]{{800, 480}, {1024, 600}, {1280, 800}}) {
+            picture("full-" + z[0], z[0], z[1], "GRAPHITE", state(CarState.Say.NOTHING, STANDS));
+        }
         picture("message", 520, 392, "GRAPHITE", new CarState(Collections.singletonList(Cars.dark(Place.REAR)),
                 Cars.message("Radar has no pictures", "Check the camera of the recorder")));
     }
