@@ -43,7 +43,8 @@ public class RecorderCauseTest {
         File mark = folder.newFile("copy.on");
         assertTrue(mark.setLastModified(now - 5000));
         assertTrue(CopyMark.fresh(folder.getRoot(), now));
-        assertFalse(CopyMark.fresh(folder.getRoot(), now + 20_000));
-        assertFalse("the clock was set back", CopyMark.fresh(folder.getRoot(), now - 20_000));
+        assertTrue("one file can hold up the copy for long", CopyMark.fresh(folder.getRoot(), now + 60_000));
+        assertFalse(CopyMark.fresh(folder.getRoot(), now + 100_000));
+        assertFalse("the clock was set back", CopyMark.fresh(folder.getRoot(), now - 100_000));
     }
 }
