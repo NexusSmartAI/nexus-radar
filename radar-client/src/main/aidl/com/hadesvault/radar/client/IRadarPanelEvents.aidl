@@ -28,4 +28,17 @@ oneway interface IRadarPanelEvents {
      * @param setUp RadarContract.SET_UP_...
      */
     void onSetUp(int setUp) = 3;
+
+    /**
+     * Since version 5, only after watch(). Repeated at least each second while a warning stands, so that its end is noticed also
+     * when Radar hangs.
+     *
+     * @param side  RadarContract.SIDE_..., seen from the own car
+     * @param level RadarContract.LEVEL_...; LEVEL_NONE ends the warning
+     * @param text  as in onAlert()
+     */
+    void onWarning(int side, int level, String text) = 4;
+
+    /** Since version 5, only after watch(): whether Radar makes sounds. Comes at once and after each change. */
+    void onSound(boolean on) = 5;
 }

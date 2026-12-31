@@ -103,6 +103,7 @@ from Android 10 on. Otherwise Android may refuse a camera to the app with the re
 | `stopRadar()` | no | stops Radar with its notification |
 | `startRadar()` | yes, short | since version 3; false: the owner has not allowed it, or no camera is set up. Open Radar itself then |
 | `startNow()`, `night(on)`, `ownCamera(id)` | yes, short / no / no | since version 4, only for a launcher that has Radar built in; for others `startNow()` gives false |
+| `watch(events)`, `unwatch(events)`, `sound(on)` | no | since version 5, only for a launcher that has Radar built in; for others nothing happens. Warnings with their side and the sound switch, without a picture. `PanelWatch` uses them |
 | `closeMine(events)` | yes, 0.4 s at most | since version 4; as `close()`, but nothing happens to a newer panel of your app. `RadarPanel` uses it |
 
 | State | What to do |
@@ -118,6 +119,8 @@ from Android 10 on. Otherwise Android may refuse a camera to the app with the re
 so `DETECTION_RUNNING` does not mean that everything is found.
 `onSetUp(setUp)` comes since version 4, before the first state and after a change: with `SET_UP_NEEDED` no camera is chosen in Radar yet, so open Radar instead of calling `startRadar()`. With `SET_UP_NOTICE` everything is
 chosen, but the user has not yet read what Radar cannot do: open Radar, it shows that first and does not start before. An older helper library takes it for `SET_UP_DONE`.
+
+`onWarning(side, level, text)` and `onSound(on)` come since version 5, only after `watch()`. A warning is repeated each second while it stands; end it when nothing comes for 3 seconds.
 
 What you must handle:
 - While Radar runs, `onState` comes about every second. If nothing comes for 3 seconds, or the connection is lost, **hide the surface and drop the alert**: the last picture stays on it.

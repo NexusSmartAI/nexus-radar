@@ -296,6 +296,15 @@ public final class RadarPanel {
                 if (events == this) link.onSetUp(setUp);
             });
         }
+
+        /** Comes only to PanelWatch. */
+        @Override
+        public void onWarning(int side, int level, String text) {
+        }
+
+        @Override
+        public void onSound(boolean on) {
+        }
     }
 
     private Events events;

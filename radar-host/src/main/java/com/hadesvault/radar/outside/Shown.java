@@ -166,6 +166,10 @@ final class Shown {
     }
 
     int panelLevel() {
+        return panelLevel(level);
+    }
+
+    static int panelLevel(AlertLevel level) {
         switch (level) {
             case NOTICE: return RadarContract.LEVEL_NOTICE;
             case WARNING: return RadarContract.LEVEL_WARNING;

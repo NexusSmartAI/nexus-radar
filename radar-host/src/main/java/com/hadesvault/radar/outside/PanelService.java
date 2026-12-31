@@ -15,12 +15,15 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.view.Surface;
 
+import com.hadesvault.radar.Names;
 import com.hadesvault.radar.client.IRadarPanel;
 import com.hadesvault.radar.client.IRadarPanelEvents;
 import com.hadesvault.radar.client.RadarContract;
 import com.hadesvault.radar.core.Radar;
 import com.hadesvault.radar.core.RadarSettings;
 import com.hadesvault.radar.core.RadarState;
+import com.hadesvault.radar.core.SourceView;
+import com.hadesvault.radar.core.feature.AlertLevel;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,6 +70,7 @@ public final class PanelService extends Service {
     private final Runnable sync = this::sync;
     private final Runnable stopRadar = () -> RadarService.stop(this);
     private Approvals approvals;
+    private final Watchers watchers = new Watchers(PanelService::isOwnApp, main::post, this::sound, sync);
 
     /** Whether a panel is open now. Main thread. */
     static boolean showing() {
@@ -99,6 +103,7 @@ public final class PanelService extends Service {
         ended = true;
         radar.ownCamera(null); // The launcher has gone, and says it again when it comes back.
         radar.unlisten(listener);
+        watchers.end();
         for (Session s : attached) radar.removeSink(s.pictures);
         attached.clear();
         showing = false;
@@ -194,6 +199,21 @@ public final class PanelService extends Service {
                 if (!ended) Radar.get(PanelService.this).ownCamera(cameraId);
             });
         }
+
+        @Override
+        public void watch(IRadarPanelEvents events) {
+            watchers.watch(events);
+        }
+
+        @Override
+        public void unwatch(IRadarPanelEvents events) {
+            watchers.unwatch(events);
+        }
+
+        @Override
+        public void sound(boolean on) {
+            watchers.sound(on);
+        }
     };
 
     /** The launcher that Radar is built into; its home screen runs in another process of the same app. */
@@ -207,6 +227,14 @@ public final class PanelService extends Service {
         int theme = night ? RadarSettings.THEME_NIGHT : RadarSettings.THEME_DAY;
         if (radar.settings().theme == theme) return;
         radar.settings().theme = theme;
+        radar.save();
+    }
+
+    /** The switch in the settings of the launcher; the same one stands on the pages of Radar. */
+    private void sound(boolean on) {
+        Radar radar = Radar.get(this);
+        if (radar.settings().muted != on) return;
+        radar.settings().muted = !on;
         radar.save();
     }
 
@@ -306,7 +334,7 @@ public final class PanelService extends Service {
             if (attached.add(s)) radar.addSink(s.pictures);
         }
         showing = !now.isEmpty();
-        if (!showing) {
+        if (!showing && watchers.none()) {
             radar.unlisten(listener);
             return;
         }
@@ -324,5 +352,10 @@ public final class PanelService extends Service {
             t.show(Shown.of(this, state, t.views(), car), settings.noticeRead, ms);
             if (t.differs(ms)) s.loop.dirty();
         }
+        if (watchers.none()) return;
+        AlertLevel level = state.running ? state.alert.level : AlertLevel.NONE;
+        SourceView from = level == AlertLevel.NONE ? null : state.source(state.alert.sourceId);
+        watchers.tell(Watchers.side(from == null ? null : from.config.place), Shown.panelLevel(level),
+                level == AlertLevel.NONE ? "" : Names.of(this, state.alert, state), !settings.muted, ms);
     }
 }

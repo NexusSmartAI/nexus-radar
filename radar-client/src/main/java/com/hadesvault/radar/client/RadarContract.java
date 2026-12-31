@@ -7,7 +7,7 @@ package com.hadesvault.radar.client;
 /** Fixed names and numbers between NexusRadar and a launcher. Values never change their meaning. */
 public final class RadarContract {
     /** Version of IRadarPanel in this library. */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
     public static final String PACKAGE = "com.hadesvault.radar";
     /** Bind the live panel with this action and PACKAGE. */
     public static final String ACTION_PANEL = "com.hadesvault.radar.action.PANEL";
@@ -58,6 +58,13 @@ public final class RadarContract {
     public static final int SET_UP_DONE = 1;
     /** Set up, but nobody has read yet what Radar cannot do. Open Radar: it shows that first. Until then it does not start. */
     public static final int SET_UP_NOTICE = 2;
+
+    /** Where the thing of a warning is. UNKNOWN also for a view from above. */
+    public static final int SIDE_UNKNOWN = 0;
+    public static final int SIDE_FRONT = 1;
+    public static final int SIDE_REAR = 2;
+    public static final int SIDE_LEFT = 3;
+    public static final int SIDE_RIGHT = 4;
 
     private RadarContract() {
     }
