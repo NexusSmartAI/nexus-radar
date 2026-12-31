@@ -186,7 +186,7 @@ The normal display of panel, widget and floating window: your car in the middle,
 | dashed lines ahead of your car | the lines of your lane, only while Radar surely sees both |
 | a brighter figure | in your lane. Darker figures beside it are in other lanes or beside the road |
 | a figure on a wide pale patch | Radar is not sure whether it is in your lane. Take it as if it were |
-| a vehicle with its front towards you | it comes towards you. It is drawn only while your car stands, because on recorded drives this was wrong too often while it drove. Many oncoming vehicles are not turned, so a figure that is not turned says nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
+| a vehicle with its front towards you | it comes towards you. It is drawn only while your car stands, because on recorded drives this was wrong too often while it drove. Many oncoming vehicles are not turned, so a figure that is not turned says nothing. While your car drives, a vehicle that may come towards you is a plain form without a front. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
 | a pale figure on a pale patch | its place is only rough |
 | a figure across the road | it was seen to cross while your car stood. Most crossing vehicles are still drawn lengthwise |
 | a dashed outline | no camera sees it now, but it is expected there |
