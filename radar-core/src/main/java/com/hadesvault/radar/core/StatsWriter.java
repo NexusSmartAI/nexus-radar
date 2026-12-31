@@ -4,6 +4,8 @@
  */
 package com.hadesvault.radar.core;
 
+import com.hadesvault.radar.core.recorder.CopyMark;
+
 import android.content.Context;
 import android.os.Debug;
 import android.os.Process;
@@ -20,11 +22,13 @@ final class StatsWriter {
 
     private final Base base;
     private final StatsFile file;
+    private final File folder;
     private long lastMs;
 
     StatsWriter(Context c) {
         base = Base.of(c);
-        file = new StatsFile(new File(c.getFilesDir(), "radar"), StatsFile.MAX_BYTES);
+        folder = new File(c.getFilesDir(), "radar");
+        file = new StatsFile(folder, StatsFile.MAX_BYTES);
     }
 
     void begin() {
@@ -52,7 +56,9 @@ final class StatsWriter {
             u.nativeKb = Debug.getNativeHeapAllocatedSize() / 1024;
             String[] threads = new File("/proc/self/task").list();
             u.threads = threads == null ? Thread.activeCount() : threads.length;
+            u.processS = (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()) / 1000;
             Stats.get().hidden(hidden);
+            if (CopyMark.fresh(folder, System.currentTimeMillis())) Stats.get().recorder.copied();
             try {
                 file.add(Stats.get().line(System.currentTimeMillis(), SystemClock.elapsedRealtime(), u));
             } catch (IOException e) {
