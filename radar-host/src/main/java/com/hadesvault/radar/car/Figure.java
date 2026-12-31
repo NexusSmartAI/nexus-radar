@@ -141,11 +141,6 @@ enum Figure {
         }
     }
 
-    /** All have their true size in their figure already. */
-    static float size(Kind k) {
-        return 1;
-    }
-
     /** It stands upright on its place, reaches up from there and is never turned. */
     boolean upright() {
         return this == PERSON || this == ANIMAL || this == COW;
@@ -257,9 +252,5 @@ enum Figure {
         Look look = Look.of(level);
         if (tone < 1 || soft) plain(p, Coat.GRAPHITE, look, tone, soft ? 0.6f : 1, scale);
         else body(p, look, look.colors(Coat.GRAPHITE, this), scale);
-    }
-
-    static int mix(int a, int b, float part) {
-        return Coat.mix(a, b, part);
     }
 }

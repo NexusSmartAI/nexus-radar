@@ -10,16 +10,6 @@ package com.hadesvault.radar.car;
  * know which parts belong to what.
  */
 enum Shape {
-    // The old own car, 116 wide and 244 long. Only CarDrawing uses it.
-    CAR_WHEELS("M -55 -78 L -55 -34 M 55 -78 L 55 -34 M -55 54 L -55 98 M 55 54 L 55 98"),
-    CAR_BODY("M 0 -122 C 30 -122 50 -114 54 -90 L 58 -30 L 58 80 C 58 108 44 122 0 122 C -44 122 -58 108 -58 80"
-            + " L -58 -30 L -54 -90 C -50 -114 -30 -122 0 -122 Z"
-            + " M -58 -24 L -72 -30 L -72 -18 L -58 -18 Z M 58 -24 L 72 -30 L 72 -18 L 58 -18 Z"),
-    CAR_GLASS("M -44 -36 C -14.7 -52 14.7 -52 44 -36 L 35 -2 L -35 -2 Z M -34 72 L 34 72 L 42 96 C 14 104 -14 104 -42 96 Z"
-            + " M -48 -24 L -40 4 L -40 66 L -48 86 Z M 48 -24 L 40 4 L 40 66 L 48 86 Z"),
-    CAR_FRONT_LIGHTS("M -42 -108 L -26 -114 M 42 -108 L 26 -114"),
-    CAR_REAR_LIGHTS("M -46 112 L -32 117 M 46 112 L 32 117"),
-
     /** A car, 214 long: 50 units are one metre. */
     SEDAN("M 0 -107 C 20 -107 33 -103 39 -93 C 45 -82 46.5 -66 46.5 -48 C 46.5 -40 44.5 -32 44.5 -20 L 44.5 36 C 44.5"
             + " 48 47 56 47 70 C 47 88 44 98 34 103 C 24 107 12 107 0 107 C -12 107 -24 107 -34 103 C -44 98 -47 88 -47 70"

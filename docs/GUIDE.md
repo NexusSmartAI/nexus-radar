@@ -165,34 +165,38 @@ Radar does not stitch single cameras into a top view, does not show distances in
 
 ## The car from above
 
-The normal display of panel, widget and floating window: your car in the middle, front up, and a cone of blue-grey light for each side that is watched.
+The normal display of panel, widget and floating window: your car in the middle, front up, and blue light for each side that is watched, with an arc at its end. While you reverse the drawing gives most of its room to what is behind the car.
 
 | You see | It means |
 |---|---|
-| a blue-grey cone | Radar looks there now. It does **not** mean that nothing is there |
-| a dark, hatched cone and "Front: not watched" | Radar does not look there now. **Cameras** says why |
+| blue light and a blue arc | Radar has just looked there. It does **not** mean that nothing is there |
+| an arc that gets shorter | the last look there was more than a second ago; without an arc it was more than 3 seconds ago |
+| an arc of dots | only a part of this side is watched |
+| dark with hatching, grey dashes, a crossed-out camera and "Not watched" | Radar does not look there now. **Cameras** says why |
 | a figure: person, two-wheeler, car, bus, lorry, animal, box | something was recognised, which is experimental. One figure for each thing |
-| a plain block with one window | a vehicle, and Radar is not sure which kind |
+| a smooth form without windows | a vehicle, and Radar is not sure which kind |
 | a question mark between two waves | something moved there, and Radar does not know what |
-| an amber or red cone, and the same colour around a figure | "Careful" or "Danger" at this side, because of that figure; the line below says it in words |
+| amber or red light, and the same colour around a figure | "Careful" or "Danger" at this side, because of that figure; the plate below says it in words |
 | a crossed-out camera | Radar has no pictures at all |
 
 **With the picture of a 360 recorder** the drawing also shows the road, seen from above:
 
 | You see | It means |
 |---|---|
-| the brighter band under your car | your own lane, about 3.7 m wide. It is drawn straight, also in a bend, and does not follow painted lines |
-| a bright figure in the band | in your lane. Grey figures beside it are in other lanes or beside the road |
-| a figure on a pale patch with "?" (in a small widget only the patch) | Radar is not sure whether it is in your lane. Take it as if it were |
-| a white arrow at a vehicle | it comes towards you. It is drawn only while your car stands, because on recorded drives the arrows were wrong too often while it drove. Many oncoming vehicles get no arrow, so no arrow says nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
-| a figure with soft lines | its place is only rough |
+| dashed lines ahead of your car | the lines of your lane, only while Radar surely sees both |
+| a brighter figure | in your lane. Darker figures beside it are in other lanes or beside the road |
+| a figure on a wide pale patch | Radar is not sure whether it is in your lane. Take it as if it were |
+| a vehicle with its front towards you | it comes towards you. It is drawn only while your car stands, because on recorded drives this was wrong too often while it drove. Many oncoming vehicles are not turned, so a figure that is not turned says nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
+| a pale figure on a pale patch | its place is only rough |
 | a figure across the road | it was seen to cross while your car stood. Most crossing vehicles are still drawn lengthwise |
-| a figure that fades | no camera sees it now |
+| a dashed outline | no camera sees it now, but it is expected there |
+| a short trail | it was seen to move |
+| dark behind a bus or lorry | Radar cannot see there |
+| "+2" in a corner | two more were recognised at this side |
 
 Close to your car the figures stand where they are; farther away the road is pressed together, so that 20 m have room. Vehicles are sometimes drawn in a wrong lane or not at all.
 
-**The places are rough.** Radar guesses them from the picture; they are no distances. Without a 360 recorder at most three things are drawn on each side, or two in a small window, the most urgent first.
-"+2" there means that two more were recognised.
+**The places are rough.** Radar guesses them from the picture; they are no distances. Without a 360 recorder the places are rougher still, so all figures are pale.
 
 **Settings**, **Display** changes panel, widget and floating window to the camera pictures. On **Live**, tap **Show car** to see the car, and **Show pictures** to go back.
 

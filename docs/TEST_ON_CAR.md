@@ -104,13 +104,13 @@ The model is a general one, so notes about what it misses are the most useful re
 ## 8. Widget, window, panel
 In all of them: can you read every text from your seat? Note a text that is cut off.
 The car from above, in the launcher and on **Live**:
-- Cover or unplug one camera: its cone must go dark and hatched within about two seconds, also while the others glow.
+- Cover or unplug one camera: its view must go dark and hatched, with "Not watched", within about two seconds, also while the others glow.
 - A helper stands at the front corner on the left, then at each other corner. Is the figure drawn on the right side of the car, and nearer when the helper comes nearer? The places are rough; left and right, or front and rear, must
   not be swapped. If they are, look at the picture of that camera in its set-up.
 - With a 360 recorder, standing: a helper stands 1 m, 3 m and 8 m before the car, then 1 m beside each door. Is the figure at the right place, and does it stay **one** figure when two cameras see the helper?
 - Does the player stay as quick as with Radar stopped? Compare also with **Settings**, **Display**, "Camera pictures".
-- Nothing near the car: all cones must have the same calm colour, and nothing may be amber or red.
-- Stop Radar: no cone may glow any more.
+- Nothing near the car: all views must have the same calm blue, and nothing may be amber or red.
+- Stop Radar: no view may be lit any more.
 
 1. Add the widget "Radar status", small and large. Start and stop with it. The picture shows its time.
 2. Floating window: drag it, tap it, hide it.
