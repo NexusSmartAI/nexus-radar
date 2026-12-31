@@ -30,10 +30,12 @@ public final class Stats {
         long javaKb;
         long nativeKb;
         int threads;
+        /** Age of the process in seconds, so that a new one is seen; 0 when not known. */
+        long processS;
     }
 
     /** Many times in ms; keeps the middle and the longest. */
-    private static final class Times {
+    static final class Times {
         private final int[] all = new int[ROOM];
         private int count;
         private int step = 1;
@@ -60,6 +62,15 @@ public final class Stats {
             b.append(",\"").append(name).append("\":[").append(sorted[count / 2]).append(',').append(worst).append(']');
         }
 
+        /** With the value that only 5 of 100 exceed in between. */
+        void writeThree(StringBuilder b, String name) {
+            if (count == 0) return;
+            int[] sorted = Arrays.copyOf(all, count);
+            Arrays.sort(sorted);
+            b.append(",\"").append(name).append("\":[").append(sorted[count / 2]).append(',').append(sorted[count * 95 / 100]).append(',')
+                    .append(worst).append(']');
+        }
+
         void clear() {
             count = skipped = worst = 0;
             step = 1;
@@ -76,6 +87,7 @@ public final class Stats {
         final Times gap = new Times();
         /** Between two grey pictures with which the marks have gone on. */
         final Times grey = new Times();
+        int greys;
         long unwatchedMs;
     }
 
@@ -88,6 +100,12 @@ public final class Stats {
     private final Times afters = new Times();
     /** Pictures in the decoder of the recorder's video. */
     private final Times waiting = new Times();
+    /** About the recorder's video. */
+    public final StatsRecorder recorder = new StatsRecorder();
+    /** So long the pictures and the speed have said that the own car stands. */
+    private long stillMs;
+    private long gpsStillMs;
+    private int stepFaults;
     private final long[] situations = new long[Situation.values().length];
     private int lost;
     private final List<String> events = new ArrayList<>();
@@ -121,6 +139,9 @@ public final class Stats {
         idles.clear();
         afters.clear();
         waiting.clear();
+        recorder.clear();
+        stillMs = gpsStillMs = 0;
+        stepFaults = 0;
         Arrays.fill(situations, 0);
         lost = 0;
         hiddenMs = -1;
@@ -193,7 +214,9 @@ public final class Stats {
 
     /** The marks of this view have gone on with a new picture, so long after the last one. */
     public synchronized void grey(String view, long gapMs) {
-        if (gapMs > 0) view(view).grey.add(gapMs);
+        View v = view(view);
+        v.greys++;
+        if (gapMs > 0) v.grey.add(gapMs);
     }
 
     /** A look had no answer that could be used. */
@@ -204,6 +227,17 @@ public final class Stats {
     /** For so long the detection has not really watched this view. */
     public synchronized void unwatched(String view, long ms) {
         view(view).unwatchedMs += ms;
+    }
+
+    /** Who has said for so long that the own car stands. */
+    public synchronized void stands(boolean pictures, boolean gps, long ms) {
+        if (pictures) stillMs += ms;
+        if (gps) gpsStillMs += ms;
+    }
+
+    /** A picture was lost to a fault. Counted, because it can come with each picture and would push out all other events. */
+    public synchronized void stepFault() {
+        stepFaults++;
     }
 
     public synchronized void situation(Situation now, long ms) {
@@ -248,6 +282,7 @@ public final class Stats {
             v.looked.write(b, "look_age_ms");
             v.gap.write(b, "gap_ms");
             v.grey.write(b, "grey_gap_ms");
+            if (v.greys > 0) b.append(",\"grey_s\":").append(perSecond(v.greys, took));
             if (v.unwatchedMs > 0) b.append(",\"unwatched_s\":").append((v.unwatchedMs + 500) / 1000);
             b.append('}');
         }
@@ -266,12 +301,19 @@ public final class Stats {
             any = true;
         }
         if (any) b.append('}');
+        if (stillMs + gpsStillMs > 0) {
+            b.append(",\"stands_s\":{\"pictures\":").append((stillMs + 500) / 1000).append(",\"gps\":").append((gpsStillMs + 500) / 1000).append('}');
+        }
+        if (stepFaults > 0) b.append(",\"step_faults\":").append(stepFaults);
+        recorder.write(b, took);
         waiting.write(b, "decoder_waiting");
         roads.write(b, "road_ms");
         // 100 is one whole core; the player has eight.
         b.append(",\"cpu\":").append(Math.max(0, u.cpuMs - cpuMs) * 100 / took);
         b.append(",\"java_kb\":").append(u.javaKb).append(",\"native_kb\":").append(u.nativeKb);
-        b.append(",\"threads\":").append(u.threads).append(",\"events\":[");
+        b.append(",\"threads\":").append(u.threads);
+        if (u.processS > 0) b.append(",\"process_s\":").append(u.processS);
+        b.append(",\"events\":[");
         for (int i = 0; i < events.size(); i++) text(b.append(i == 0 ? "" : ","), events.get(i));
         b.append("]}");
         events.clear();

@@ -38,6 +38,7 @@ import com.hadesvault.radar.core.feature.Features;
 import com.hadesvault.radar.core.feature.Motion;
 import com.hadesvault.radar.core.feature.Sounder;
 import com.hadesvault.radar.core.feature.SpeedSource;
+import com.hadesvault.radar.core.recorder.RecorderLink;
 import com.hadesvault.radar.core.source.CameraInfo;
 import com.hadesvault.radar.core.source.CameraList;
 import com.hadesvault.radar.core.source.PictureSink;
@@ -350,6 +351,7 @@ public final class Radar {
             if (waits && running && outage.early()) s = SourceState.OPENING;
             StallWatch.State flow = e.flow(c.id);
             Banner banner = Banner.of(s, detector, flow, c.id.equals(alert.sourceId) ? alert.level : Alert.NONE.level);
+            if (c.isRecorder() && running && trial == null && !outage.early()) banner = banner.because(RecorderLink.cause());
             SourceView v = new SourceView(c, s, flow, banner, e.scene(c.id), e.road(c.id));
             views.add(v);
             tooSlow |= flow == StallWatch.State.TOO_SLOW || flow == StallWatch.State.SELDOM;
@@ -434,7 +436,8 @@ public final class Radar {
             @Override
             public void onFault(String tag, Throwable t) {
                 base.report(tag, t);
-                Stats.get().event("fault: " + tag);
+                if (tag.equals("step")) Stats.get().stepFault();
+                else Stats.get().event("fault: " + tag);
             }
 
             /** Views that have had their first answer. Worker thread. */
@@ -471,6 +474,11 @@ public final class Radar {
             @Override
             public void onSituation(Situation now, long passedMs) {
                 Stats.get().situation(now, passedMs);
+            }
+
+            @Override
+            public void onStands(boolean pictures, boolean gps, long passedMs) {
+                Stats.get().stands(pictures, gps, passedMs);
             }
 
             private final UnsureLog unsure = unsureFile == null ? null : new UnsureLog(Radar.this::noteUnsure);

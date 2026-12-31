@@ -189,6 +189,12 @@ public final class Names {
             case CAMERA_GUARDED: return R.string.state_guarded;
             case NO_STICK: return R.string.state_no_stick;
             case NOT_RECORDING: return R.string.state_not_recording;
+            case RECORDER_PAUSED: return R.string.state_recorder_paused;
+            case STICK_BUSY: return R.string.state_stick_busy;
+            case STICK_SLOW: return R.string.state_stick_slow;
+            case STICK_FULL: return R.string.state_stick_full;
+            case STICK_EMPTY: return R.string.state_stick_empty;
+            case RECORDER_NOT_STARTED: return R.string.state_recorder_not_started;
             case SCREEN_AWAY: return R.string.state_screen_away;
             case ASK_SCREEN: return R.string.state_ask_screen;
             case SOURCE_UNAVAILABLE: return R.string.state_unavailable;

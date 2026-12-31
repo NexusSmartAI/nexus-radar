@@ -118,4 +118,48 @@ public class StatsTest {
         f.add("c");
         assertFalse("nothing comes back after it was deleted", file.exists());
     }
+
+    /** The recorder, a slow stick and Radar itself can each be the reason for old pictures. */
+    @Test
+    public void tellsWhoWasLate() {
+        Stats s = new Stats();
+        s.begin(0, 0);
+        assertFalse(s.line(0, 60_000, new Stats.Usage()).contains("\"rec\""));
+        for (int i = 0; i < 99; i++) s.recorder.grew(1024 * 600, 100);
+        s.recorder.grew(1024 * 600, 12_000);
+        s.recorder.grew(1024, -1);
+        s.recorder.pictures(44);
+        s.recorder.pictures(300);
+        s.recorder.pictures(900);
+        s.recorder.tooOld();
+        s.recorder.read(4);
+        s.recorder.read(700);
+        s.recorder.scan(30);
+        s.recorder.open(9);
+        s.recorder.free(5L << 30);
+        s.recorder.copied();
+        s.recorder.state("running", 47_600);
+        s.recorder.state("paused", 12_000);
+        String line = s.line(0, 120_000, new Stats.Usage());
+        assertTrue(line, line.contains(",\"rec\":{\"kb_s\":1000,\"grow_gap_ms\":[100,100,12000],\"grow_gaps\":[1,1,1,1],\"pts_gap_ms\":[900,1200],"
+                + "\"too_old\":1,\"read_ms\":700,\"scan_ms\":30,\"open_ms\":9,\"free_mb\":5120,\"copy\":1,"
+                + "\"state_s\":{\"paused\":12,\"running\":48}}"));
+        assertFalse(s.line(0, 180_000, new Stats.Usage()).contains("\"rec\""));
+    }
+
+    @Test
+    public void tellsWhoSaidThatTheCarStands() {
+        Stats s = new Stats();
+        s.begin(0, 0);
+        for (int i = 0; i < 120; i++) s.stands(i < 80, i < 40, 250);
+        s.stepFault();
+        s.stepFault();
+        for (int i = 0; i < 300; i++) s.grey("rec:front", 200);
+        Stats.Usage u = new Stats.Usage();
+        u.processS = 95;
+        String line = s.line(0, 60_000, u);
+        assertTrue(line, line.contains(",\"stands_s\":{\"pictures\":20,\"gps\":10},\"step_faults\":2,"));
+        assertTrue(line, line.contains("\"grey_s\":5.0") && line.contains(",\"process_s\":95,"));
+        assertFalse(s.line(0, 120_000, new Stats.Usage()).contains("stands_s"));
+    }
 }

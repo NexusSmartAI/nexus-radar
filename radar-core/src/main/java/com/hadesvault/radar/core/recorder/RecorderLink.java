@@ -5,10 +5,13 @@
 package com.hadesvault.radar.core.recorder;
 
 import com.hadesvault.radar.core.Base;
+import com.hadesvault.radar.core.Stats;
 import com.hadesvault.radar.core.source.SourceState;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -43,13 +46,14 @@ public final class RecorderLink {
     }
 
     public static final String ANY = VideoSearch.ANY;
-    private static final long LOOK_MS = 1000;
-    private static final long FIRST_REST_MS = 2000, LONGEST_REST_MS = 60_000;
+    private static final long LOOK_MS = 500;
     /** So many looks without a fault, and the next rest is short again. */
-    private static final int GOOD_LOOKS = 600;
+    private static final int GOOD_LOOKS = 1200;
     /** Shorter than the time after which a thread counts as hanging. */
     private static final long LONGEST_WAIT_MS = 2000;
     private static final ReaderTurn TURN = new ReaderTurn();
+    /** Those of Radar, not of the set-up. Main thread. */
+    private static final List<RecorderLink> OPEN = new ArrayList<>();
 
     private final Context context;
     private final String series;
@@ -64,6 +68,14 @@ public final class RecorderLink {
     private int hangs;
     private int goodLooks;
     private HangWatch watch = new HangWatch();
+    /** The stick has not answered for a while. */
+    private boolean slow;
+    private volatile RecorderCause why = RecorderCause.NONE;
+    /** Told last, for the numbers. */
+    private SourceState state = SourceState.OPENING;
+    /** A video was followed since this link was opened, so the recorder has started. */
+    private boolean lived;
+    private long lookedUp;
 
     /** @param series the videos of one camera as in the settings, "" for the first player, {@link #ANY} for the set-up */
     public RecorderLink(Context context, String series, Listener listener) {
@@ -89,12 +101,26 @@ public final class RecorderLink {
         } catch (RuntimeException e) {
             Base.of(context).report("stick_watch", e);
         }
+        if (!alone) OPEN.add(this);
         begin();
+    }
+
+    /** Why Radar has no picture of its recorder now. The same stick holds the videos of all its cameras. Main thread. */
+    public static RecorderCause cause() {
+        for (RecorderLink l : OPEN) if (l.slow) return RecorderCause.STICK_SLOW;
+        for (RecorderLink l : OPEN) if (l.why() != RecorderCause.NONE) return l.why();
+        return RecorderCause.NONE;
+    }
+
+    private RecorderCause why() {
+        // After a thread that has hung the new one knows nothing of the videos before.
+        return why == RecorderCause.NOT_STARTED && lived ? RecorderCause.NONE : why;
     }
 
     /** Does not wait: the thread ends within some hundredths of a second, and it holds nothing that another app needs. */
     public void close() {
         closed = true;
+        OPEN.remove(this);
         main.removeCallbacks(look);
         if (listens) context.unregisterReceiver(stick);
         listens = false;
@@ -145,8 +171,13 @@ public final class RecorderLink {
             @Override
             public void state(SourceState state) {
                 main.post(() -> {
-                    if (!closed && loop == mine[0]) listener.onRecorder(state);
+                    if (!closed && loop == mine[0]) tell(state);
                 });
+            }
+
+            @Override
+            public void cause(RecorderCause cause) {
+                if (loop == mine[0]) why = cause;
             }
 
             @Override
@@ -169,8 +200,11 @@ public final class RecorderLink {
                 Base.of(context).report(tag, t);
             }
         });
+        if (!alone) mine[0].count(Stats.get().recorder);
         loop = mine[0];
+        why = RecorderCause.NONE;
         watch = new HangWatch();
+        lookedUp = SystemClock.uptimeMillis();
         goodLooks = 0;
         new Thread(() -> {
             // Before the detection, which waits for these pictures, and behind everything that can be seen.
@@ -182,7 +216,7 @@ public final class RecorderLink {
             } catch (RuntimeException | OutOfMemoryError e) {
                 Base.of(context).report("recorder", e);
                 main.post(() -> {
-                    if (loop == mine[0]) again();
+                    if (loop == mine[0]) again(false);
                 });
             } finally {
                 TURN.leave(alone);
@@ -199,23 +233,42 @@ public final class RecorderLink {
 
     private void look() {
         if (closed || loop == null) return;
-        if (watch.hangs(loop.aliveMs(), SystemClock.uptimeMillis())) {
-            Base.of(context).report("recorder_hangs", null);
-            again();
+        long up = SystemClock.uptimeMillis();
+        boolean onStick = loop.waitsForStick();
+        boolean hung = watch.hangs(loop.aliveMs(), up, onStick);
+        slow = watch.slow(up, onStick);
+        if (!alone) Stats.get().recorder.state(word(), up - lookedUp);
+        lookedUp = up;
+        if (hung) {
+            Base.of(context).report(onStick ? "stick_hangs" : "recorder_hangs", null);
+            again(onStick);
             return;
         }
         if (++goodLooks == GOOD_LOOKS) hangs = 0;
         main.postDelayed(look, LOOK_MS);
     }
 
-    /** The old thread may never come back, so it is left behind; a growing pause keeps their number small. */
-    private void again() {
+    /** For the numbers, for example "running" or "paused". */
+    private String word() {
+        RecorderCause now = slow ? RecorderCause.STICK_SLOW : state == SourceState.NOT_RECORDING ? why() : RecorderCause.NONE;
+        return (now == RecorderCause.NONE ? state.name() : now.name()).toLowerCase(Locale.ROOT);
+    }
+
+    private void tell(SourceState now) {
+        state = now;
+        lived |= now == SourceState.RUNNING;
+        listener.onRecorder(now);
+    }
+
+    /** The old thread may never come back, so it is left behind; a growing pause keeps their number small. @param stick it waits for the stick */
+    private void again(boolean stick) {
         end();
         if (closed) return;
         listener.onEvent("recorder_again");
-        listener.onRecorder(SourceState.FAILED);
-        long rest = Math.min(LONGEST_REST_MS, FIRST_REST_MS << Math.min(10, hangs++));
-        main.postDelayed(this::begin, rest);
+        // A slow stick is no fault of the decoder, and until the new thread has begun that stays the reason.
+        slow = stick;
+        tell(stick ? SourceState.NOT_RECORDING : SourceState.FAILED);
+        main.postDelayed(this::begin, HangWatch.rest(hangs++, stick));
     }
 
     private final BroadcastReceiver stick = new BroadcastReceiver() {
@@ -235,6 +288,11 @@ public final class RecorderLink {
         @Override
         public long wall() {
             return System.currentTimeMillis();
+        }
+
+        @Override
+        public long asleep() {
+            return SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
         }
 
         @Override

@@ -5,6 +5,7 @@
 package com.hadesvault.radar.core.recorder;
 
 import com.hadesvault.radar.core.Nap;
+import com.hadesvault.radar.core.StatsRecorder;
 import com.hadesvault.radar.core.source.SourceState;
 
 import java.io.File;
@@ -38,6 +39,16 @@ final class RecorderLoop implements Runnable {
             return Collections.emptyList();
         }
 
+        /** Free bytes on one of the {@link #roots}, or -1 when not known. */
+        default long free(File root) {
+            return -1;
+        }
+
+        /** The app around Radar copies something to a stick now. */
+        default boolean copying() {
+            return false;
+        }
+
         /** How all of these are read. */
         default Shelf shelf() {
             return Shelf.PLAIN;
@@ -51,12 +62,21 @@ final class RecorderLoop implements Runnable {
         /** Day and time of the player in ms; it can jump. */
         long wall();
 
+        /** All time that the player has slept, on any clock that never goes back. */
+        default long asleep() {
+            return 0;
+        }
+
         void sleep(long ms) throws InterruptedException;
     }
 
     interface Listener {
         /** Thread of the recorder, like all calls; only when it has changed. */
         void state(SourceState state);
+
+        /** Comes before the state that it explains, and again when only the reason has changed. */
+        default void cause(RecorderCause why) {
+        }
 
         void picture(RecorderPicture picture);
 
@@ -115,8 +135,11 @@ final class RecorderLoop implements Runnable {
     /** A decoder that has worked so long was not the fault. */
     private static final long GOOD_MS = 20_000;
     private static final int NUMBERS = 64;
+    /** The free room is asked for so often, and only while nothing grows: some sticks need long for the answer. */
+    private static final long ROOM_MS = 10_000;
+    private static final long NEVER = Long.MIN_VALUE;
 
-    private final Sticks sticks;
+    private final StickCalls sticks;
     private final Decoder.Factory decoders;
     private final Time time;
     private final Listener listener;
@@ -140,7 +163,19 @@ final class RecorderLoop implements Runnable {
     /** For the set-up: any video counts. */
     private final boolean any;
 
+    private StatsRecorder numbers = new StatsRecorder();
     private SourceState told;
+    private RecorderCause toldWhy = RecorderCause.NONE;
+    /** When the loop has begun, or the player has woken up. */
+    private long startMs;
+    /** When a video has grown last since then, or NEVER. */
+    private long lastGrewMs = NEVER;
+    /** When the free room and the empty videos were looked at, or NEVER; and what was found. */
+    private long roomMs = NEVER;
+    private long room;
+    private boolean empty;
+    /** Time of the last picture in the video, or NEVER. */
+    private long lastPts = NEVER;
     private boolean everLive;
     private boolean live;
     private Decoder decoder;
@@ -182,16 +217,27 @@ final class RecorderLoop implements Runnable {
 
     /** @param series which videos count, see {@link VideoSearch} */
     RecorderLoop(String series, Sticks sticks, Decoder.Factory decoders, Time time, Listener listener) {
-        shelf = sticks.shelf();
+        this.sticks = new StickCalls(sticks, time, tookMs -> aliveMs += tookMs);
+        shelf = this.sticks.shelf();
         reader = new AnyTail(this::unit, shelf);
         finder = new VideoSearch(series, shelf);
         walk = series.equals(VideoSearch.USUAL) ? null : new FolderWalk(series, shelf, time::now);
         any = series.equals(VideoSearch.ANY);
-        this.sticks = sticks;
         this.decoders = decoders;
         this.time = time;
         this.listener = listener;
-        aliveMs = time.now();
+        aliveMs = startMs = time.now();
+    }
+
+    /** Before {@link #run}: where the numbers of the performance go. */
+    void count(StatsRecorder to) {
+        numbers = to;
+        sticks.count(to);
+    }
+
+    /** Any thread: it waits for an answer of the stick, and there is nothing better to do. */
+    boolean waitsForStick() {
+        return sticks.waits();
     }
 
     /** Any thread. The loop ends soon; nothing is told any more. */
@@ -245,7 +291,7 @@ final class RecorderLoop implements Runnable {
 
     @Override
     public void run() {
-        aliveMs = time.now(); // Before that there was no thread that could have slept.
+        aliveMs = startMs = time.now(); // Before that there was no thread that could have slept.
         tell(SourceState.OPENING);
         try {
             File next = null;
@@ -305,7 +351,7 @@ final class RecorderLoop implements Runnable {
             // At the start the stick and the recorder need some time too, and one look is too few to see a video grow.
             boolean early = why == SourceState.NOT_RECORDING && (finder.firstLook() || walk != null && !walk.done())
                     || !everLive && start - since < STOPPED_MS;
-            if (why == SourceState.BLOCKED || !early) tell(why);
+            if (why == SourceState.BLOCKED || !early) tell(why, roots);
             if (start - since > STOPPED_MS) closeDecoder(); // It holds memory that others can use now.
             long took = Nap.took(start, time.now(), 0);
             nap(Math.max(start - quick < QUICK_MS ? QUICK_LOOK_MS : CALM_LOOK_MS, Math.min(3000, took * 20)));
@@ -324,6 +370,9 @@ final class RecorderLoop implements Runnable {
     private void settle() throws InterruptedException {
         slept = false; // The player can fall asleep again meanwhile.
         finder.forget();
+        // For the recorder it is a new start.
+        startMs = time.now();
+        lastGrewMs = roomMs = NEVER;
         nap(SETTLE_MS);
     }
 
@@ -369,6 +418,7 @@ final class RecorderLoop implements Runnable {
         try {
             clock.restart(AnyName.startMs(f.getName()));
             oldNumber = number;
+            lastPts = NEVER;
             // From the video before.
             if (kept != 0 || open) drop();
             kept = 0;
@@ -388,8 +438,13 @@ final class RecorderLoop implements Runnable {
                 check();
                 if (n > 0) {
                     grewMs = time.now();
+                    numbers.grew(n, lastGrewMs == NEVER ? -1 : grewMs - lastGrewMs);
+                    lastGrewMs = grewMs;
                     long behind = reader.behind();
-                    if (behind > TailReader.NEAR && reader.skip()) listener.event("skipped");
+                    if (behind > TailReader.NEAR && reader.skip()) {
+                        lastPts = NEVER;
+                        listener.event("skipped");
+                    }
                     pump(0);
                     // Else a newer picture is in the file already.
                     if (behind <= 0) newest();
@@ -506,6 +561,8 @@ final class RecorderLoop implements Runnable {
     private void unit(byte[] data, int length, long pts, boolean key) {
         if (opening || closed || broken != null) return;
         clock.arrived(pts, time.now(), time.wall());
+        if (lastPts != NEVER) numbers.pictures(VideoClock.ms(pts - lastPts));
+        lastPts = pts;
         hiddenMs = clock.hiddenMs();
         try {
             decode(data, length, pts, key);
@@ -600,6 +657,7 @@ final class RecorderLoop implements Runnable {
         burst = 0;
         long taken = clock.taken(times[(int) (shown % NUMBERS)]);
         if (closed || time.now() - taken > MAX_AGE_MS) {
+            if (!closed) numbers.tooOld();
             drop();
             return;
         }
@@ -658,8 +716,40 @@ final class RecorderLoop implements Runnable {
     }
 
     private void tell(SourceState state) {
-        if (closed || state == told) return;
+        tell(state, null);
+    }
+
+    /** @param roots the sticks, when they were looked at just now */
+    private void tell(SourceState state, List<File> roots) {
+        if (closed) return;
+        RecorderCause why = state == SourceState.NOT_RECORDING ? why(roots) : RecorderCause.NONE;
+        if (why != toldWhy) {
+            toldWhy = why;
+            listener.cause(why);
+        }
+        if (state == told) return;
         told = state;
         listener.state(state);
+    }
+
+    private RecorderCause why(List<File> roots) {
+        long now = time.now();
+        long pause = lastGrewMs == NEVER ? -1 : now - lastGrewMs;
+        if (roots != null && (pause < 0 || pause >= RecorderCause.SURE_MS) && (roomMs == NEVER || now - roomMs >= ROOM_MS)) {
+            roomMs = now;
+            empty = finder.onlyEmpty();
+            room = -1;
+            for (File r : roots) {
+                // Beside the stick a card with maps can be as full as it likes.
+                if (roots.size() > 1 && !finder.holds(r)) continue;
+                long free = sticks.free(r);
+                if (free >= 0) room = room < 0 ? free : Math.min(room, free);
+            }
+            numbers.free(room);
+        }
+        boolean known = roomMs != NEVER;
+        RecorderCause why = RecorderCause.of(sticks.copying(), pause, now - startMs, known ? room : -1, known && empty);
+        // Only of the first player it is known that a 360 app records.
+        return why == RecorderCause.NOT_STARTED && walk != null ? RecorderCause.NONE : why;
     }
 }
