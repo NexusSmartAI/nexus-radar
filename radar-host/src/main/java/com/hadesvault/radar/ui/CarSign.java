@@ -39,14 +39,14 @@ final class CarSign extends View {
         int pad = Look.dp(c, 8);
         tile.setPadding(pad, pad, pad, pad);
         CarSign sign = new CarSign(c);
-        sign.colors(chosen ? R.color.on_accent : R.color.accent, chosen ? R.color.on_accent : R.color.text_dim);
+        sign.colors(R.color.accent, chosen ? R.color.text : R.color.text_dim);
         sign.light(p);
         int size = Look.dp(c, 52);
         tile.addView(sign, new LinearLayout.LayoutParams(size, size));
-        TextView name = Look.text(c, c.getText(Names.of(p)), Look.SMALL, chosen ? R.color.on_accent : R.color.text);
+        TextView name = Look.text(c, c.getText(Names.of(p)), Look.SMALL, R.color.text);
         name.setGravity(Gravity.CENTER);
         tile.addView(name);
-        Look.touch(tile, chosen ? R.color.accent : R.color.raised, tap);
+        Look.touch(tile, chosen ? R.color.chosen : R.color.raised, tap);
         tile.setSelected(chosen);
         return tile;
     }
@@ -63,8 +63,8 @@ final class CarSign extends View {
     }
 
     void colors(int litRes, int restRes) {
-        int now = getContext().getColor(litRes);
-        int rest = getContext().getColor(restRes);
+        int now = Look.color(litRes);
+        int rest = Look.color(restRes);
         if (now == litColor && body.getColor() == rest) return;
         litColor = now;
         body.setColor(rest);

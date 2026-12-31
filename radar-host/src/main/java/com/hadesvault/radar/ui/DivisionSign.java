@@ -26,7 +26,7 @@ final class DivisionSign extends View {
         dp = c.getResources().getDisplayMetrics().density;
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeWidth(2 * dp);
-        line.setColor(c.getColor(colorRes));
+        line.setColor(Look.color(colorRes));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 

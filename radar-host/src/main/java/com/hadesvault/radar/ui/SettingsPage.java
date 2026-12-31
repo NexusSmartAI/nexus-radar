@@ -48,7 +48,7 @@ final class SettingsPage extends Page {
         LinearLayout l = Look.column(a);
         Look.add(l, Look.title(a, R.string.nav_settings));
         boolean ownApp = MainActivity.host().ownApp();
-        if (ownApp) theme(l, o);
+        if (ownApp) theme(l);
         Look.add(l, new Rows.Choice(a, R.string.set_display, R.string.set_display_text,
                 new int[]{R.string.display_car, R.string.display_pictures},
                 () -> o.display == RadarSettings.DISPLAY_CAR ? 0 : 1, n -> {
@@ -100,21 +100,14 @@ final class SettingsPage extends Page {
         return Look.scroll(l);
     }
 
-    /** A launcher chooses the colours in its own settings. */
-    private void theme(LinearLayout l, RadarSettings o) {
-        int[] themes = {RadarSettings.THEME_NIGHT, RadarSettings.THEME_DAY, RadarSettings.THEME_AUTO};
-        Rows.Choice row = Look.add(l, new Rows.Choice(a, R.string.set_theme, 0,
-                new int[]{R.string.theme_night, R.string.theme_day, R.string.theme_auto}, () -> {
-                    int now = RadarSettings.colours(o.theme, true, Build.VERSION.SDK_INT);
-                    return now == themes[0] ? 0 : now == themes[1] ? 1 : 2;
-                }, n -> {
-                    o.theme = themes[n];
-                    a.radar().save();
+    /** A launcher says its own theme. */
+    private void theme(LinearLayout l) {
+        Look.add(l, new Rows.Choice(a, R.string.set_theme, 0,
+                new int[]{R.string.theme_graphite, R.string.theme_dusk, R.string.theme_teal}, () -> Skin.now().ordinal(), n -> {
+                    a.theme(Skin.values()[n]);
                     // The colours are chosen when the activity is created.
                     a.getWindow().getDecorView().post(a::recreate);
                 }));
-        // Older versions of Android have no colours of their own.
-        row.offer(2, Build.VERSION.SDK_INT >= 29);
     }
 
     @Override

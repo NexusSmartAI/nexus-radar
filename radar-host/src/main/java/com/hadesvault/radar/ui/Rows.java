@@ -71,7 +71,7 @@ final class Rows {
             if (shown == image) return;
             shown = image;
             icon.setImageResource(image);
-            icon.setImageTintList(android.content.res.ColorStateList.valueOf(getContext().getColor(colorRes)));
+            icon.setImageTintList(android.content.res.ColorStateList.valueOf(Look.color(colorRes)));
         }
     }
 
@@ -112,6 +112,9 @@ final class Rows {
             addView(Look.text(c, c.getText(name), Look.TEXT, R.color.text));
             if (detail != 0) addView(Look.text(c, c.getText(detail), Look.SMALL, R.color.text_dim));
             LinearLayout row = new LinearLayout(c);
+            int in = Look.dp(c, 4);
+            row.setPadding(in, in, in, in);
+            row.setBackground(Look.well(c));
             answers = new TextView[labels.length];
             for (int i = 0; i < labels.length; i++) {
                 int mine = i;
@@ -121,7 +124,7 @@ final class Rows {
                     show();
                 });
                 LayoutParams lp = new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-                if (i > 0) lp.leftMargin = Look.dp(c, 10);
+                if (i > 0) lp.leftMargin = in;
                 row.addView(answers[i], lp);
             }
             LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -102,7 +102,7 @@ from Android 10 on. Otherwise Android may refuse a camera to the app with the re
 | `close()` | yes, 0.4 s at most | Radar has stopped drawing; call it in `surfaceDestroyed` |
 | `stopRadar()` | no | stops Radar with its notification |
 | `startRadar()` | yes, short | since version 3; false: the owner has not allowed it, or no camera is set up. Open Radar itself then |
-| `startNow()`, `night(on)`, `ownCamera(id)` | yes, short / no / no | since version 4, only for a launcher that has Radar built in; for others `startNow()` gives false |
+| `startNow()`, `night(on)`, `ownCamera(id)` | yes, short / no / no | since version 4, only for a launcher that has Radar built in; for others `startNow()` gives false. `night(on)` changes nothing on the pages any more: they are always dark, in the theme of the launcher, see `RadarPages.intent()` |
 | `watch(events)`, `unwatch(events)`, `sound(on)` | no | since version 5, only for a launcher that has Radar built in; for others nothing happens. Warnings with their side and the sound switch, without a picture. `PanelWatch` uses them |
 | `closeMine(events)` | yes, 0.4 s at most | since version 4; as `close()`, but nothing happens to a newer panel of your app. `RadarPanel` uses it |
 

@@ -174,8 +174,10 @@ final class LivePage extends Page {
         lost = lost();
         seen.addView(lost, new FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER));
         Look.fill(main, seen);
-        main.addView(strip(), new LinearLayout.LayoutParams(match, wrap));
         int gap = Look.dp(a, Look.GAP);
+        LinearLayout.LayoutParams stripLp = new LinearLayout.LayoutParams(match, wrap);
+        stripLp.setMargins(gap / 2, gap / 2, gap / 2, gap / 2);
+        main.addView(strip(), stripLp);
 
         LinearLayout tools = new LinearLayout(a);
         tools.setOrientation(landscape ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
@@ -238,7 +240,7 @@ final class LivePage extends Page {
         t.setCompoundDrawables(null, sign, null, null);
         t.setCompoundDrawablePadding(Look.dp(a, 8));
         GradientDrawable area = Look.area(a, R.color.surface);
-        area.setStroke(Look.dp(a, 3), a.getColor(R.color.warning));
+        area.setStroke(Look.dp(a, 3), Look.color(R.color.warning));
         t.setBackground(area);
         t.setVisibility(View.GONE);
         return t;
@@ -254,6 +256,7 @@ final class LivePage extends Page {
         strip.setGravity(Gravity.CENTER_VERTICAL);
         int gap = Look.dp(a, Look.GAP);
         strip.setPadding(gap, gap / 2, gap, gap / 2);
+        strip.setBackground(Look.area(a, R.color.surface));
         sign = new CarSign(a);
         int size = Look.dp(a, 60);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
@@ -595,7 +598,7 @@ final class LivePage extends Page {
             Look.set(lost, what.isEmpty() ? Names.title(a, watched) : Names.title(a, watched) + '\n' + what);
         }
         Look.visible(lost, none && shown != Shown.CAR);
-        int textColor = a.getColor(alert ? color : R.color.text);
+        int textColor = Look.color(alert ? color : R.color.text);
         if (title.getCurrentTextColor() != textColor) title.setTextColor(textColor);
         Look.set(detail, detail(s));
         boolean blocked = other != null && !s.running;
@@ -612,7 +615,7 @@ final class LivePage extends Page {
         }
 
         run.show(s.running ? R.drawable.ui_ic_stop : R.drawable.ui_ic_start, s.running ? R.string.stop : R.string.start);
-        run.look(s.running ? R.color.surface : R.color.accent, s.running ? R.color.text : R.color.on_accent);
+        run.look(s.running ? R.color.raised : R.color.accent, s.running ? R.color.text : R.color.on_accent);
         showTools(s);
         boolean muted = a.radar().settings().muted;
         sound.show(muted || s.soundFailed ? R.drawable.ui_ic_sound_off : R.drawable.ui_ic_sound_on,

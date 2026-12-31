@@ -34,11 +34,16 @@ final class Look {
     static final int ICON = 28;
     /** Corners of areas and of everything that can be tapped, dp. */
     private static final int RADIUS = 20;
-    private static final int KEY_RADIUS = 17;
-    private static final int TICK = 24;
+    private static final int KEY_RADIUS = 14;
+    private static final int ANSWER_RADIUS = 11;
     private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
     private Look() {
+    }
+
+    /** @param res one of R.color, which every theme has in its own way */
+    static int color(int res) {
+        return Skin.now().color(res);
     }
 
     static int dp(Context c, float v) {
@@ -53,7 +58,7 @@ final class Look {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
-        t.setTextColor(c.getColor(colorRes));
+        t.setTextColor(color(colorRes));
         if (size == TITLE) t.setTypeface(MEDIUM);
         return t;
     }
@@ -67,7 +72,7 @@ final class Look {
     static ImageView icon(Context c, int icon, int colorRes) {
         ImageView v = new ImageView(c);
         v.setImageResource(icon);
-        v.setImageTintList(ColorStateList.valueOf(c.getColor(colorRes)));
+        v.setImageTintList(ColorStateList.valueOf(color(colorRes)));
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return v;
     }
@@ -83,7 +88,7 @@ final class Look {
         t.setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
         if (icon != 0) {
             Drawable d = c.getDrawable(icon).mutate();
-            d.setTint(c.getColor(color));
+            d.setTint(color(color));
             d.setBounds(0, 0, dp(c, ICON), dp(c, ICON));
             t.setCompoundDrawables(d, null, null, null);
             t.setCompoundDrawablePadding(dp(c, GAP));
@@ -92,43 +97,67 @@ final class Look {
         return t;
     }
 
-    /** Gives the view a coloured, rounded area that reacts to taps. */
+    /** Gives the view the look of a tile or a key that reacts to taps. */
     static void touch(View v, int colorRes, Runnable tap) {
-        Context c = v.getContext();
-        v.setBackground(ripple(c, area(c, colorRes, KEY_RADIUS)));
+        ground(v, colorRes);
         v.setFocusable(true);
         v.setOnClickListener(x -> tap.run());
     }
 
-    private static Drawable ripple(Context c, Drawable content) {
-        int press = (c.getColor(R.color.text) & 0xFFFFFF) | 0x33000000;
+    /** @param colorRes surface for a tile, another area colour for a raised key, 0 for a part of the tile around it */
+    static void ground(View v, int colorRes) {
+        Context c = v.getContext();
+        boolean tile = colorRes == R.color.surface;
+        v.setBackground(ripple(c, colorRes == 0 ? null : tile ? area(c, colorRes) : key(c, colorRes, KEY_RADIUS), tile ? RADIUS : KEY_RADIUS));
+    }
+
+    private static Drawable key(Context c, int colorRes, int radius) {
+        GradientDrawable under = new GradientDrawable();
+        under.setColor(0x40000000);
+        under.setCornerRadius(dp(c, radius));
+        LayerDrawable all = new LayerDrawable(new Drawable[]{under, face(c, Skin.now().pair(colorRes), radius)});
+        // The shadow lies inside the bounds, so that no neighbour has to leave room for it.
+        all.setLayerInset(0, 0, dp(c, 2), 0, 0);
+        all.setLayerInset(1, 0, 0, 0, dp(c, 2));
+        return all;
+    }
+
+    /** A sunken field behind answers that stand side by side. */
+    static Drawable well(Context c) {
+        GradientDrawable d = face(c, Skin.WELL, KEY_RADIUS);
+        d.setStroke(dp(c, 1), 0x12FFFFFF);
+        return d;
+    }
+
+    private static GradientDrawable face(Context c, int pair, int radius) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, Skin.now().gradient(pair));
+        d.setCornerRadius(dp(c, radius));
+        d.setStroke(dp(c, 1), 0x1CFFFFFF);
+        return d;
+    }
+
+    private static Drawable ripple(Context c, Drawable content, int radius) {
+        int press = (color(R.color.text) & 0xFFFFFF) | 0x33000000;
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(0xFFFFFFFF);
-        mask.setCornerRadius(dp(c, KEY_RADIUS));
+        mask.setCornerRadius(dp(c, radius));
         return new RippleDrawable(ColorStateList.valueOf(press), content, mask);
     }
 
+    /** A tile. */
     static GradientDrawable area(Context c, int colorRes) {
-        return area(c, colorRes, RADIUS);
-    }
-
-    private static GradientDrawable area(Context c, int colorRes, int radius) {
-        GradientDrawable area = new GradientDrawable();
-        area.setColor(c.getColor(colorRes));
-        area.setCornerRadius(dp(c, radius));
-        return area;
+        return face(c, Skin.now().pair(colorRes), RADIUS);
     }
 
     /**
-     * One of a few answers side by side. The chosen one has a fill, a frame and a tick, so that it can be told without its
-     * colour.
+     * One of a few answers side by side in a well. The chosen one is a raised key in it, so that it can be told by its shape and
+     * not only by its colour.
      */
     static TextView answer(Context c, int label, Runnable tap) {
         TextView t = text(c, c.getText(label), TEXT, R.color.text);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(c, TOUCH));
-        // The tick has its own room, also when the word needs two lines.
-        t.setPadding(dp(c, TICK + 12), dp(c, 8), dp(c, TICK + 12), dp(c, 8));
+        t.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8));
         t.setFocusable(true);
         t.setOnClickListener(x -> tap.run());
         return t;
@@ -136,20 +165,8 @@ final class Look {
 
     static void chosen(TextView answer, boolean on) {
         Context c = answer.getContext();
-        GradientDrawable box = area(c, R.color.chosen, KEY_RADIUS);
-        if (!on) box.setColor(0);
-        box.setStroke(dp(c, on ? 3 : 2), c.getColor(on ? R.color.accent : R.color.line));
-        Drawable all = box;
-        if (on) {
-            Drawable tick = c.getDrawable(R.drawable.ui_ic_chosen);
-            LayerDrawable both = new LayerDrawable(new Drawable[]{box, tick});
-            both.setLayerGravity(1, Gravity.TOP | Gravity.RIGHT);
-            both.setLayerSize(1, dp(c, TICK), dp(c, TICK));
-            both.setLayerInset(1, 0, dp(c, 8), dp(c, 8), 0);
-            all = both;
-        }
-        answer.setBackground(ripple(c, all));
-        answer.setTextColor(c.getColor(on ? R.color.text : R.color.text_dim));
+        answer.setBackground(ripple(c, on ? key(c, R.color.chosen, ANSWER_RADIUS) : null, ANSWER_RADIUS));
+        answer.setTextColor(color(on ? R.color.text : R.color.text_dim));
         answer.setTypeface(on ? MEDIUM : Typeface.DEFAULT);
         // Android says "selected" then.
         answer.setSelected(on);

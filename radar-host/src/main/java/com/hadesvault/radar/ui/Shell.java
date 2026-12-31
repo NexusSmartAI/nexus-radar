@@ -5,6 +5,7 @@
 package com.hadesvault.radar.ui;
 
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -35,18 +36,20 @@ final class Shell extends LinearLayout {
         super(c);
         content = new FrameLayout(c);
         items = new LinearLayout(c);
+        int in = Look.dp(c, 4);
+        items.setPadding(in, in, in, in);
         if (back != null) {
-            items.addView(new Tile(c, R.drawable.ui_ic_back, R.string.back, R.color.surface, R.color.text_dim, back));
+            items.addView(new Tile(c, R.drawable.ui_ic_back, R.string.back, 0, R.color.text_dim, back));
         }
         for (int i = 0; i < ITEMS.length; i++) {
             int id = ITEMS[i][0];
-            tiles[i] = new Tile(c, ITEMS[i][1], ITEMS[i][2], R.color.surface, R.color.text_dim, () -> open.accept(id));
+            tiles[i] = new Tile(c, ITEMS[i][1], ITEMS[i][2], 0, R.color.text_dim, () -> open.accept(id));
             items.addView(tiles[i]);
         }
         navigation = new ScrollView(c);
         navigation.setFillViewport(true);
         navigation.setVerticalScrollBarEnabled(false);
-        navigation.setBackgroundColor(c.getColor(R.color.surface));
+        navigation.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, Skin.now().gradient(Skin.TILE)));
         navigation.addView(items);
         turn(landscape);
     }
@@ -62,7 +65,7 @@ final class Shell extends LinearLayout {
             items.getChildAt(i).setLayoutParams(landscape ? new LayoutParams(match, 0, 1) : new LayoutParams(0, wrap, 1));
         }
         content.setLayoutParams(landscape ? new LayoutParams(0, match, 1) : new LayoutParams(match, 0, 1));
-        navigation.setLayoutParams(landscape ? new LayoutParams(Look.dp(c, 88), match) : new LayoutParams(match, wrap));
+        navigation.setLayoutParams(landscape ? new LayoutParams(Look.dp(c, 96), match) : new LayoutParams(match, wrap));
         addView(landscape ? navigation : content);
         addView(landscape ? content : navigation);
     }

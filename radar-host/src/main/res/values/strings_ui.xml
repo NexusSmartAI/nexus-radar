@@ -166,10 +166,10 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="log_empty">None</string>
     <string name="log_line">%1$s  %2$s</string>
 
-    <string name="set_theme">Colours</string>
-    <string name="theme_auto">As Android</string>
-    <string name="theme_day">Day</string>
-    <string name="theme_night">Night</string>
+    <string name="set_theme">Theme</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_dusk">Dusk</string>
+    <string name="theme_teal">Teal</string>
     <string name="set_display">Display</string>
     <string name="display_car">Car from above</string>
     <string name="display_pictures">Camera pictures</string>

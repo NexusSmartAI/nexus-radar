@@ -13,6 +13,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -71,23 +72,19 @@ public final class MainActivity extends Activity {
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
         radar = Radar.get(base);
-        int theme = RadarSettings.colours(radar.settings().theme, host().ownApp(), Build.VERSION.SDK_INT);
-        if (theme == RadarSettings.THEME_AUTO) return;
-        Configuration c = new Configuration();
-        c.fontScale = 0; // Not set: keep the size the user has chosen in Android.
-        c.uiMode = theme == RadarSettings.THEME_NIGHT ? Configuration.UI_MODE_NIGHT_YES
-                : Configuration.UI_MODE_NIGHT_NO;
-        applyOverrideConfiguration(c);
     }
 
     @Override
     protected void onCreate(Bundle saved) {
+        if (saved == null) remember(getIntent());
+        Skin.now(kept());
+        getTheme().applyStyle(Skin.now().style, true);
         super.onCreate(saved);
         // Without this Android keeps an image of the camera picture for the list of recent apps.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         RadarService.tellHost(this);
         shell = new Shell(this, landscape(), this::open, host().ownApp() ? null : this::onBackPressed);
-        shell.setBackgroundColor(getColor(R.color.background));
+        shell.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, Skin.now().gradient(Skin.GROUND)));
         shell.setOnApplyWindowInsetsListener((v, insets) -> {
             pad(v, insets);
             return insets;
@@ -100,7 +97,6 @@ public final class MainActivity extends Activity {
         if (saved != null || host().ownApp()) return;
         pageId = wanted(getIntent(), LIVE);
         afterNotice = pageId;
-        colours(getIntent());
     }
 
     /** Only in a launcher: the pages are open already, maybe in the background. */
@@ -108,7 +104,9 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (host().ownApp()) return;
-        colours(intent);
+        remember(intent);
+        // The colours are chosen when the activity is created.
+        if (kept() != Skin.now()) shell.post(this::recreate);
         // An open set-up of a camera is not thrown away.
         if (page != null && !page.navigation() && pageId != NOTICE) return;
         int id = wanted(intent, pageId);
@@ -122,18 +120,19 @@ public final class MainActivity extends Activity {
         return id == LIVE || id == CAMERAS ? id : otherwise;
     }
 
-    /** The colours of the launcher. They are kept here for pages that are opened from the notification. */
-    private void colours(Intent intent) {
-        if (!intent.hasExtra(RadarPages.NIGHT)) return;
-        int theme = intent.getBooleanExtra(RadarPages.NIGHT, true) ? RadarSettings.THEME_NIGHT : RadarSettings.THEME_DAY;
-        if (theme != radar.settings().theme) {
-            radar.settings().theme = theme;
-            radar.save();
-        }
-        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        // The colours are chosen when the activity is created.
-        if (dark != (theme == RadarSettings.THEME_NIGHT)) shell.post(this::recreate);
+    /** The theme of the launcher. It is kept here for pages that are opened from the notification. */
+    private void remember(Intent intent) {
+        if (host().ownApp() || !intent.hasExtra(RadarPages.THEME)) return;
+        theme(Skin.of(intent.getStringExtra(RadarPages.THEME)));
+    }
+
+    private Skin kept() {
+        return Skin.of(own().getString(RadarPages.THEME, null));
+    }
+
+    /** The caller creates the activity again when it is open already. */
+    void theme(Skin s) {
+        own().edit().putString(RadarPages.THEME, s.name()).apply();
     }
 
     @Override

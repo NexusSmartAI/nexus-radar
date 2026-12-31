@@ -116,7 +116,7 @@ final class EditView extends View {
             float y = Drag.handleY(g, framed) * h;
             fill.setColor(DARK);
             canvas.drawCircle(x, y, 15 * dp, fill);
-            fill.setColor(drag != null && drag.grip == g ? getContext().getColor(R.color.accent) : LIGHT);
+            fill.setColor(drag != null && drag.grip == g ? Look.color(R.color.accent) : LIGHT);
             canvas.drawCircle(x, y, 11 * dp, fill);
         }
     }
