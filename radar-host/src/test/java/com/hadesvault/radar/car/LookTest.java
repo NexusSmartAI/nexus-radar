@@ -78,27 +78,8 @@ public class LookTest {
         things.update(state, s, NOW);
         Ring ring = new Ring();
         ring.update(state, NOW);
-        SvgPen p = new SvgPen();
-        d.ground(p, s, state, ring, state.drive.linesMs != CarState.Drive.NO_LINES);
         int[] calls = new int[1];
-        d.live(counting(p, calls), s, state, things, ring);
-        d.message(p, s, state);
-        // The band goes over what reaches into it, as CarPainter does it.
-        SvgPen band = new SvgPen();
-        d.ground(band, s, state, ring, state.drive.linesMs != CarState.Drive.NO_LINES);
-        float[] said = {(int) d.said[0], (int) d.said[1], (int) Math.ceil(d.said[2]), (int) Math.ceil(d.said[3])};
-        String part = said[0] + " " + said[1] + " " + (said[2] - said[0]) + " " + (said[3] - said[1]);
-        String page = p.page(w, h, 0xFF000000);
-        int end = page.lastIndexOf("</svg>");
-        String under = band.page(w, h, 0xFF000000);
-        String ground = under.substring(under.indexOf("<rect"), under.lastIndexOf("</svg>"));
-        Fade over = CarDrawing.over(s);
-        String fades = "<linearGradient id=\"over\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" x2=\"0\" y1=\"" + over.y0 + "\" y2=\"" + over.y1
-                + "\"><stop stop-color=\"#000\"/><stop offset=\"1\" stop-color=\"#fff\"/></linearGradient><mask id=\"band\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\""
-                + s.bottom + "\" width=\"" + w + "\" height=\"" + (h - s.bottom) + "\"><rect width=\"" + w + "\" height=\"" + h
-                + "\" fill=\"url(#over)\"/></mask><g mask=\"url(#band)\">" + ground + "</g>";
-        if (CarDrawing.below(s, things)) page = page.substring(0, end) + fades + "<svg x=\"" + said[0] + "\" y=\"" + said[1] + "\" width=\"" + (said[2] - said[0]) + "\" height=\"" + (said[3] - said[1])
-                + "\" viewBox=\"" + part + "\">" + ground + "</svg></svg>";
+        String page = SvgPen.whole(d, s, state, things, ring, p -> counting(p, calls)).page(w, h, 0xFF000000);
         File folder = new File("build/pictures");
         assertTrue(folder.isDirectory() || folder.mkdirs());
         Files.write(new File(folder, "radar-" + name + ".html").toPath(), page.getBytes(StandardCharsets.UTF_8));

@@ -5,6 +5,8 @@
 package com.hadesvault.radar.car;
 
 import java.util.Locale;
+import java.util.function.ToDoubleFunction;
+import java.util.function.UnaryOperator;
 
 /** Writes a drawing as SVG, so that the real classes can be looked at on a PC. */
 final class SvgPen implements Pen {
@@ -25,6 +27,8 @@ final class SvgPen implements Pen {
         }
     }
 
+    /** How wide a text of size 1 is. This is about right for Roboto; who has the letters can measure them. */
+    static ToDoubleFunction<String> letters = s -> s.length() * 0.51;
     private static int ids;
     private final StringBuilder out = new StringBuilder();
 
@@ -32,6 +36,47 @@ final class SvgPen implements Pen {
         SvgPen p = new SvgPen();
         drawing.draw(p);
         return new Part(width, height, p.out.toString());
+    }
+
+    /** The parts of a page, without the page. */
+    String parts() {
+        return out.toString();
+    }
+
+    /**
+     * A whole picture, put together as {@link CarPainter} does it: the ground, what is on it, and over what reaches into the band
+     * the ground once more.
+     *
+     * @param live gets the orders of one moment, before they go to the pen
+     */
+    static SvgPen whole(CarDrawing d, Stage s, CarState state, Things things, Ring ring, UnaryOperator<Pen> live) {
+        boolean lines = state.drive.linesMs != CarState.Drive.NO_LINES && s.scale != Stage.Scale.BACK;
+        SvgPen p = new SvgPen();
+        d.ground(p, s, state, ring, lines);
+        String ground = p.parts();
+        d.live(live.apply(p), s, state, things, ring);
+        if (CarDrawing.below(s, things)) p.band(d, s, ground);
+        d.message(p, s, state);
+        return p;
+    }
+
+    private void band(CarDrawing d, Stage s, String ground) {
+        Fade over = CarDrawing.over(s);
+        String id = "q" + ids++;
+        out.append("<linearGradient id=\"").append(id).append("f\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" x2=\"0\" y1=\"").append(n(over.y0))
+                .append("\" y2=\"").append(n(over.y1)).append("\"><stop stop-color=\"#000\"/><stop offset=\"1\" stop-color=\"#fff\"/></linearGradient>")
+                .append("<mask id=\"").append(id).append("\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"").append(n(s.bottom)).append("\" width=\"")
+                .append(s.width).append("\" height=\"").append(n(s.height - s.bottom)).append("\"><rect width=\"").append(s.width)
+                .append("\" height=\"").append(s.height).append("\" fill=\"url(#").append(id).append("f)\"/></mask><g mask=\"url(#").append(id)
+                .append(")\">").append(ground).append("</g>");
+        int l = (int) d.said[0];
+        int t = (int) d.said[1];
+        int w = (int) Math.ceil(d.said[2]) - l;
+        int h = (int) Math.ceil(d.said[3]) - t;
+        if (w <= 0 || h <= 0) return;
+        String box = "\" width=\"" + w + "\" height=\"" + h + "\"";
+        out.append("<svg x=\"").append(l).append("\" y=\"").append(t).append(box).append(" viewBox=\"").append(l).append(' ').append(t).append(' ')
+                .append(w).append(' ').append(h).append("\">").append(ground).append("</svg>\n");
     }
 
     /** A page of this size with all that was drawn. */
@@ -203,10 +248,9 @@ final class SvgPen implements Pen {
                 .append("</text>\n");
     }
 
-    /** About right for Roboto. */
     @Override
     public float textWidth(String s, float size) {
-        return s.length() * size * 0.51f;
+        return (float) letters.applyAsDouble(s) * size;
     }
 
     /** Symbols are drawables of Android: a plate stands for them. */
