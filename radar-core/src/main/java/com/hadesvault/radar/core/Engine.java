@@ -235,7 +235,7 @@ public final class Engine {
             if (rgb == null || rgb.length != to.width * to.height * 3) rgb = new byte[to.width * to.height * 3];
             view = to.straight ? s.wide : null;
             if (view != null) {
-                if (!s.direct.fill(frame, rgb)) {
+                if (!direct(s.direct, frame)) {
                     if (wide == null) wide = new byte[WideView.FROM_W * WideView.FROM_H * 3];
                     frame.rgb(wide, WideView.FROM_W, WideView.FROM_H);
                     view.fill(wide, rgb);
@@ -249,6 +249,17 @@ public final class Engine {
             if (withGrey) frame.grey(grey, Sight.GREY_W, Sight.GREY_H);
             taken = frame.takenMs();
             came = now;
+        }
+
+        /** The short way to the strip. What goes wrong there costs only this way, never the picture. */
+        private boolean direct(DirectMap map, RawFrame frame) {
+            try {
+                return map.fill(frame, rgb);
+            } catch (RuntimeException e) {
+                map.close();
+                listener.onFault("direct", e);
+                return false;
+            }
         }
 
         /** See {@link Detector#keepsShape()}. */

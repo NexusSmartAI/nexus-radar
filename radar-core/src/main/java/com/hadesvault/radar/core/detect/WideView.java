@@ -52,9 +52,9 @@ public final class WideView {
     private final double from;
     private final double to;
     /** For each point of the strip the upper left of four points of the picture, or -1 outside of it. */
-    private final int[] at = new int[W * H];
+    final int[] at = new int[W * H];
     /** Weight of the right points in the upper four bits, of the lower points in the others. */
-    private final byte[] weight = new byte[W * H];
+    final byte[] weight = new byte[W * H];
     private double x;
     private double y;
     /** Results of {@link #measure}, in metres. */
