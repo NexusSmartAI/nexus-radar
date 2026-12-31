@@ -6,6 +6,7 @@ package com.hadesvault.radar.core.detect;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -58,6 +59,7 @@ public class WayTrialTest {
         times.put("xnnpack2", xnn2);
         times.put("xnnpack3", xnn3);
         times.put("xnnpack4", xnn4);
+        times.put("xnnpack2+2", xnn2 * 3 / 2);
     }
 
     @Test
@@ -79,11 +81,38 @@ public class WayTrialTest {
         assertEquals("its time is known now", 200, trial.bestMs());
     }
 
+    /** Two ways that are nearly the same: a small gain counts, but only after more turns. */
+    @Test
+    public void aSmallGainIsEnoughForNearlyTheSameWay() {
+        takes(300, 300, 300, 200, 210, 220);
+        times.put("xnnpack2+2", 185);
+        assertEquals("xnnpack2+2", fastest("xnnpack2"));
+        assertEquals(185, trial.bestMs());
+        assertEquals("won twice", 2 * WayTrial.BLOCK * WayTrial.NEAR_ROUNDS, (int) counted.get("xnnpack2+2"));
+        counted.clear();
+        runs = 0;
+        times.put("xnnpack2+2", 193);
+        assertEquals("too small", "xnnpack2", fastest("xnnpack2"));
+        runs = 0;
+        times.put("xnnpack3", 160);
+        times.put("xnnpack2+2", 148);
+        assertEquals("against another way the usual gain", "xnnpack3", fastest("xnnpack2"));
+    }
+
+    @Test
+    public void theTextOfAWay() {
+        for (Way w : Way.all(8)) assertEquals(w, Way.read(w.toString()));
+        assertEquals(new Way("xnnpack", 2), Way.read("xnnpack2"));
+        assertFalse(Way.read("xnnpack2").equals(Way.read("xnnpack2+2")));
+        for (String no : new String[]{"xnnpack2+3", "cpu2+2", "xnnpack2+", "xnnpack22"}) assertNull(no, Way.read(no));
+        assertFalse("one core is not enough", Way.all(2).toString().contains("+"));
+    }
+
     @Test
     public void slowWaysAreLeftEarly() {
         takes(500, 500, 500, 100, 500, 500);
         assertEquals("xnnpack2", fastest("xnnpack2"));
-        assertTrue(runs + " looks", runs <= 5 * 2 * (WayTrial.BLOCK + 1));
+        assertTrue(runs + " looks", runs <= (Way.all(8).size() - 1) * 2 * (WayTrial.BLOCK + 1));
     }
 
     @Test

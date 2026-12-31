@@ -78,8 +78,8 @@ final class OrtRuntime implements DetectorRuntime {
             o.setSymbolicDimensionValue(HEIGHT, height);
             o.setSymbolicDimensionValue(WIDTH, width);
             boolean own = way.kernels.equals(Way.XNNPACK);
-            // XNNPACK has threads of its own; two groups of threads would only disturb each other.
-            o.setIntraOpNumThreads(own ? 1 : way.threads);
+            // XNNPACK has threads of its own; two groups of threads would only disturb each other, if a trial does not show else.
+            o.setIntraOpNumThreads(own ? way.outside : way.threads);
             o.setInterOpNumThreads(1);
             o.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL);
             o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
