@@ -54,6 +54,15 @@ def label_mark(boxes, view):
     return hashlib.sha256(f"{view}\n{format_boxes(boxes)}".encode()).hexdigest()
 
 
+def recognisable(area, height):
+    """
+    Whether somebody could still be known in a picture of this height, or a plate be read. A head is about half of the area
+    that is blurred for it; below 12 points nobody can be told from another.
+    """
+    kind, _, t, _, b = area
+    return (b - t) * height >= (24 if kind == FACE else 6)
+
+
 def run(data):
     crops, labels = read_checked(data)
     done, count = [], 0

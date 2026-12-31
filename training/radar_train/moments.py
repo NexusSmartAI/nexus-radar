@@ -205,7 +205,7 @@ def pictures(path, times):
         video.release()
 
 
-def cut(video, moments, folder, trial, known):
+def cut(video, moments, folder, trial, known, keep_still=False):
     """All pictures of one video. @return the new lines for crops.jsonl, and how many pictures showed nothing new"""
     out, still, last, taken, tables = [], 0, None, {}, {}
     if not moments:
@@ -214,7 +214,7 @@ def cut(video, moments, folder, trial, known):
         at, only, line = moments[n]
         if line is None:
             small = image[::40, ::40].mean(axis=2)
-            if last is not None and np.abs(small - last).mean() < STILL:
+            if not keep_still and last is not None and np.abs(small - last).mean() < STILL:
                 still += 1
                 continue
             last = small
@@ -237,8 +237,8 @@ def cut(video, moments, folder, trial, known):
     return out, still
 
 
-def run(data, paths, logs, trial, each=0, most=500):
-    """@param each seconds between regular pictures, 0 for none"""
+def run(data, paths, logs, trial, each=0, most=500, keep_still=False):
+    """@param each seconds between regular pictures, 0 for none @param keep_still also those in which nothing has moved"""
     need_name(trial)
     if not logs and not each:
         raise Problem("Give --log with the notes of Radar, or --each with a number of seconds, or both")
@@ -252,7 +252,7 @@ def run(data, paths, logs, trial, each=0, most=500):
     before, still = len(known), 0
     # Reading the videos takes the time, and OpenCV does it beside the other threads.
     with ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
-        for new, same in pool.map(lambda v: cut(v, todo[v.stamp], data / "crops", trial, known.keys()), videos):
+        for new, same in pool.map(lambda v: cut(v, todo[v.stamp], data / "crops", trial, known.keys(), keep_still), videos):
             known.update((c["id"], c) for c in new)
             still += same
             if new:

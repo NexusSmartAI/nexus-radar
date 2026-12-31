@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import time
 import warnings
 from pathlib import Path
 
@@ -101,7 +102,13 @@ def write_bytes(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(data)
-    os.replace(tmp, path)
+    for wait in (0.1, 0.5, 2, 5, None):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:  # Windows, while another program reads the old file, such as a virus scanner.
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def write_text(path, text):
@@ -152,6 +159,26 @@ def save_picture(image, path):
     out = io.BytesIO()
     image.save(out, "JPEG", quality=95, subsampling=0)
     write_bytes(path, out.getvalue())
+
+
+def full_speed():
+    """
+    Windows 11 slows programs without a window down to save energy: a step of the training took 1.5 seconds and not 0.2.
+    This asks for the normal speed, for this process only. Elsewhere it does nothing.
+    """
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class Throttling(ctypes.Structure):
+        _fields_ = [("version", wintypes.ULONG), ("control", wintypes.ULONG), ("state", wintypes.ULONG)]
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    # 4: ProcessPowerThrottling. 1 + 4: execution speed and timer resolution. State 0: do not throttle.
+    value = Throttling(1, 1 + 4, 0)
+    return bool(kernel.SetProcessInformation(kernel.GetCurrentProcess(), 4, ctypes.byref(value), ctypes.sizeof(value)))
 
 
 def by_id(items, where):

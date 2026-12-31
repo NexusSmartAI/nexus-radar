@@ -1,10 +1,12 @@
-# For prelabel, train, to-onnx and predict. NOT INSTALLED AND NOT TESTED yet, so no versions are given here.
-# After the first run that works, write the exact versions into this file.
-# Install torch first with the command from pytorch.org that fits the graphics card, then YOLOX from its source
-# (see README.md), then these.
+# For prelabel, train, to-onnx, measure and predict. Tested with torch 2.11, onnx 1.24, onnxruntime 1.32 and YOLOX 6ddff48.
+# Install torch first with the command from pytorch.org that fits the graphics card, then these. YOLOX: see README.md.
 -r requirements.txt
 torch>=2.5
 torchvision
 pycocotools
+loguru
+tabulate
+psutil
+tqdm
 onnx
 onnxruntime

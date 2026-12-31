@@ -29,7 +29,7 @@ sha256.1=<...>
 
 - `python -m radar_train free-shape --model a.onnx --out b.onnx` in `training` makes the sizes of a YOLOX file free. It changes no weight.
 - `fit=letterbox` keeps the shape of the picture and fills the rest at the right or bottom with grey (114). `fit=stretch` fills the whole input. Take what the
-  model was trained with; ours will use `stretch`. Without this line it is `stretch`.
+  model was trained with; ours is trained with strips in their true shape, so `letterbox` too. Without this line it is `stretch`.
 - `labels.txt` has one class name per line; line n, counted from 0, names class n **of this model's output**. Names that the app uses are
   in `Kind.java`; use `???` for unused numbers. "person" must be there. Everything is checked before each start; one wrong byte gives "The model cannot be used".
 

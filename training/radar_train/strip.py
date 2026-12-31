@@ -18,6 +18,8 @@ PLACES = {"front": (0, 0), "rear": (0.5, 0), "left": (0, 0.5), "right": (0.5, 0.
 VIEWS = {"front": (24, -22, 34), "rear": (48, -16, 42), "left": (42, -22, 36), "right": (42, -22, 36)}
 # The app shows this view like the mirror of a car, so its network and the notes of Radar have left and right swapped too.
 MIRRORED = ("rear",)
+# Height of each camera above the road, in metres.
+LENS = {"front": 0.68, "rear": 1.2, "left": 1.1, "right": 1.1}
 SIDE = 88
 QUARTER = 215
 FROM = (480, 270)
@@ -79,6 +81,13 @@ def to_strip(view, box):
     if not inside.any():
         return None
     return (float(columns[inside].min()), float(rows[inside].min()), float(columns[inside].max()), float(rows[inside].max()))
+
+
+def metres(view, box):
+    """How far away the lower edge of a box in the strip stands on a flat road."""
+    _, top, bottom = VIEWS[view]
+    low = top + box[3] * (bottom - top)
+    return LENS[view] / math.tan(math.radians(low)) if low > 0.5 else math.inf
 
 
 def own_car(view, box, group="vehicle"):

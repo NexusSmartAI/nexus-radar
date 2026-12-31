@@ -33,10 +33,17 @@ class StripTest(FolderTest):
         java = (REPO / "radar-core/src/main/java/com/hadesvault/radar/core/detect/WideView.java").read_text("utf-8")
         found = [tuple(int(v) for v in m) for m in re.findall(r"new WideView\([\d.]+, (-?\d+), (-?\d+), (-?\d+),", java)]
         self.assertEqual([strip.VIEWS[v] for v in ("front", "rear", "left", "right")], found)
+        self.assertEqual([strip.LENS[v] for v in ("front", "rear", "left", "right")],
+                         [float(v) for v in re.findall(r"new WideView\(([\d.]+), ", java)])
         for name, value in (("SIDE", strip.SIDE), ("QUARTER", strip.QUARTER)):
             self.assertEqual(value, int(re.search(rf"double {name} = (\d+);", java)[1]))
         self.assertIn(f"W = {strip.SIZE[0]}, H = {strip.SIZE[1]};", java)
         self.assertIn(f"FROM_W = {strip.FROM[0]}, FROM_H = {strip.FROM[1]};", java)
+
+    def test_metres(self):
+        # 45 degrees below the horizon is as far away as the camera is high.
+        self.assertAlmostEqual(1.2, strip.metres("rear", (0, 0, 1, (45 + 16) / (42 + 16))), 5)
+        self.assertEqual(float("inf"), strip.metres("front", (0, 0, 1, 0.3)))
 
     def test_a_mark_lands_where_project_says(self):
         for view in strip.PLACES:
@@ -174,6 +181,9 @@ class MomentTest(FolderTest):
         self.assertEqual(0, moments.run(self.data, [folder], [log], "car1")["new_pictures"])
         done = moments.run(self.data, [folder], [], "car1", each=2)
         self.assertEqual((8, 5), (done["new_pictures"], done["still_pictures_left_out"]))
+        # For a purely regular sample, the still ones too: 5 moments of 4 views, and one view is there from the notes.
+        done = moments.run(self.data, [folder], [], "car1", each=2, keep_still=True)
+        self.assertEqual((19, 0), (done["new_pictures"], done["still_pictures_left_out"]))
         self.stops("Give --log", moments.run, self.data, [folder], [], "car1")
 
 
