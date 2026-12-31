@@ -29,17 +29,19 @@
         <item name="android:alertDialogTheme">@style/Radar.Dialog.Teal</item>
     </style>
 
-    <style name="Radar.Dialog" parent="android:Theme.Material.Dialog.Alert" />
+    <style name="Radar.Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:backgroundDimAmount">0.55</item>
+    </style>
     <style name="Radar.Dialog.Graphite">
-        <item name="android:colorBackgroundFloating">#303033</item>
+        <item name="android:windowBackground">@drawable/ui_dialog_graphite</item>
         <item name="android:colorAccent">#6AB0FF</item>
     </style>
     <style name="Radar.Dialog.Dusk">
-        <item name="android:colorBackgroundFloating">#2B3843</item>
+        <item name="android:windowBackground">@drawable/ui_dialog_dusk</item>
         <item name="android:colorAccent">#74B6FF</item>
     </style>
     <style name="Radar.Dialog.Teal">
-        <item name="android:colorBackgroundFloating">#263637</item>
+        <item name="android:windowBackground">@drawable/ui_dialog_teal</item>
         <item name="android:colorAccent">#5FD3C8</item>
     </style>
 </resources>

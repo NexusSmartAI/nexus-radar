@@ -66,7 +66,7 @@ final class FeaturesPage extends Page {
     private TextView list(LinearLayout to, TextView head, boolean first) {
         LinearLayout card = Look.column(a);
         card.setBackground(Look.area(a, R.color.surface));
-        head.setTextColor(Look.color(first ? R.color.accent : R.color.text));
+        head.setTextColor(Look.color(first ? R.color.text : R.color.text_dim));
         Look.add(card, head);
         TextView lines = Look.add(card, Look.text(a, "", Look.TEXT, first ? R.color.text : R.color.text_dim));
         boolean beside = to.getOrientation() == LinearLayout.HORIZONTAL;
