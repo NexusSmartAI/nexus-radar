@@ -38,6 +38,12 @@ public final class AutoSetUp {
         return done;
     }
 
+    /** Whether views of a recorder would take something else out of the list: cameras, or parts of the screen. */
+    public static boolean takesOut(RadarSettings s) {
+        for (SourceConfig c : s.sources()) if (!c.isRecorder()) return true;
+        return false;
+    }
+
     /** The four views of the recorder's video instead of everything else; at first Radar then starts with the car, because no camera is opened. */
     public static void useRecorder(RadarSettings s) {
         List<SourceConfig> four = new ArrayList<>();

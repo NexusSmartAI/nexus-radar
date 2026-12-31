@@ -115,6 +115,23 @@ public class AutoSetUpTest {
                 right.partLeft + " " + right.partTop + " " + right.partRight + " " + right.partBottom);
     }
 
+    /** Views of a recorder take the rest out of the list, so the owner is told before he confirms them. */
+    @Test
+    public void saysWhetherViewsOfARecorderTakeSomethingOut() {
+        RadarSettings s = new RadarSettings();
+        assertFalse(AutoSetUp.takesOut(s));
+        AutoSetUp.useRecorder(s);
+        assertFalse("only other views of a recorder", AutoSetUp.takesOut(s));
+        SourceConfig part = new SourceConfig("screen:1");
+        part.checked = true;
+        s.put(part);
+        assertTrue(AutoSetUp.takesOut(s));
+        AutoSetUp.useRecorder(s);
+        assertFalse(AutoSetUp.takesOut(s));
+        s.put(new SourceConfig("cam:0"));
+        assertTrue(AutoSetUp.takesOut(s));
+    }
+
     /** All that the owner has confirmed goes through the file of the settings. */
     @Test
     public void aStoredChoiceComesBackAsItWas() {

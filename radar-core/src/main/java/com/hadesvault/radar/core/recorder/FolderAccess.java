@@ -50,6 +50,25 @@ public final class FolderAccess {
         return true;
     }
 
+    /** Forgets the chosen folder. */
+    public static void drop(Context c) {
+        ContentResolver r = c.getContentResolver();
+        for (UriPermission p : r.getPersistedUriPermissions()) {
+            if (usable(p)) r.releasePersistableUriPermission(p.getUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
+    }
+
+    /** The chosen folder as the owner knows it, or null. */
+    public static String name(Context c) {
+        Uri folder = find(c);
+        return folder == null ? null : name(DocumentsContract.getTreeDocumentId(folder));
+    }
+
+    static String name(String id) {
+        String below = below(id);
+        return INSIDE.equals(volume(id)) ? "/" + below : below.isEmpty() ? volume(id) : volume(id) + "/" + below;
+    }
+
     public static boolean chosen(Context c) {
         return find(c) != null;
     }
@@ -85,10 +104,14 @@ public final class FolderAccess {
         return colon < 0 ? id : id.substring(0, colon);
     }
 
+    private static String below(String id) {
+        int colon = id.indexOf(':');
+        return colon < 0 ? "" : id.substring(colon + 1);
+    }
+
     /** Where the folder lies when the player lets it be read by its path. @param inside top folder of the player's storage, or null */
     static File path(String id, File inside) {
-        int colon = id.indexOf(':');
-        String below = colon < 0 ? "" : id.substring(colon + 1);
+        String below = below(id);
         File top = INSIDE.equals(volume(id)) ? inside : new File(Volumes.STORAGE, volume(id));
         if (top == null) return null;
         return below.isEmpty() ? top : new File(top, below);

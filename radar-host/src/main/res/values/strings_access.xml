@@ -26,7 +26,9 @@
     <string name="access_files_refused">Android will not ask again. Open the app settings and allow the videos there, or choose the recorder\'s folder below.</string>
     <string name="access_folder">Choose the recorder\'s folder</string>
     <string name="access_folder_text">Only if the video is not found by itself. In Android\'s page open the stick and choose the folder with the videos, often DCIM and then Camera. Android does not offer the top of every stick.</string>
-    <string name="access_folder_chosen">A folder is chosen. It counts only for this one stick: choose it again after you use another stick or format this one.</string>
+    <string name="access_folder_chosen">Chosen: %1$s. It counts only for this one stick: choose it again after you use another stick or format this one.</string>
+    <string name="access_folder_off">Do not use this folder any more</string>
+    <string name="access_folder_off_text">Radar then looks for the video by itself again. Do this when you have chosen a wrong folder.</string>
     <string name="access_files_also">Radar then also finds the video on another stick</string>
     <string name="access_folder_none">This player has no page of Android to choose a folder.</string>
     <string name="access_folder_wrong">Radar cannot use this folder. Choose one on a USB stick, on a card or in the player.</string>
@@ -61,6 +63,7 @@
     <string name="rec_side">Side of the car</string>
     <string name="rec_not_used">Not used</string>
     <string name="rec_check_text">Tap a picture to change it. Hold something on one side of a camera: left must be left, as seen from the driver\'s seat, and in the rear picture as in a mirror.</string>
+    <string name="rec_replaces">The recorder\'s views replace the cameras and screen parts that are in your list now.</string>
     <string name="rec_lens">Lens</string>
     <string name="rec_next">All right, next video</string>
     <string name="rec_moment">One moment: Radar looks whether the recorder writes more videos.</string>

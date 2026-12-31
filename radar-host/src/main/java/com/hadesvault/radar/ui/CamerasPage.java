@@ -87,6 +87,11 @@ final class CamerasPage extends Page {
     }
 
     @Override
+    void onFolder() {
+        if (four != null) four.answered();
+    }
+
+    @Override
     void onScreen(Intent data) {
         if (editor != null) editor.onScreen(data);
     }

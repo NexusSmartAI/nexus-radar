@@ -201,7 +201,7 @@ The first player is known: its folder, its names, its four views and its lens. N
 
 - **The page** (`RecorderSetUp`, one for both apps): one question at a time beside the live picture (`WholePane`). `RecorderSteps` holds what was said and what is still to be asked, `Borders` the frames that the owner moves himself when the views have
   unequal sizes; both are free of Android and tested. The division that Radar found is only marked, and the page never goes on by itself. Views may not lie over each other: of a small picture in a large one only the free part of the large one can be used.
-  "Yes, use it" is there only while the picture is live and other videos had 8 s to be seen, and all videos are saved together, because `useViews` replaces the views from before. Where a maker's app was found and the video has the usual name and folder, the
+  "Yes, use it" is there only while the picture is live and other videos had 8 s to be seen, and all videos are saved together, because `useViews` replaces the whole list, also cameras and screen parts; the page says so before (`AutoSetUp.takesOut`). Another folder, or none any more, begins the set-up anew, also when Android says it before the page is visible again. Where a maker's app was found and the video has the usual name and folder, the
   page offers the four measured views first.
 - **Never two readers:** the page empties Radar's list of sources before its own reader opens (`Radar.beginSetUp` without sources), and `ReaderTurn` makes the new reader wait up to 2 s until the thread of the old one has ended. `endSetUp` starts Radar's own readers
   again. All readers of Radar itself, one for each series, may run together as before.

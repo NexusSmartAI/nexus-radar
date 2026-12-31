@@ -154,14 +154,15 @@ final class RecorderSetUp implements Inner {
     /** Android has answered: files or another folder can be read now. */
     @Override
     public void answered() {
-        if (pane == null) return;
-        end();
+        boolean open = pane != null;
+        if (open) end();
+        // What was said belongs to the videos of the folder before.
         steps.clear();
         wanted = RecorderLink.ANY;
         before = null;
         borders = null;
         again = false;
-        begin();
+        if (open) begin(); // Else open() does it.
     }
 
     @Override
@@ -291,10 +292,14 @@ final class RecorderSetUp implements Inner {
 
     /** Android's own page to choose a folder, with what is good to know about it. */
     static void folder(LinearLayout to, MainActivity a) {
-        Rows.link(to, R.drawable.ui_ic_settings, R.string.access_folder, a::askFolder).detail(a.getText(
-                FolderAccess.chosen(a) ? R.string.access_folder_chosen : R.string.access_folder_text));
+        String chosen = FolderAccess.name(a);
+        Rows.link(to, R.drawable.ui_ic_settings, R.string.access_folder, a::askFolder).detail(chosen == null
+                ? a.getText(R.string.access_folder_text) : a.getString(R.string.access_folder_chosen, chosen));
+        if (chosen == null) return;
+        // The wrong folder hides the right one on the same stick.
+        Rows.link(to, R.drawable.ui_ic_remove, R.string.access_folder_off, a::dropFolder).detail(a.getText(R.string.access_folder_off_text));
         // With a chosen folder nothing else asks for this any more, but it counts for one stick only.
-        if (!FolderAccess.chosen(a) || VideoAccess.of(a) == VideoAccess.ALL) return;
+        if (VideoAccess.of(a) == VideoAccess.ALL) return;
         Rows.link(to, R.drawable.ui_ic_settings, R.string.permission_files_allow, () -> a.ask(RadarNeeds.fileQuestion()))
                 .detail(a.getText(R.string.access_files_also));
     }
@@ -320,6 +325,11 @@ final class RecorderSetUp implements Inner {
         Look.add(side, Look.title(a, title));
     }
 
+    /** Nothing goes out of the list of the owner without a word. */
+    private void replaces() {
+        if (AutoSetUp.takesOut(a.radar().settings())) text(a.getText(R.string.rec_replaces), R.color.warning);
+    }
+
     private void leaveOut(String video) {
         Look.add(side, Look.button(a, 0, R.string.rec_leave_out, false, () -> goOn(steps.leaveOut(video))));
     }
@@ -329,6 +339,7 @@ final class RecorderSetUp implements Inner {
         boolean usual = look.usual() && CameraGuard.rule(a) == CameraRule.MAKER_APP;
         if (usual) {
             text(a.getText(R.string.rec_usual_text), R.color.text);
+            replaces();
             Look.add(side, Look.button(a, 0, R.string.rec_usual, true, this::useUsual));
         }
         LayoutChoice proposal = look.proposal();
@@ -423,6 +434,7 @@ final class RecorderSetUp implements Inner {
         if (!missing.isEmpty()) {
             text(a.getString(SetUpWords.notWatched(), Names.places(a, missing)), R.color.warning);
         }
+        replaces();
         wait = text("", R.color.warning);
         use = Look.add(side, Look.button(a, 0, steps.next() == null ? R.string.setup_confirm : R.string.rec_next, true,
                 () -> goOn(steps.finish())));

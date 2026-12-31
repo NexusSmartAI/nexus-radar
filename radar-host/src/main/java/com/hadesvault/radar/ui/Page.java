@@ -35,6 +35,10 @@ abstract class Page {
     void onPermission() {
     }
 
+    /** The owner has chosen another folder of the recorder, or none any more. Android can say it while the page is not visible yet. */
+    void onFolder() {
+    }
+
     /** Android has taken its question about a permission back. */
     void onInterrupted() {
     }

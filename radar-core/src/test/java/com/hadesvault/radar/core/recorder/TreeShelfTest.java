@@ -182,6 +182,10 @@ public class TreeShelfTest {
         assertEquals(new File("/in/DCIM"), FolderAccess.path("primary:DCIM", new File("/in")));
         assertNull(FolderAccess.path("primary:DCIM", null));
         assertEquals("1A2B-3C4D", FolderAccess.volume("1A2B-3C4D:DCIM"));
+        // As the owner reads it, to see whether he has chosen the right one.
+        assertEquals("1A2B-3C4D/DCIM/Camera", FolderAccess.name("1A2B-3C4D:DCIM/Camera"));
+        assertEquals("1A2B-3C4D", FolderAccess.name("1A2B-3C4D:"));
+        assertEquals("/Movies", FolderAccess.name("primary:Movies"));
     }
 
     /** From Android 11 on a list by the path hides a video that Android's index does not know yet. */

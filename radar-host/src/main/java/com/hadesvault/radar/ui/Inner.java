@@ -21,7 +21,7 @@ interface Inner {
         return false;
     }
 
-    /** The answer to a question of Android, for example about a permission or a folder. */
+    /** The answer to a question of Android, for example about a permission or a folder. It can come before this is opened again. */
     default void answered() {
     }
 }

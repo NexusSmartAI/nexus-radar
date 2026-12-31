@@ -380,9 +380,22 @@ public final class MainActivity extends Activity {
             say(getText(R.string.access_folder_wrong));
             return;
         }
+        folderChanged();
+    }
+
+    /** The recorder's folder that was chosen is forgotten, and Radar looks for the video by itself again. */
+    void dropFolder() {
+        FolderAccess.drop(this);
+        folderChanged();
+    }
+
+    private void folderChanged() {
         // The storage is looked at anew.
         radar.retry(SourceConfig.recorder(Place.FRONT).id);
-        if (visible && page != null) page.onPermission();
+        if (page == null) return;
+        // Up to Android 11 the answer comes before the page is visible again.
+        if (visible) page.onPermission();
+        else page.onFolder();
     }
 
     void saveReport() {
