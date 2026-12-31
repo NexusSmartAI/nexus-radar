@@ -252,7 +252,7 @@ public class CarDrawingTest {
         for (int c : new int[]{0xFFF08A24, 0xFFD33A2C, 0xFFF2C14E, 0xFF000000, 0xFFFFFFFF, 0xFF7C4A2A}) {
             float[] in = {c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF, 255, 1};
             float[] out = new float[4];
-            for (int i = 0; i < 20; i++) out[i / 5] += CarDrawing.CALM[i] * in[i % 5];
+            for (int i = 0; i < 20; i++) out[i / 5] += Palette.CALM[i] * in[i % 5];
             String name = Integer.toHexString(c);
             assertTrue(name, out[0] < out[1] && out[1] < out[2] && out[2] <= 255);
             assertTrue(name + " is nearly grey", out[2] - out[0] <= 30);

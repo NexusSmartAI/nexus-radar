@@ -26,10 +26,6 @@ final class Placed extends Things {
     /** Two things change their order in the list only when the difference is bigger, in metres. */
     private static final float ORDER = 0.5f;
     private static final float FOLLOW_MS = 120;
-    /** How bright a figure is: in the own lane, in the next one, and farther aside. */
-    private static final float NEXT_LANE = 0.74f, ASIDE = 0.58f, UNSURE = 0.88f;
-    /** Below this nothing on the drawing can be seen well. */
-    private static final float PALEST = 0.4f;
     /** So much smaller than true to scale is a figure at most; and it is never smaller than so many units. */
     private static final float SMALLEST = 0.55f, SMALLER = 0.7f, LEAST = 82;
     /** Metres from the own car up to which a word says what it is. */
@@ -162,7 +158,7 @@ final class Placed extends Things {
         // Behind the car it has passed.
         t.arrow = arrows && oncoming && o.y > 0 && o.state == AroundThing.State.SEEN;
         t.turn = o.way == Way.CROSSING || o.across && o.kind.rolls() ? 90 : arrows && oncoming ? 180 : 0;
-        t.tone = level != AlertLevel.NONE ? 1 : Math.max(PALEST, tone(t.lane) * o.strength());
+        t.tone = level != AlertLevel.NONE ? 1 : Math.max(Palette.PALEST, tone(t.lane) * o.strength());
         float gapX = Math.max(0, Math.abs(o.aside) - SIDE - o.wide / 2);
         float gapY = Math.max(0, Math.abs(o.y) - END - o.along / 2);
         float away = (float) Math.sqrt(gapX * gapX + gapY * gapY);
@@ -181,9 +177,9 @@ final class Placed extends Things {
     private static float tone(Lane lane) {
         switch (lane) {
             case OWN: return 1;
-            case LEFT: case RIGHT: return NEXT_LANE;
-            case UNCLEAR: return UNSURE;
-            default: return ASIDE;
+            case LEFT: case RIGHT: return Palette.NEXT_LANE;
+            case UNCLEAR: return Palette.UNSURE;
+            default: return Palette.ASIDE;
         }
     }
 

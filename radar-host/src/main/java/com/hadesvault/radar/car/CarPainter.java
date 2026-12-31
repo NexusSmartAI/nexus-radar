@@ -24,7 +24,7 @@ public final class CarPainter {
     /** No text is smaller, in sp. */
     private static final float LEAST_SP = 18;
     /** The ground of the drawing, the same by day and night. */
-    public static final int GROUND = CarDrawing.GROUND;
+    public static final int GROUND = Palette.GROUND;
     private static final CarState STILL = CarState.still(CarState.Say.NOTHING);
 
     private final CanvasPen pen;
