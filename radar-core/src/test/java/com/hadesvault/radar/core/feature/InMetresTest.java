@@ -107,6 +107,19 @@ public class InMetresTest {
     }
 
     @Test
+    public void whatMovesAtAnUnknownSpeedIsNotLowered() {
+        for (float kmh : new float[]{0, 8}) {
+            tracker.clear();
+            drive(kmh);
+            Track t = near(Kind.VEHICLE);
+            metres(t, 2, Float.NaN, Float.NaN);
+            assertEquals("as the picture says", kmh == 0 ? AlertLevel.NOTICE : AlertLevel.WARNING, seen(t));
+            metres(t, 2, Float.POSITIVE_INFINITY, 0);
+            assertEquals("known again", AlertLevel.NONE, seen(t));
+        }
+    }
+
+    @Test
     public void whatComesNearerInThePictureIsNotLowered() {
         for (float kmh : new float[]{0, 8}) {
             tracker.clear();

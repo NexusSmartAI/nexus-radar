@@ -32,7 +32,9 @@ final class InMetres {
             return !m.judged(t) ? old : t.kind.vulnerable ? higher(old, m.level) : m.level;
         }
         boolean standing = !s.motion.moving();
-        boolean lower = calm && (standing || t.gap >= Thresholds.TOUCHES_M);
+        // It has just been seen to move, and nobody knows yet how fast.
+        boolean known = !Float.isNaN(t.reach);
+        boolean lower = calm && known && (standing || t.gap >= Thresholds.TOUCHES_M);
         return m.judge(t, higher(lower ? AlertLevel.NONE : old, touches(t, standing)));
     }
 
