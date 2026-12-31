@@ -20,7 +20,7 @@ try:
 except ImportError:
     cv2 = None
 
-NOON = 1_798_439_400_000  # 2026-01-28 06:30:00 UTC, 12:00:00 in the zone of the notes below
+NOON = 1_767_249_000_000  # 2026-01-01 06:30:00 UTC, 12:00:00 in the zone of the notes below
 
 
 def note(t=NOON, **more):
@@ -95,18 +95,18 @@ class MomentTest(FolderTest):
         return path
 
     def test_drives_and_doubles(self):
-        for n in ("N0000001_20260128_120000_3min.ts", "N0000002_20260128_120301_3min.ts", "N0000003_20260128_121500_3min.ts",
-                  "N0000003_20260128_121500_3min-1a2b.ts", "other.ts"):
+        for n in ("N0000001_20260101_120000_3min.ts", "N0000002_20260101_120301_3min.ts", "N0000003_20260101_121500_3min.ts",
+                  "N0000003_20260101_121500_3min-1a2b.ts", "other.ts"):
             self.video(n)
         found = moments.find_videos([self.dir / "videos"])
-        self.assertEqual(["20260128-120000", "20260128-120000", "20260128-121500"], [v.session for v in found])
+        self.assertEqual(["20260101-120000", "20260101-120000", "20260101-121500"], [v.session for v in found])
         self.stops("There is no", moments.find_videos, [self.dir / "none"])
         self.stops("no date", moments.find_videos, [self.video("N1_20261399_000000.ts")])
 
     def test_notes_are_checked(self):
         path = self.dir / "unsure.jsonl"
         good = [json.dumps(note(NOON + i)) for i in range(20)]
-        write_text(path, "\n".join(good + [json.dumps(note(view="rec:roof")), '{"t":17984']))
+        write_text(path, "\n".join(good + [json.dumps(note(view="rec:roof")), '{"t":17672']))
         self.assertEqual(20, len(moments.read_log(path)))
         write_text(path, "\n".join(good + [json.dumps(note(word="lorry"))] * 9))
         self.stops("cannot be read", moments.read_log, path)
@@ -122,16 +122,16 @@ class MomentTest(FolderTest):
         self.assertEqual(([], []), moments.read_logs([]))
 
     def test_the_time_of_a_note_is_the_time_in_the_video(self):
-        self.video("N0000001_20260128_115950_3min.ts")
-        self.video("N0000002_20260128_120251_3min.ts")
+        self.video("N0000001_20260101_115950_3min.ts")
+        self.video("N0000002_20260101_120251_3min.ts")
         videos = moments.find_videos([self.dir / "videos"])
         lines = [moments.check_line(note()), moments.check_line(note(NOON + 200_000, exact=False)),
                  moments.check_line(note(NOON - 60_000))]
         todo, without = moments.wanted(videos, lines, 0)
-        self.assertEqual([10_000], [m[0] for m in todo["20260128-115950"]])
-        self.assertEqual([27_500, 29_000, 30_500], [m[0] for m in todo["20260128-120251"]])
+        self.assertEqual([10_000], [m[0] for m in todo["20260101-115950"]])
+        self.assertEqual([27_500, 29_000, 30_500], [m[0] for m in todo["20260101-120251"]])
         self.assertEqual(1, without)
-        self.assertEqual(3, len(moments.wanted(videos, [], 60_000)[0]["20260128-115950"][:3]))
+        self.assertEqual(3, len(moments.wanted(videos, [], 60_000)[0]["20260101-115950"][:3]))
 
     def test_one_cow_is_not_lost_among_cars(self):
         lines = [moments.check_line(note(NOON + i * 1000)) for i in range(500)]
@@ -151,7 +151,7 @@ class MomentTest(FolderTest):
     def test_from_a_video_to_strips(self):
         folder = self.dir / "videos"
         folder.mkdir()
-        path = folder / "N0000001_20260128_115950_3min.ts"
+        path = folder / "N0000001_20260101_115950_3min.ts"
         # OpenCV looks at the content, not at the name, so a small AVI file will do.
         out = cv2.VideoWriter(str(folder / "a.avi"), cv2.VideoWriter_fourcc(*"MJPG"), 10, (480, 270))
         for i in range(150):
@@ -163,7 +163,7 @@ class MomentTest(FolderTest):
         done = moments.run(self.data, [folder], [log], "car1")
         self.assertEqual((2, 0), (done["new_pictures"], done["notes_without_video"]))
         left, front = read_lines(self.data / "crops.jsonl")
-        self.assertEqual("car1-20260128-115950-005000-left", left["id"])
+        self.assertEqual("car1-20260101-115950-005000-left", left["id"])
         self.assertEqual(("front", "15-40", "day", "plain"), tuple(front[k] for k in ("view", "speed_band", "light", "why")))
         for c, dark in ((left, True), (front, False)):
             picture = np.asarray(load_picture(self.data / "crops" / f"{c['id']}.jpg"))

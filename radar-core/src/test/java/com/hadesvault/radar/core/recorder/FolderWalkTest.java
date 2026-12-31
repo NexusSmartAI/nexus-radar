@@ -74,9 +74,9 @@ public class FolderWalkTest {
 
     @Test
     public void aNewFolderIsFoundByTheNextWalk() throws IOException {
-        File old = video("DVR/20260128/a.ts");
+        File old = video("DVR/20260101/a.ts");
         assertEquals(Collections.singletonList(old), all());
-        File now = video("DVR/20260129/a.ts");
+        File now = video("DVR/20260102/a.ts");
         assertEquals(Collections.singletonList(old), all());
         walk.again();
         assertEquals(new HashSet<>(Arrays.asList(old, now)), new HashSet<>(all()));
@@ -84,7 +84,7 @@ public class FolderWalkTest {
 
     @Test
     public void manyFoldersComeInTurnsAndTheNewestAlways() throws IOException {
-        for (int day = 1; day <= 30; day++) video(String.format("DVR/202612%02d/a.ts", day));
+        for (int day = 1; day <= 30; day++) video(String.format("DVR/202601%02d/a.ts", day));
         File newest = new File(stick, "DVR/20260130");
         assertTrue(all().contains(newest));
         Set<File> seen = new HashSet<>();
@@ -143,15 +143,15 @@ public class FolderWalkTest {
     @Test
     public void onlyFoldersOfTheWantedVideosAndTheirOwnOneFirst() throws IOException {
         for (int i = 10; i < 40; i++) video("Films/" + i + "x/a.mp4");
-        for (int day = 1; day <= 20; day++) video(String.format("DVR/202612%02d/a.ts", day));
+        for (int day = 1; day <= 20; day++) video(String.format("DVR/202601%02d/a.ts", day));
         FolderWalk mine = new FolderWalk("dvr/#/a", Shelf.PLAIN, () -> now);
         List<File> now = mine.next(tops);
         while (!mine.done()) now = mine.next(tops);
         for (File f : now) assertEquals("DVR", f.getParentFile().getName());
-        File old = new File(stick, "DVR/20261201");
+        File old = new File(stick, "DVR/20260101");
         mine.prefer(old);
         for (int i = 0; i < 20; i++) assertEquals(old, mine.next(tops).get(0));
-        File today = video("DVR/20261221/a.ts");
+        File today = video("DVR/20260121/a.ts");
         mine.again();
         do now = mine.next(tops); while (!mine.done());
         for (int i = 0; i < 20; i++) assertTrue("the new one always", mine.next(tops).contains(today));
