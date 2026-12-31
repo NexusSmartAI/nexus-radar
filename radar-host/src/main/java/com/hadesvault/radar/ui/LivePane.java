@@ -8,11 +8,14 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -61,6 +64,8 @@ final class LivePane extends FrameLayout implements PictureSink {
     private final Paint dim = new Paint();
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect target = new Rect();
+    /** Of the corners; 0 when the picture fills the screen. */
+    private float radius;
     /** Called with 1 or -1. */
     private IntConsumer swipe;
     private float downX;
@@ -155,6 +160,19 @@ final class LivePane extends FrameLayout implements PictureSink {
 
     void onSwipe(IntConsumer to) {
         swipe = to;
+    }
+
+    /** Round corners, for a picture among others. */
+    void round() {
+        radius = Look.dp(getContext(), 12);
+        border.setAntiAlias(true);
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+            }
+        });
+        setClipToOutline(true);
     }
 
     /** Marks a small picture as the one that is shown large. */
@@ -324,7 +342,8 @@ final class LivePane extends FrameLayout implements PictureSink {
         if (width == 0) return;
         border.setColor(color);
         border.setStrokeWidth(width);
-        canvas.drawRect(width / 2, width / 2, getWidth() - width / 2, getHeight() - width / 2, border);
+        float r = Math.max(0, radius - width / 2);
+        canvas.drawRoundRect(width / 2, width / 2, getWidth() - width / 2, getHeight() - width / 2, r, r, border);
     }
 
     // --- Touch

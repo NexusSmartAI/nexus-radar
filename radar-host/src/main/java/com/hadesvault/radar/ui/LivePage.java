@@ -338,7 +338,9 @@ final class LivePage extends Page {
         large.setOnClickListener(v -> tapped());
         large.onSwipe(step -> chosen(ViewPlan.next(sources, large.watched(), step)));
         Look.fill(pictures, large);
-        if (full || sources.size() < 2) return;
+        if (full) return;
+        space(large);
+        if (sources.size() < 2) return;
         LinearLayout small = new LinearLayout(a);
         small.setOrientation(landscape ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         for (SourceConfig c : sources) {
@@ -360,7 +362,8 @@ final class LivePage extends Page {
         return p;
     }
 
-    private void space(View v) {
+    private void space(LivePane v) {
+        v.round();
         int gap = Look.dp(a, 3);
         ((LinearLayout.LayoutParams) v.getLayoutParams()).setMargins(gap, gap, gap, gap);
     }

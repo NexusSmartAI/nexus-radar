@@ -5,6 +5,7 @@
 package com.hadesvault.radar.ui;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -146,6 +147,11 @@ final class Rows {
     /** Only shows; the row takes the tap. */
     static Switch toggle(Context c, boolean on) {
         Switch s = new Switch(c);
+        // Without this Android takes its own colour, which belongs to none of the themes.
+        int accent = Look.color(R.color.accent);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        s.setThumbTintList(new ColorStateList(states, new int[]{accent, Look.color(R.color.text_dim)}));
+        s.setTrackTintList(new ColorStateList(states, new int[]{accent & 0xFFFFFF | 110 << 24, Look.color(R.color.line)}));
         s.setChecked(on);
         s.setClickable(false);
         s.setFocusable(false);

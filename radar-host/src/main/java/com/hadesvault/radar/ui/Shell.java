@@ -5,7 +5,6 @@
 package com.hadesvault.radar.ui;
 
 import android.content.Context;
-import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -49,7 +48,9 @@ final class Shell extends LinearLayout {
         navigation = new ScrollView(c);
         navigation.setFillViewport(true);
         navigation.setVerticalScrollBarEnabled(false);
-        navigation.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, Skin.now().gradient(Skin.TILE)));
+        navigation.setBackground(Look.area(c, R.color.surface));
+        // The last item must not stick out of the round corners while it is touched.
+        navigation.setClipToOutline(true);
         navigation.addView(items);
         turn(landscape);
     }
@@ -65,7 +66,11 @@ final class Shell extends LinearLayout {
             items.getChildAt(i).setLayoutParams(landscape ? new LayoutParams(match, 0, 1) : new LayoutParams(0, wrap, 1));
         }
         content.setLayoutParams(landscape ? new LayoutParams(0, match, 1) : new LayoutParams(match, 0, 1));
-        navigation.setLayoutParams(landscape ? new LayoutParams(Look.dp(c, 96), match) : new LayoutParams(match, wrap));
+        // A tile on the ground, as the rail of the home screen.
+        LayoutParams lp = landscape ? new LayoutParams(Look.dp(c, 84), match) : new LayoutParams(match, wrap);
+        int gap = Look.dp(c, 8);
+        lp.setMargins(gap, landscape ? gap : 0, landscape ? 0 : gap, gap);
+        navigation.setLayoutParams(lp);
         addView(landscape ? navigation : content);
         addView(landscape ? content : navigation);
     }
