@@ -1731,6 +1731,27 @@ public class EngineTest {
         assertEquals("without pictures nothing is known", 0, rig.around().read(now, out));
     }
 
+    /** For the ring around the car: how long ago Radar looked is the end of the last answer, and nothing else makes it younger. */
+    @Test
+    public void theAgeOfAViewIsThatOfItsLastAnswer() {
+        EngineRig rig = new EngineRig(() -> now, looker::add, (ms, r) -> { });
+        looker.poll().run();
+        rig.state(SourceState.RUNNING);
+        now = 1000;
+        rig.picture(Place.FRONT, new Street(140));
+        assertEquals("the look has only begun", 0, rig.answeredMs(Place.FRONT));
+        now = 1250;
+        while (!looker.isEmpty()) looker.poll().run();
+        assertEquals(1250, rig.answeredMs(Place.FRONT));
+        assertEquals("another view", 0, rig.answeredMs(Place.REAR));
+        now = 1600;
+        rig.picture(Place.FRONT, new Street(141));
+        rig.tick(false);
+        assertEquals("a new picture is no answer", 1250, rig.answeredMs(Place.FRONT));
+        rig.state(SourceState.LOST);
+        assertEquals("nothing is known any more", 0, rig.answeredMs(Place.FRONT));
+    }
+
     /** The same recorder is in cars whose cameras sit at other places, so the owner must have said that it is this car. */
     @Test
     public void anotherCarGetsNoPlaceInMetres() {

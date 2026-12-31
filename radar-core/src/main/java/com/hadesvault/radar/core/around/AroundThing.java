@@ -28,6 +28,8 @@ public final class AroundThing {
     public float wide, along;
     /** Its front in degrees to the right of the front of the own car, NaN when not known. */
     public float heading;
+    /** How fast it moves over the ground, in metres a second; NaN when nothing proves that it moves. */
+    public float speed = Float.NaN;
     /** It drives across the own way while the own car stands; {@link #heading} says to which side. */
     public boolean across;
     public Lane lane;

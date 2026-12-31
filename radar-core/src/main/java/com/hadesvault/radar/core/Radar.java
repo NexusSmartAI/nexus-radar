@@ -352,14 +352,14 @@ public final class Radar {
             StallWatch.State flow = e.flow(c.id);
             Banner banner = Banner.of(s, detector, flow, c.id.equals(alert.sourceId) ? alert.level : Alert.NONE.level);
             if (c.isRecorder() && running && trial == null && !outage.early()) banner = banner.because(RecorderLink.cause());
-            SourceView v = new SourceView(c, s, flow, banner, e.scene(c.id), e.road(c.id));
+            SourceView v = new SourceView(c, s, flow, banner, e.scene(c.id), e.road(c.id), e.answeredMs(c.id));
             views.add(v);
             tooSlow |= flow == StallWatch.State.TOO_SLOW || flow == StallWatch.State.SELDOM;
             if (v.live()) live.add(c.id);
         }
         return new RadarState(running, trial != null, views, model, alert, statuses(e, detector, live, tooSlow), motion,
                 hub.otherApp() || running && hub.reversing(), !settings.muted && sounder.failed(), settings.confirmed().isEmpty(),
-                outage.state(), e == null || trial != null ? null : e.around());
+                outage.state(), e == null || trial != null ? null : e.around(), running && backwards());
     }
 
     private Map<FeatureId, FeatureStatus> statuses(Engine e, Engine.State detector, List<String> live,

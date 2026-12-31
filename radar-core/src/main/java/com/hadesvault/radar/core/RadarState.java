@@ -41,10 +41,19 @@ public final class RadarState {
     public final Outage.State outage;
     /** All things around the car in metres; null when no camera gives them. It goes on with the time, and any thread may read it. */
     public final Around around;
+    /** The car drives backwards, as the car itself or the driver says. */
+    public final boolean reversing;
 
     RadarState(boolean running, boolean settingUp, List<SourceView> sources, ModelFile.Status model, Alert alert,
             Map<FeatureId, FeatureStatus> features, Motion motion, boolean otherApp, boolean soundFailed,
             boolean nothingSetUp, Outage.State outage, Around around) {
+        this(running, settingUp, sources, model, alert, features, motion, otherApp, soundFailed, nothingSetUp, outage, around, false);
+    }
+
+    RadarState(boolean running, boolean settingUp, List<SourceView> sources, ModelFile.Status model, Alert alert,
+            Map<FeatureId, FeatureStatus> features, Motion motion, boolean otherApp, boolean soundFailed,
+            boolean nothingSetUp, Outage.State outage, Around around, boolean reversing) {
+        this.reversing = reversing;
         this.running = running;
         this.settingUp = settingUp;
         this.sources = Collections.unmodifiableList(sources);

@@ -195,6 +195,11 @@ public final class EngineRig {
         return null;
     }
 
+    long answeredMs(Place place) {
+        for (SourceConfig c : views) if (c.place == place) return engine.answeredMs(c.id);
+        return 0;
+    }
+
     public Alert alert() {
         return engine.alert();
     }

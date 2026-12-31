@@ -310,6 +310,8 @@ public final class Engine {
         long lookRunMs;
         long keepMs = Tracker.KEEP_MS;
         long answeredMs;
+        /** A copy of it for every thread, set when the marks of that answer can be read. 0 when nothing is known of this view now. */
+        volatile long toldMs;
         /** Null for a camera whose picture goes to the detector as it is. */
         final WideView wide;
         /** The short way to the same strip; null when there is none. */
@@ -643,6 +645,7 @@ public final class Engine {
     /** Nothing is known any more of what this view has shown. Any thread. */
     private void clear(Slot s) {
         s.scene.clear();
+        s.toldMs = 0;
         if (s.config.measured()) around.clear(s.config.place);
     }
 
@@ -660,6 +663,12 @@ public final class Engine {
     Scene scene(String id) {
         Slot s = find(slots, id);
         return s == null ? new Scene() : s.scene;
+    }
+
+    /** When the last look at this view gave an answer, 0 for never. An unchanged picture that was left out does not count. Any thread. */
+    long answeredMs(String id) {
+        Slot s = find(slots, id);
+        return s == null ? 0 : s.toldMs;
     }
 
     /** The lines of the lane; null for a view where nobody looks for them. */
@@ -1231,7 +1240,10 @@ public final class Engine {
             }
             if (closed || s.gone) return;
             if (frozen) clear(s);
-            else s.scene.fill(s.tracker, placed);
+            else {
+                s.scene.fill(s.tracker, placed);
+                s.toldMs = s.answeredMs;
+            }
             s.watch.result(now);
             used = true;
             listener.onLook(s.config, way, shot.runMs, shot.taken, now);

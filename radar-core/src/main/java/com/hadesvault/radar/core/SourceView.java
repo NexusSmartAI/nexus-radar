@@ -20,18 +20,21 @@ public final class SourceView {
     public final Scene scene;
     /** Has the newest lines of the lane; null when nobody looks for them in this view. */
     public final RoadWatch road;
+    /** When the last look at it gave an answer, on the clock of the engine; 0 for never. */
+    public final long answeredMs;
 
     SourceView(SourceConfig config, SourceState state, StallWatch.State flow, Banner banner, Scene scene) {
-        this(config, state, flow, banner, scene, null);
+        this(config, state, flow, banner, scene, null, 0);
     }
 
-    SourceView(SourceConfig config, SourceState state, StallWatch.State flow, Banner banner, Scene scene, RoadWatch road) {
+    SourceView(SourceConfig config, SourceState state, StallWatch.State flow, Banner banner, Scene scene, RoadWatch road, long answeredMs) {
         this.config = config;
         this.state = state;
         this.flow = flow;
         this.banner = banner;
         this.scene = scene;
         this.road = road;
+        this.answeredMs = answeredMs;
     }
 
     public boolean live() {

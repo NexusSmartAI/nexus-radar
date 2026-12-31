@@ -728,6 +728,7 @@ public final class Around implements Places {
         t.exact = b.fits && t.ageMs <= CARRY_MS && at[0] * at[0] + at[1] * at[1] <= EXACT * EXACT && aside < EXACT_ASIDE * EXACT_ASIDE
                 && along < EXACT_ALONG * EXACT_ALONG;
         double speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+        t.speed = b.ground && b.hits > 1 && !b.held ? (float) speed : Float.NaN;
         t.heading = b.across ? b.vx < 0 ? -90 : 90 : b.ground && b.hits > 1 && speed > HEADS && speed > Math.sqrt(b.p[15])
                 ? (float) Math.toDegrees(Math.atan2(c * b.vx - s * b.vy, s * b.vx + c * b.vy)) : Float.NaN;
     }
