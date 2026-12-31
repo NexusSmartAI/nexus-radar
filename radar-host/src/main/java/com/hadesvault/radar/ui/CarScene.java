@@ -27,7 +27,7 @@ public final class CarScene extends View {
 
     public CarScene(Context c) {
         super(c);
-        painter = new CarPainter(c, false);
+        painter = CarPainter.once(c);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 

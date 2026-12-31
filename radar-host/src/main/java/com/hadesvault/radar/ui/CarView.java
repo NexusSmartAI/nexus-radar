@@ -30,6 +30,7 @@ final class CarView extends View {
     CarView(Context c) {
         super(c);
         painter = new CarPainter(c, false);
+        painter.theme(Skin.now().name());
         setContentDescription(c.getText(R.string.car_picture));
     }
 
