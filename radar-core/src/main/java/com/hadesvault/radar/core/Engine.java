@@ -256,7 +256,7 @@ public final class Engine {
             try {
                 return map.fill(frame, rgb);
             } catch (RuntimeException e) {
-                map.close();
+                map.failed();
                 listener.onFault("direct", e);
                 return false;
             }

@@ -13,8 +13,8 @@ import java.util.Arrays;
  * what the strip shows is read, and only its points get a colour. It saves about half of the time. For pictures of twice the
  * size that WideView reads, as those of the first player are; each brightness is the middle of four points there too.
  *
- * <p>The first strip is compared with that of the usual way. When they differ, or anything goes wrong, this way is closed for
- * good. For one view; one thread at a time.
+ * <p>The first strip is compared with that of the usual way. When they differ, this way is closed for good; else only when it
+ * goes wrong again and again, because a decoder can fail once and work again. For one view; one thread at a time.
  */
 public final class DirectMap {
     private static final int FROM_W = WideView.FROM_W, FROM_H = WideView.FROM_H, W = WideView.W, H = WideView.H;
@@ -27,9 +27,13 @@ public final class DirectMap {
     /** Bytes from one colour value to the next: planes of their own, or U and V in turns. */
     private static final int MOST_STEP = 2;
 
+    /** So many faults in a row close it. */
+    private static final int MOST_FAULTS = 3;
+
     private final WideView view;
     private boolean checked;
     private boolean off;
+    private int faults;
     /** Which part of each row of the half-size picture the strip needs; from FROM_W on: nothing. Null before the first picture. */
     private int[] from, to;
     /** Brightness and colours of the picture in half its size. */
@@ -43,6 +47,11 @@ public final class DirectMap {
         this.view = view;
     }
 
+    /** {@link #fill} has thrown. */
+    public void failed() {
+        if (++faults >= MOST_FAULTS) close();
+    }
+
     /** It is not used again. */
     public void close() {
         off = true;
@@ -53,7 +62,7 @@ public final class DirectMap {
     /**
      * @param strip gets nearly the same as from {@link WideView#fill}
      * @return false when it cannot do it for this picture; then the usual way must be taken, and what is in the strip does not count
-     * @throws RuntimeException when it went wrong; then call {@link #close} and take the usual way
+     * @throws RuntimeException when it went wrong; then call {@link #failed} and take the usual way
      */
     public boolean fill(RawFrame frame, byte[] strip) {
         if (off || frame.width() != 2 * FROM_W || frame.height() != 2 * FROM_H) return false;
@@ -65,6 +74,7 @@ public final class DirectMap {
         write(strip);
         if (!checked) check(frame, strip);
         checked = true;
+        faults = 0;
         return true;
     }
 
@@ -169,6 +179,8 @@ public final class DirectMap {
         }
         long sum = 0;
         for (int s : squares) sum += Math.abs(s);
-        if (sum > (long) MOST_DIFFERENT * usual.length) throw new IllegalStateException("another strip: " + sum / usual.length);
+        if (sum <= (long) MOST_DIFFERENT * usual.length) return;
+        close();
+        throw new IllegalStateException("another strip: " + sum / usual.length);
     }
 }

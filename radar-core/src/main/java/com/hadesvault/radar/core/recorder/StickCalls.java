@@ -53,11 +53,12 @@ final class StickCalls implements RecorderLoop.Sticks {
     }
 
     private long end() {
-        waits = false;
         long took = time.now() - beganMs;
         // The player has slept meanwhile: that must be seen as a sleep, not as a slow stick.
-        if (took <= 0 || time.asleep() - sleptMs > 1000) return 0;
-        done.waited(took);
+        if (took <= 0 || time.asleep() - sleptMs > 1000) took = 0;
+        else done.waited(took);
+        // Last, or the one who watches could take this thread for one that hangs in the decoder before its sign of life has moved.
+        waits = false;
         return took;
     }
 
