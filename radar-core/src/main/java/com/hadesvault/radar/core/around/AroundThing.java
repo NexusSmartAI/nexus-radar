@@ -36,6 +36,8 @@ public final class AroundThing {
     public Way way;
     /** Its place is good enough to be drawn there. Else only the direction and a rough "near" or "far" are known. */
     public boolean exact;
+    /** The usual error of its place in metres, aside and along, in steps of half a metre so that a drawing stays calm. */
+    public float errorAside, errorAlong;
     /** It can be in the own lane. True for all that is there, and in doubt. */
     public boolean ownPossible;
     /** Seen twice, or near and sure: only then an alert may be about it. */

@@ -127,8 +127,10 @@ public class PlacedTest {
                 String who = "round " + round + " " + a.kind + " " + a.lane;
                 assertTrue(who + " its middle is on the surface", a.x > 0 && a.x < stage.width);
                 assertTrue(who + " can be seen", a.top() < stage.bottom - 1 && a.y + a.down > 1);
+                // Who stands upright has only his feet on the ground; his head may stand before the car.
+                float top = a.figure.upright() ? a.y : a.top();
                 assertFalse(who + " on the own car", Math.abs(a.x - stage.x) < Stage.CAR_WIDE * stage.metre + a.halfW - 1
-                        && a.top() < stage.y + Stage.CAR_LONG * stage.metre - 1 && a.y + a.down > stage.y - Stage.CAR_LONG * stage.metre + 1);
+                        && top < stage.y + Stage.CAR_LONG * stage.metre - 1 && a.y + a.down > stage.y - Stage.CAR_LONG * stage.metre + 1);
                 for (int k = 0; k < i; k++) {
                     Things.Thing b = p.all[k];
                     // At the edges they may touch.
@@ -227,6 +229,65 @@ public class PlacedTest {
         m.stands = false;
         draw();
         assertEquals("wrong too often while the own car drives", 0, of(t).turn);
+    }
+
+    /** One that perhaps comes towards us must not seem to drive our way. The plain form has no front. */
+    @Test
+    public void whatPerhapsComesTowardsUsHasNoFront() {
+        AroundThing car = m.add(Kind.CAR, 3.4, 9, Lane.RIGHT);
+        AroundThing lorry = m.add(Kind.TRUCK, 3.6, -7, Lane.RIGHT);
+        AroundThing cycle = m.add(Kind.MOTORCYCLE, -2.4, 4, Lane.LEFT);
+        AroundThing person = m.add(Kind.PERSON, -5, 4, Lane.ROADSIDE);
+        for (AroundThing t : m.all) t.way = Way.ONCOMING;
+        draw();
+        assertEquals("the own car stands: sure enough", Figure.CAR, of(car).figure);
+        m.stands = false;
+        draw();
+        assertEquals(Figure.VEHICLE, of(car).figure);
+        assertEquals(Figure.LONG_VEHICLE, of(lorry).figure);
+        assertEquals(Figure.SMALL_VEHICLE, of(cycle).figure);
+        assertEquals("walks as he likes", Figure.PERSON, of(person).figure);
+        car.way = Way.SAME;
+        draw();
+        assertEquals(Figure.CAR, of(car).figure);
+    }
+
+    /** Not his head: the distance is read at the steps on the ground. */
+    @Test
+    public void whoStandsUprightHasHisFeetAtTheTrueDistance() {
+        for (Stage.Scale scale : Stage.Scale.values()) {
+            stage = new Stage(520, 392, 18, true, scale);
+            for (Kind k : new Kind[]{Kind.PERSON, Kind.DOG, Kind.COW}) {
+                for (double y : new double[]{4.2, -4.2, -3.4}) {
+                    if (y > 0 && scale == Stage.Scale.BACK) continue;
+                    m.all.clear();
+                    AroundThing t = m.add(k, 0.3, y, Lane.OWN);
+                    draw();
+                    assertEquals(scale + " " + k + " " + y, -y, y(of(t)), 0.12f);
+                }
+            }
+        }
+    }
+
+    /** The patch is as wide as the doubt, never narrower than the usual error of any place. */
+    @Test
+    public void thePatchShowsTheRealDoubt() {
+        AroundThing t = m.add(Kind.CAR, 0, 6, Lane.OWN);
+        t.exact = false;
+        draw();
+        assertTrue(of(t).patchX - of(t).halfW > 0.69f * stage.metre && of(t).patchY - of(t).down > 0.69f * stage.metre);
+        t.errorAside = 1.5f;
+        t.errorAlong = 2.5f;
+        now += 50;
+        draw();
+        assertTrue("not with a jump", things.moving && of(t).patchY - of(t).down < 2 * stage.metre);
+        for (int i = 0; i < 60; i++) {
+            now += 100;
+            draw();
+        }
+        assertEquals(1.5f, (of(t).patchX - of(t).halfW) / stage.metre, 0.05f);
+        assertEquals(2.5f, (of(t).patchY - of(t).down) / stage.metre, 0.05f);
+        assertFalse(things.moving);
     }
 
     /** A trail says "this moves", so it must be proved. */

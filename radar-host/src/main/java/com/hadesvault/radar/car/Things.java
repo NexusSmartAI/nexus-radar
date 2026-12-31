@@ -54,6 +54,9 @@ class Things {
         /** Its place is rough: half the sides of the ground where it can be. */
         boolean soft;
         float patchX, patchY;
+        /** It had one in the last drawing, on that surface. */
+        boolean patched;
+        Stage patchStage;
         /** Since when nobody knows whether it is in the own lane, and that this is worth to be shown. */
         long unclearMs = NEVER;
         boolean doubt;

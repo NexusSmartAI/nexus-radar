@@ -683,6 +683,8 @@ public final class Around implements Places {
             v = v * 31 + one.lane.ordinal() * 8 + one.way.ordinal();
             v = v * 31 + Math.round(one.along * 10) + (one.across ? one.heading < 0 ? 2000 : 4000 : 0);
             v = v * 31 + (one.exact ? 1 : 0) + (stands && one.way == Way.ONCOMING ? 1000 : 0) + 2 * Math.round(one.strength() * 16);
+            // How wide the ground is on which it can be, which only a rough place has.
+            if (!one.exact) v = v * 31 + Math.round(Math.min(one.errorAside, 8) * 2) * 32 + Math.round(Math.min(one.errorAlong, 8) * 2);
             v = v * 1009 + Math.round(one.aside * 20);
             v = v * 1009 + Math.round(one.y * 20);
             // Without the order: a record can move in the list.
@@ -732,6 +734,8 @@ public final class Around implements Places {
         double along = b.p[5] + b.p[15] * dt * dt;
         t.exact = b.fits && t.ageMs <= CARRY_MS && at[0] * at[0] + at[1] * at[1] <= EXACT * EXACT && aside < EXACT_ASIDE * EXACT_ASIDE
                 && along < EXACT_ALONG * EXACT_ALONG;
+        t.errorAside = (float) Math.ceil(2 * Math.sqrt(aside)) / 2;
+        t.errorAlong = (float) Math.ceil(2 * Math.sqrt(along)) / 2;
         double speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
         t.speed = b.ground && b.hits > 1 && !b.held ? (float) speed : Float.NaN;
         t.heading = b.across ? b.vx < 0 ? -90 : 90 : b.ground && b.hits > 1 && speed > HEADS && speed > Math.sqrt(b.p[15])

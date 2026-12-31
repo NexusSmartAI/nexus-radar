@@ -51,8 +51,11 @@ final class Placed extends Things {
     private static final float TOUCH_ASIDE = 0.78f;
     /** A figure with little room is moved so far at most, in metres, and by such a share of its distance. */
     private static final float MOVES = 0.8f, MOVES_MORE = 0.2f;
-    /** Around a thing at a rough place, in metres: aside and along; from the box in a picture alone; and over the next lane too. */
-    private static final float ROUGH_ASIDE = 0.45f, ROUGH_ALONG = 0.8f, GUESS = 1.2f, BOTH_LANES = 1.6f;
+    /**
+     * Around a thing at a rough place, in metres: its usual error, but at least and at most so much. From the box in a picture alone;
+     * and over the next lane too.
+     */
+    private static final float ROUGH_LEAST = 0.7f, ROUGH_MOST = 3, GUESS = 1.2f, BOTH_LANES = 1.6f;
     /** Where a mark without a place in metres is put: right at the car, and far away. Metres from the car. */
     private static final float ROUGH_NEAR = 0.6f, ROUGH_FAR = 8;
 
@@ -153,6 +156,7 @@ final class Placed extends Things {
         o.lane = Lane.UNCLEAR;
         o.way = Way.UNKNOWN;
         o.exact = o.across = o.confirmed = false;
+        o.errorAside = o.errorAlong = GUESS;
         o.speed = Float.NaN;
         o.state = AroundThing.State.SEEN;
         o.ageMs = 0;
@@ -179,21 +183,24 @@ final class Placed extends Things {
             t.x = Float.NaN;
             t.tone = Float.NaN;
             t.unclearMs = Thing.NEVER;
+            t.patched = false;
         }
         t.seen = true;
         t.kind = o.kind;
         t.level = level;
         t.place = side;
         // A long van can be a small bus: only its length is known then.
-        t.figure = Figure.of(o.kind == Kind.VAN && o.along > LONG ? Kind.VEHICLE : o.kind, o.along);
         t.lane = lane(o);
         t.carried = o.state == AroundThing.State.CARRIED && level == AlertLevel.NONE;
         t.strength = o.strength();
         t.soft = !o.exact && !t.carried;
         t.calm = o.calm && level == AlertLevel.NONE;
         // While the own car drives, who comes towards us is wrong more often than right, so nobody is told so.
-        boolean oncoming = o.way == Way.ONCOMING && o.confirmed;
-        t.turn = o.across && o.kind.rolls() ? o.heading < 0 ? 270 : 90 : ways && oncoming && !drives ? 180 : 0;
+        boolean oncoming = o.way == Way.ONCOMING && o.kind.rolls();
+        t.turn = o.across && o.kind.rolls() ? o.heading < 0 ? 270 : 90 : ways && oncoming && o.confirmed && !drives ? 180 : 0;
+        // Nor may it seem to drive our way: the plain form has no front.
+        boolean plain = oncoming && t.turn == 0 || o.kind == Kind.VAN && o.along > LONG;
+        t.figure = Figure.of(plain ? Kind.VEHICLE : o.kind, o.along);
         boolean known = o.confirmed && (t.turn != 0 || ways && o.way == Way.SAME);
         t.speed = known && !o.calm && o.exact && !t.carried && o.kind.rolls() && o.speed > 0 ? o.speed : 0;
         t.hides = o.exact && !t.carried && (o.along > LONG && o.kind.group == Kind.Group.VEHICLE || o.kind == Kind.VAN
@@ -205,7 +212,7 @@ final class Placed extends Things {
         float gapX = Math.max(0, Math.abs(o.aside) - SIDE - o.wide / 2);
         float gapY = Math.max(0, Math.abs(o.y) - END - o.along / 2);
         t.away = (float) Math.sqrt(gapX * gapX + gapY * gapY);
-        size(t, s, place != null);
+        size(t, o, s);
         aim(t, o, s, gapY);
         return kept;
     }
@@ -237,7 +244,7 @@ final class Placed extends Things {
     }
 
     /** The ground that the figure takes, always true to scale. */
-    private static void size(Thing t, Stage s, boolean guessed) {
+    private void size(Thing t, AroundThing o, Stage s) {
         float scale = t.figure.scale(s.metre, Figure.Look.of(t.level));
         float w = t.figure.halfWidth * scale;
         float h = t.figure.halfLength * scale;
@@ -246,15 +253,29 @@ final class Placed extends Things {
         t.down = across ? w : h;
         // Who stands upright reaches up from his place; his head may cover what is behind him.
         t.up = t.figure.upright() ? -0.6f * t.figure.outline.bounds()[1] * scale : t.down;
-        float aside = t.doubt ? BOTH_LANES : guessed ? GUESS : ROUGH_ASIDE;
-        t.patchX = t.halfW + aside * s.metre;
-        t.patchY = t.down + (guessed ? GUESS : ROUGH_ALONG) * s.metre;
+        float aside = t.halfW + Math.max(clamp(o.errorAside, ROUGH_LEAST, ROUGH_MOST), t.doubt ? BOTH_LANES : 0) * s.metre;
+        float along = t.down + clamp(o.errorAlong, ROUGH_LEAST, ROUGH_MOST) * s.metre;
+        // One that grows with a jump would look like news.
+        boolean slow = t.patched && s == t.patchStage;
+        t.patchX = grown(slow ? t.patchX : aside, aside);
+        t.patchY = grown(slow ? t.patchY : along, along);
+        t.patched = t.soft || t.doubt;
+        t.patchStage = s;
     }
 
-    /** Along the road the near end counts, because it is what one must not touch. Aside its middle, which says the lane. */
+    private float grown(float from, float to) {
+        if (Math.abs(to - from) < 1) return to;
+        fades = true;
+        return from + (to - from) * fadePart;
+    }
+
+    /**
+     * Along the road the near end counts, because it is what one must not touch. Aside its middle, which says the lane. Who stands
+     * upright has his feet at his place, however tall his figure is.
+     */
     private static void aim(Thing t, AroundThing o, Stage s, float gapY) {
         t.outward = o.y < 0 ? 1 : -1;
-        float near = o.y < 0 ? t.up : t.down;
+        float near = t.figure.upright() ? o.along / 2 * s.metre : o.y < 0 ? t.up : t.down;
         float beside = END * s.metre + near;
         float border = END + o.along / 2;
         float along = Math.abs(o.y);
@@ -349,7 +370,9 @@ final class Placed extends Things {
             if (gone(t, y, s)) return false;
             for (int k = 0; k < 5; k++) {
                 float x = clamp(t.toX + (k + 1) / 2 * (k % 2 == 0 ? nudge : -nudge), Math.min(t.least, t.toX), Math.max(t.most, t.toX));
-                if (Math.abs(x - s.x) < t.halfW + Stage.CAR_WIDE * s.metre && y - t.up < s.y + END * s.metre && y + t.down > s.y - END * s.metre
+                // Behind the car the head of a person may stand before it, but not his feet.
+                float top = t.figure.upright() ? 0 : t.up;
+                if (Math.abs(x - s.x) < t.halfW + Stage.CAR_WIDE * s.metre && y - top < s.y + END * s.metre && y + t.down > s.y - END * s.metre
                         || hit(t, x, y, n)) continue;
                 t.toX = x;
                 t.toY = y;
