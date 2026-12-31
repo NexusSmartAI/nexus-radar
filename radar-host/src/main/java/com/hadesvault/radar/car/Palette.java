@@ -26,8 +26,11 @@ final class Palette {
     static final int COAT = 0xFFD8D3C8;
     static final int COAT_DARK = 0xFFA39C8E;
     static final int ARROW = 0xFFF1F5F8;
-    /** How bright a figure is: in the next lane, farther aside, and at the least. In the own lane it is 1. */
-    static final float NEXT_LANE = 0.74f, ASIDE = 0.58f, UNSURE = 0.88f, PALEST = 0.4f, ARROW_PALEST = 0.7f;
+    /**
+     * How bright a figure is: in the next lane, farther aside, and at the least. In the own lane it is 1. Unsure is as bright as
+     * the next lane, because a thing often changes between both.
+     */
+    static final float NEXT_LANE = 0.8f, ASIDE = 0.55f, UNSURE = 0.8f, PALEST = 0.4f, ARROW_PALEST = 0.7f;
     /**
      * For the symbols on a small surface: from their light alone a blue-grey, like that of the figures. In their own colours an
      * orange bus or a red motorcycle would look like an alert. Four rows for red, green, blue and alpha, as Android wants it.

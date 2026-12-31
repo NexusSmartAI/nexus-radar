@@ -287,4 +287,96 @@ public class PlacedTest {
         draw();
         assertEquals(Lane.RIGHT, of(ahead).lane);
     }
+
+    /** What stands only seems to move, because each look puts it a little elsewhere. */
+    @Test
+    public void whatStandsIsMovedSlowlyButNotWithAnAlert() {
+        AroundThing t = m.add(Kind.CAR, 0, 9, Lane.OWN);
+        float[] way = new float[3];
+        for (int i = 0; i < 3; i++) {
+            t.calm = i > 0;
+            t.y = 9;
+            if (i == 2) m.mark(Place.FRONT, t, 5, AlertLevel.WARNING);
+            now += 5000;
+            draw();
+            now += 5000;
+            draw();
+            float from = of(t).y;
+            t.y = 7;
+            now += 120;
+            draw();
+            way[i] = (of(t).y - from) / (of(t).toY - from);
+        }
+        assertEquals(0.63f, way[0], 0.02f);
+        assertEquals(0.16f, way[1], 0.02f);
+        assertEquals("an alert is where it is", way[0], way[2], 0.02f);
+    }
+
+    @Test
+    public void theBrightnessChangesSlowlyAndAnAlertIsBrightAtOnce() {
+        AroundThing t = m.add(Kind.CAR, 3.4, 6, Lane.RIGHT);
+        draw();
+        float from = of(t).tone;
+        t.lane = Lane.FAR_RIGHT;
+        now += 100;
+        draw();
+        float on = of(t).tone;
+        assertTrue(from + " " + on, on < from && on > from - 0.1f);
+        assertTrue("so it is drawn again", things.moving);
+        for (int i = 0; i < 30; i++) {
+            now += 100;
+            draw();
+        }
+        assertTrue(of(t).tone < 0.6f);
+        assertFalse(things.moving);
+        m.mark(Place.RIGHT, t, 5, AlertLevel.WARNING);
+        now += 20;
+        draw();
+        assertEquals(1, of(t).tone, 0);
+    }
+
+    /** A box alone never says that something stands across, and neither does a sideways speed for a moment. */
+    @Test
+    public void onlyWhatDrivesAcrossIsTurnedAndToItsSide() {
+        AroundThing t = m.add(Kind.CAR, 0, 9, Lane.OWN);
+        t.way = Way.CROSSING;
+        draw();
+        assertEquals(0, of(t).turn, 0);
+        t.across = true;
+        t.heading = 90;
+        draw();
+        assertEquals("to the right", 90, of(t).turn, 0);
+        float wide = of(t).halfW;
+        assertTrue(wide > of(t).halfH);
+        t.heading = -90;
+        draw();
+        assertEquals("to the left", 270, of(t).turn, 0);
+        assertEquals(wide, of(t).halfW, 0.01f);
+    }
+
+    @Test
+    public void aLongVehicleWithoutANameIsDrawnAsABus() {
+        AroundThing t = m.add(Kind.VEHICLE, -3.4, 0, Lane.LEFT);
+        draw();
+        assertEquals(Figure.VEHICLE, of(t).figure);
+        float before = of(t).halfH;
+        t.wide = 2.5f;
+        t.along = 11;
+        draw();
+        assertEquals(Figure.BUS, of(t).figure);
+        assertTrue("longer, as far as there is room", of(t).halfH > before);
+    }
+
+    @Test
+    public void aWordStandsOnlyWhereItSaysMoreThanTheFigure() {
+        AroundThing car = m.add(Kind.CAR, -2.2, 0, Lane.LEFT);
+        AroundThing vehicle = m.add(Kind.VEHICLE, 2.2, 0, Lane.RIGHT);
+        AroundThing person = m.add(Kind.PERSON, 0, 3, Lane.OWN);
+        draw();
+        assertFalse(of(car).named || of(vehicle).named);
+        assertTrue(of(person).named);
+        m.mark(Place.LEFT, car, 5, AlertLevel.WARNING);
+        draw();
+        assertTrue("with an alert always", of(car).named);
+    }
 }

@@ -25,7 +25,14 @@ final class Placed extends Things {
     private static final float END = 2.1f, SIDE = 0.85f;
     /** Two things change their order in the list only when the difference is bigger, in metres. */
     private static final float ORDER = 0.5f;
-    private static final float FOLLOW_MS = 120;
+    /** So slowly a figure follows its thing. One that stands only seems to move, because the next look puts it a little elsewhere. */
+    private static final float FOLLOW_MS = 120, CALM_MS = 700;
+    /** So slowly it gets brighter or paler: a jam of figures that blink says nothing. */
+    private static final float FADE_MS = 500;
+    /** An unclear lane is worth a sign after so long, and only while the car drives: in a queue it helps nobody. */
+    private static final long DOUBT_MS = 1000;
+    /** Longer than any car, in metres. */
+    private static final float LONG = 6;
     /** So much smaller than true to scale is a figure at most; and it is never smaller than so many units. */
     private static final float SMALLEST = 0.55f, SMALLER = 0.7f, LEAST = 82;
     /** Metres from the own car up to which a word says what it is. */
@@ -42,6 +49,9 @@ final class Placed extends Things {
     private final AroundThing[] found = new AroundThing[Around.MAX];
     private final AlertLevel[] levels = new AlertLevel[Around.MAX];
     private final AroundThing rough = new AroundThing();
+    /** Of the way that is left: how much a figure goes in this drawing, one that stands, and its brightness. */
+    private float part, calmPart, fadePart;
+    private boolean drives, fades;
 
     Placed() {
         super(MOST);
@@ -50,14 +60,18 @@ final class Placed extends Things {
 
     @Override
     void update(CarState state, Stage s, long now) {
-        float part = 1 - (float) Math.exp(-Math.max(0, now - lastMs) / FOLLOW_MS);
+        part = part(now, FOLLOW_MS);
+        calmPart = part(now, CALM_MS);
+        fadePart = part(now, FADE_MS);
+        drives = !state.places.stands(now);
         lastMs = now;
         boolean anew = s != last;
         last = s;
         for (int i = 0; i < count; i++) all[i].seen = false;
         for (int i = 0; i < more.length; i++) more[i] = 0;
         copy(state);
-        boolean arrows = state.places.traffic() != Traffic.UNKNOWN && state.places.stands(now);
+        fades = false;
+        boolean arrows = state.places.traffic() != Traffic.UNKNOWN && !drives;
         int n = state.placed() ? state.places.read(now, found) : 0;
         for (int i = 0; i < n; i++) levels[i] = AlertLevel.NONE;
         int kept = count;
@@ -81,9 +95,13 @@ final class Placed extends Things {
         nearestFirst();
         inwards(s);
         outwards(s);
-        moving = false;
-        for (int i = 0; i < count; i++) follow(all[i], s, part, anew);
+        moving = fades;
+        for (int i = 0; i < count; i++) follow(all[i], s, anew);
         signs(state, s);
+    }
+
+    private float part(long now, float slow) {
+        return 1 - (float) Math.exp(-Math.max(0, now - lastMs) / slow);
     }
 
     /** @return whether a thing with a place has this mark; then it gets its level */
@@ -146,27 +164,41 @@ final class Placed extends Things {
             t.turn = 0;
             t.x = Float.NaN;
             t.away = Float.NaN;
+            t.tone = Float.NaN;
+            t.unclearMs = Thing.NEVER;
         }
         t.seen = true;
         t.kind = o.kind;
         t.level = level;
-        t.figure = Figure.of(o.kind);
+        // A long one without a name looks like a bus, not like a car.
+        t.figure = o.kind == Kind.VEHICLE && o.along > LONG ? Figure.BUS : Figure.of(o.kind);
         t.place = side(o.aside, o.y);
         t.lane = lane(o);
         t.soft = !o.exact;
+        t.calm = o.calm && level == AlertLevel.NONE;
         boolean oncoming = o.way == Way.ONCOMING && o.confirmed;
         // Behind the car it has passed.
         t.arrow = arrows && oncoming && o.y > 0 && o.state == AroundThing.State.SEEN;
-        t.turn = o.way == Way.CROSSING || o.across && o.kind.rolls() ? 90 : arrows && oncoming ? 180 : 0;
-        t.tone = level != AlertLevel.NONE ? 1 : Math.max(Palette.PALEST, tone(t.lane) * o.strength());
+        t.turn = o.across && o.kind.rolls() ? o.heading < 0 ? 270 : 90 : arrows && oncoming ? 180 : 0;
+        fade(t, level != AlertLevel.NONE ? 1 : Math.max(Palette.PALEST, tone(t.lane) * o.strength()));
+        if (t.lane != Lane.UNCLEAR || o.y <= END || !drives) t.unclearMs = Thing.NEVER;
+        else if (t.unclearMs == Thing.NEVER) t.unclearMs = lastMs;
+        t.doubt = t.unclearMs != Thing.NEVER && lastMs - t.unclearMs >= DOUBT_MS;
         float gapX = Math.max(0, Math.abs(o.aside) - SIDE - o.wide / 2);
         float gapY = Math.max(0, Math.abs(o.y) - END - o.along / 2);
         float away = (float) Math.sqrt(gapX * gapX + gapY * gapY);
         t.away = away;
-        t.named = level != AlertLevel.NONE || away < (t.named ? NAMED_BEFORE : NAMED);
+        // That there is a car or some vehicle shows its figure. A word at each one in a queue hides what matters.
+        t.named = level != AlertLevel.NONE || !o.kind.plain() && o.kind != Kind.CAR && away < (t.named ? NAMED_BEFORE : NAMED);
         size(t, o, s, gapY);
         aim(t, o, s, gapY);
         return kept;
+    }
+
+    /** Slowly, but an alert is bright at once. */
+    private void fade(Thing t, float to) {
+        t.tone = t.level != AlertLevel.NONE || Float.isNaN(t.tone) || Math.abs(to - t.tone) < 0.02f ? to : t.tone + (to - t.tone) * fadePart;
+        fades |= t.tone != to;
     }
 
     /** Before the car it is worse to show something wrongly beside the own lane than to say that it is not sure. */
@@ -203,7 +235,7 @@ final class Placed extends Things {
         float exact = Math.min(o.along / (2 * h), o.wide / (2 * w)) * Press.METRE;
         float pressed = (s.along.units(gapY + o.along) - s.along.units(gapY)) / (o.along * Press.METRE);
         t.scale = Math.max(exact * Math.max(SMALLEST, Math.min(1, pressed)), LEAST * Figure.size(t.kind) / (2 * Math.max(w, h)));
-        boolean across = t.turn == 90;
+        boolean across = t.turn == 90 || t.turn == 270;
         t.halfW = (across ? h : w) * t.scale + PAD;
         t.halfH = (across ? w : h) * t.scale + PAD;
         if (t.arrow) t.halfH += arrow(s) / 2;
@@ -350,12 +382,13 @@ final class Placed extends Things {
     }
 
     /** Smoothly to its place. The places go on between two looks, so a drawing is needed as long as one of them moves. */
-    private void follow(Thing t, Stage s, float part, boolean anew) {
+    private void follow(Thing t, Stage s, boolean anew) {
         float x = t.toX;
         float y = t.toY;
         if (!anew && !Float.isNaN(t.x) && Math.hypot(x - t.x, y - t.y) * s.unit >= 1) {
-            x = t.x + (x - t.x) * part;
-            y = t.y + (y - t.y) * part;
+            float on = t.calm ? calmPart : part;
+            x = t.x + (x - t.x) * on;
+            y = t.y + (y - t.y) * on;
             moving = true;
         }
         t.x = x;

@@ -165,12 +165,22 @@ public class CarDrawingTest {
     }
 
     private static Notes draw(int w, int h, CarState state) {
+        return draw(w, h, state, 0);
+    }
+
+    /** What is drawn when it has been like this for so long. */
+    private static Notes after(long ms, int w, int h, Metres m) {
+        return draw(w, h, m.state(), ms);
+    }
+
+    private static Notes draw(int w, int h, CarState state, long ms) {
         Notes n = new Notes();
         n.width = w;
         n.height = h;
         Stage stage = new Stage(w, h, 18, true, state.places != null);
         Things things = state.places != null ? new Placed() : new Things();
         things.update(state, stage, 0);
+        if (ms > 0) things.update(state, stage, ms);
         CarDrawing d = new CarDrawing(TEXTS);
         d.ground(n, stage, state);
         d.live(n, stage, state, things);
@@ -413,11 +423,17 @@ public class CarDrawingTest {
     @Test
     public void anUnclearLaneHasAQuestionMark() {
         Metres m = new Metres();
+        m.stands = false;
         m.add(Kind.CAR, 0, 8, Lane.OWN);
         assertFalse(draw(540, 423, m.state()).texts.contains("?"));
         m.add(Kind.MOTORCYCLE, 1.9, 6, Lane.UNCLEAR);
-        assertEquals(1, Collections.frequency(draw(540, 423, m.state()).texts, "?"));
-        assertEquals(1, Collections.frequency(draw(256, 487, m.state()).texts, "?"));
+        assertFalse("only when it stays unclear", draw(540, 423, m.state()).texts.contains("?"));
+        for (int[] z : new int[][]{{540, 423}, {256, 487}}) {
+            assertEquals(1, Collections.frequency(after(1500, z[0], z[1], m).texts, "?"));
+            m.stands = true;
+            assertFalse("in a queue it helps nobody", after(1500, z[0], z[1], m).texts.contains("?"));
+            m.stands = false;
+        }
     }
 
     @Test

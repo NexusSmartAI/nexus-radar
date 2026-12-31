@@ -9,7 +9,6 @@ import static com.hadesvault.radar.car.Palette.*;
 import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.Watch;
-import com.hadesvault.radar.core.around.Lane;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.core.source.Place;
 
@@ -189,7 +188,7 @@ final class CarDrawing {
 
     void live(Pen p, Stage s, CarState state, Things things) {
         p.push(s.x, s.y, s.unit, 0);
-        for (int i = 0; i < things.count; i++) if (things.all[i].lane == Lane.UNCLEAR) doubt(p, s, things.all[i]);
+        for (int i = 0; i < things.count; i++) if (things.all[i].doubt) doubt(p, s, things.all[i]);
         // The most urgent last, so that nothing covers it.
         for (AlertLevel level : LEVELS) {
             for (int i = 0; i < things.count; i++) {
