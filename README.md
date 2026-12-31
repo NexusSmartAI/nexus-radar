@@ -116,7 +116,7 @@ warning: opening a camera beside a 360 app can stop its picture, also while you 
 **The set-up of another recorder** asks how the picture is divided, which side each part shows, and whether left and right are swapped. One to four views in one video work, and one video for each camera.
 Radar marks what it has found, but you decide. A side without a view is not watched. [All steps](docs/GUIDE.md#set-up).
 
-Radar cannot look at all views at once. The most important one comes first: the rear while reversing, the front on an open road, the sides in heavy traffic. With the recorder that Radar knows none is
+Radar cannot look at all views at once. The most important one comes first: the rear while reversing, the front above about 20 km/h, all sides in slow traffic. With the recorder that Radar knows none is
 left out for long. Elsewhere a slow player leaves out the sides that matter least at the moment; they are shown as not watched.
 
 ## What it does not do

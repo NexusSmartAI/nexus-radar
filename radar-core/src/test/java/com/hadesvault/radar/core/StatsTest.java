@@ -68,16 +68,16 @@ public class StatsTest {
         s.times("a", -1, 40, -1, 25, 660);
         s.unwatched("a", 2600);
         s.lost();
-        s.situation(Situation.NORMAL, 40_000);
+        s.situation(Situation.FAST, 40_000);
         s.situation(Situation.REVERSING, 250);
-        s.situation(Situation.HEAVY_TRAFFIC, 19_750);
+        s.situation(Situation.ALL_ROUND, 19_750);
         s.decoder(0);
         s.decoder(4);
         s.decoder(1);
         String line = s.line(0, 60_000, new Stats.Usage());
         assertTrue(line, line.contains("\"look_age_ms\":[110,110],\"gap_ms\":[660,660],\"unwatched_s\":3}"));
         assertTrue(line, line.contains("\"wait_ms\":[60,80],\"idle_ms\":[15,15],\"after_ms\":[25,30],\"lost\":1}"));
-        assertTrue(line, line.contains("},\"situation_s\":{\"normal\":40,\"heavy_traffic\":20},\"decoder_waiting\":[1,4],"));
+        assertTrue(line, line.contains("},\"situation_s\":{\"fast\":40,\"all_round\":20},\"decoder_waiting\":[1,4],"));
         line = s.line(0, 120_000, new Stats.Usage());
         assertFalse("a new minute", line.contains("situation_s") || line.contains("lost") || line.contains("decoder_waiting"));
     }

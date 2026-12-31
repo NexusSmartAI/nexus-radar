@@ -17,9 +17,11 @@ import java.util.List;
 final class WayTrial {
     /** Counted looks before the other way has its turn, and turns of each. */
     static final int BLOCK = 5, ROUNDS = 3;
-    private static final int RUNS = BLOCK * ROUNDS;
     /** So much of the time may be left at the most, else the change is not worth it. */
     static final float WORTH = 0.85f;
+    /** For two ways that are nearly the same: a smaller gain is enough, but it takes more turns to see it. */
+    static final int NEAR_ROUNDS = 5;
+    static final float NEAR_WORTH = 0.95f;
     /** A way that needs so much more after one round, or two, is left early. */
     private static final float HOPELESS = 1.3f, NO_GAIN = 1f;
     /** When the known way itself changes so much between two rounds, the player does something else, and it begins again. */
@@ -39,8 +41,8 @@ final class WayTrial {
     private int runs;
     private int restarts;
     private boolean gaveUp;
-    private final int[] bestTimes = new int[RUNS];
-    private final int[] otherTimes = new int[RUNS];
+    private final int[] bestTimes = new int[BLOCK * NEAR_ROUNDS];
+    private final int[] otherTimes = new int[BLOCK * NEAR_ROUNDS];
     private int bestMs;
 
     /** @param now runs already @param others in the order of the test */
@@ -108,8 +110,10 @@ final class WayTrial {
 
     private void judge() {
         float share = share(round * BLOCK);
-        if (round < ROUNDS && share <= (round == 1 ? HOPELESS : NO_GAIN)) return;
-        boolean won = round == ROUNDS && share <= WORTH;
+        boolean near = best.nearly(other);
+        int rounds = near ? NEAR_ROUNDS : ROUNDS;
+        if (round < rounds && share <= (round == 1 ? HOPELESS : NO_GAIN)) return;
+        boolean won = round == rounds && share <= (near ? NEAR_WORTH : WORTH);
         if (proof) {
             // The best one was the first way again here, and the winner the other one.
             if (won) take();
@@ -122,7 +126,7 @@ final class WayTrial {
 
     private void take() {
         best = other;
-        bestMs = middle(otherTimes, 0, RUNS);
+        bestMs = middle(otherTimes, 0, round * BLOCK);
     }
 
     /** The middle one of all pairs: time of the other way as a share of the time of the best one just before it. */

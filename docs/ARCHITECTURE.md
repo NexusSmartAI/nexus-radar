@@ -261,7 +261,7 @@ Fixed `events` about being there: `start_tap`, `start_car`, `start_again` (after
 - `TurnSignal` reads `sys.xy.backcar.lrstatus` with each tick of `Radar`, 0.25 s, only while Radar runs. "0" is rest. On the first player it is "1" for **both** sides: the videos show the lamps blinking on the left as well as
   on the right. So a value means "on" and never a side; nothing is learned and nothing is saved. After 3 minutes without a change it counts as no signal.
 - `Radar.attention()` gives `Attention`: which views are urgent now. The rear while reversing, both sides while the signal is on. It is only a hint for the order of the looks, see `LookPlan`.
-- `SituationWatch` decides between reversing, a normal road, heavy traffic and parked, for the same order. Heavy traffic: slower than 20 km/h for 20 s with vehicles close on at least two sides; it ends above 30 km/h for 10 s. Parked: standing for 60 s, in heavy traffic for 5 minutes. Without a speed it is a normal road. These limits are first values.
+- `SituationWatch` decides between reversing, fast, all around and parked, for the same order. Fast: from 22 km/h on for a second, and until it is slower than 17 km/h; in recorded drives this changed 1.5 times a minute, a plain limit of 20 km/h 1.9 times. Parked: standing for 5 minutes. Without a speed it looks all around.
 - The signal is not drawn: an arrow would need a side.
 
 ### Features: `core/feature`
@@ -328,24 +328,26 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
 - `ModelFile` checks the files in the assets, see [models/README.md](../models/README.md). With `fit=letterbox` the engine gives a picture in its own shape, and the detector fills
   the rest; boxes are always shares of the picture.
 - **Straight pictures** (`WideView`): a view of the player's recorder (`rec:`) is made into a strip of 480x160 with a table: 176 degrees wide, upright things upright. It costs less than half of 416x416 and finds
-  more than twice as many near objects; the numbers are in the [model card](../models/MODEL_CARD.md). Boxes come back as shares of the picture, and boxes on the own car are left out. Other cameras have unknown lenses:
+  more than twice as many near objects; the numbers are in the [model card](../models/MODEL_CARD.md). Boxes come back as shares of the picture, and boxes on the own car are left out. For the size and the forms of memory of the first player `DirectMap` makes the strip straight from the picture of the decoder; its first strip is compared with the usual one, and any fault or difference closes this way for good. Other cameras have unknown lenses:
   their picture goes to the network as it is, in an input of 480x256. Only when all sources are strips the input is 480x160.
-- **Which view when** (`LookPlan`, `Situation`): the situation gives each side its share of all looks. Each view saves up its share with every look, and the one that has saved most goes next, never the same one twice in a row while another waits.
+- **Which view when** (`LookPlan`, `Situation`): the situation gives each side its share of all looks. The view goes next for which the time since its last look, times its share, is the longest. When fast at the most two looks in a row go to other views than the front, while reversing one to others than the rear. A view without a new picture is passed over while another one has one.
 
   | Situation | Front | Left | Right | Rear |
   |---|---|---|---|---|
-  | Reversing | 10 % | 22 % | 18 % | 50 % |
-  | Normal road | 42 % | 25 % | 20 % | 13 % |
-  | Heavy traffic | 18 % | 32 % | 28 % | 22 % |
+  | Reversing | 10 % | 20 % | 20 % | 50 % |
+  | Fast | 48 % | 19 % | 16 % | 17 % |
+  | All around | 27 % | 26 % | 24 % | 23 % |
   | Parked | 25 % | 25 % | 25 % | 25 % |
 
-  With fewer views each one gets more; several views of the same side divide its share. A view moves up one place with something close, approaching or moving in it (nobody is passed twice by these), and when it stands large on the live page (`Radar.watched`). With the turn signal on
-  both sides move up and get the same share, because the signal does not tell the side. While reversing nothing comes before the rear. When the car moves off after a stop in heavy traffic, the front comes first for 3 s.
+  With fewer views each one gets more; several views of the same side divide its share. These are shares; whole looks make about 41 % for the front out of 48. A share counts 1.43 times: for a view that stands large on the live page (`Radar.watched`), for both sides with the turn signal on,
+  because the signal does not tell the side, when it is not fast for 1.5 s after something close, approaching or moving was there, and for the front in the first 3 s after a stop. While reversing none of this counts; there the side from which something comes nearer (`Around.side`) gets 28 % and the other one 12 %.
+  What another camera has seen and what should be in this view by now (`Around.expected`) makes it count 2.5 times from 0.6 s after its last look on, so that a look confirms it soon.
+  Front first was the wish of the owner. How far was chosen with replays at 3.5 looks a second: with 60 % for the front and always one look in between, 2 points fewer of the near things were shown on the second set of clips; with these shares 1.1 points fewer there and as many as before on the first one. The longest time without a look behind fell from 3.0 to 2.4 s.
 - **Nothing new, no look:** in a standing car a view that is still the same as at its last look (`Stir.still`) is left out, but for 2.5 s at the most, and never while reversing. In the dark a much smaller change counts.
 - **The limit of the processor:** after each look the detector rests until all threads of the app stay below a quarter of all cores on average, so two of eight; at most 10 looks a second. When the runs get more than a quarter longer than usual, others need the player, and it rests longer.
 - **Between two looks** `BoxMover` moves the known objects with each grey picture and makes them bigger or smaller with it, and an answer is moved from its own picture to the newest one. On recordings of a drive this raised the overlap with a new detection
   from 0.64 to 0.69 after 0.4 s. Moving is not seeing: `Track.lastMs` and `Scene.seenMs` only change with a look, and an object that is not seen for 1.2 s, or 1.5 times of the pace if that is longer, vanishes. One that `BoxMover` has lost (`Track.lost`) is not drawn from that picture on, and is forgotten when the next look does not find it again.
-- **Lost** means: at the best place that `BoxMover` finds, the average miss of a point is above 0.75 of the detail of the thing (`MOST_OF_DETAIL`), or above 30. An answer whose thing was lost between its own picture and the newest one is left out, but a vehicle in it still counts as close beside the car (`SituationWatch`), because it was there.
+- **Lost** means: at the best place that `BoxMover` finds, the average miss of a point is above 0.75 of the detail of the thing (`MOST_OF_DETAIL`), or above 30. An answer whose thing was lost between its own picture and the newest one is left out, but a vehicle in it still counts as close for the order of the looks, because it was there.
   `BoxMover` also tries the thing a tenth bigger and smaller, so a thing that comes nearer is not lost, and it takes no place that lies mostly outside of the picture. What can be followed stays for at least 1.2 s without a new look.
   Replays of recorded drives, compared with version 0.4.1 (2.3 looks a second, the same for each side, pictures 0.65 s old). Now with 3.5 looks a second, more of them to the front, and pictures 0.55 s old. How often a view gets a grey picture depends on
   how the recorder writes, which is not known for the player, so both were played. All limits were chosen with the first set (35 minutes); the second one (18 minutes of other drives) only checks them.
@@ -367,7 +369,7 @@ interface Detector { int inputWidth(); int inputHeight(); boolean keepsShape(); 
 - **First sight**: what is 0.05 above the least score is drawn after the first look (`Track.shown`): in traffic many things are gone before the second one. Alerts wait for the second look (`Track.confirmed`), except for something near (a quarter of the picture) with a score from 0.65. An answer that is up to 0.15 below the least score keeps a known object
   alive but starts none, so marks do not blink.
 - **The fastest way** (`AutoDetector`, `Way`, `WayTrial`, `WayStore`): the processor code of ONNX Runtime or XNNPACK, with 2, 3 or 4 threads. The first start uses XNNPACK with two threads; `cpu2` is the fallback. Five minutes after the detector is ready, in a calm time and not
-  while reversing, the ways are compared in turns with the first one, in blocks of 5 ordinary looks: A B A B. So a load that comes and goes meets both. Another way must be 15 % faster and win once more at the end; when the times jump too much nothing is changed. The result is kept in `radar_ways.txt` with the version of the app, the checksum of the model and its time. It is
+  while reversing, the ways are compared in turns with the first one, in blocks of 5 ordinary looks: A B A B. So a load that comes and goes meets both. Another way must be 15 % faster and win once more at the end; `xnnpack2+2`, which has a second thread only for the few steps outside of XNNPACK, needs 5 % in 5 turns when it is compared with `xnnpack2`. Nobody knows yet whether it helps; when the times jump too much nothing is changed. The result is kept in `radar_ways.txt` with the version of the app, the checksum of the model and its time. It is
   measured again when the looks need 1.5 times of the kept time for 10 minutes. A way that fails, or that ended the app twice, is not used again.
 - A look that does not come back after 20 s means a hanging library: the detection is `FAILED`, the plain features go on. The same after three faults in a row. A detector that has worked before is then opened again by itself, after 10 s, 30 s, 2 min and 10 min, and no more after that;
   10 good minutes begin the count anew. After a hang this waits until the library comes back: when it never does, only a new process helps. `ModelGuard` still decides whether the model may be used at all.

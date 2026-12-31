@@ -235,7 +235,7 @@ public final class Engine {
             if (rgb == null || rgb.length != to.width * to.height * 3) rgb = new byte[to.width * to.height * 3];
             view = to.straight ? s.wide : null;
             if (view != null) {
-                if (!s.direct.fill(frame, rgb)) {
+                if (!direct(s.direct, frame)) {
                     if (wide == null) wide = new byte[WideView.FROM_W * WideView.FROM_H * 3];
                     frame.rgb(wide, WideView.FROM_W, WideView.FROM_H);
                     view.fill(wide, rgb);
@@ -249,6 +249,17 @@ public final class Engine {
             if (withGrey) frame.grey(grey, Sight.GREY_W, Sight.GREY_H);
             taken = frame.takenMs();
             came = now;
+        }
+
+        /** The short way to the strip. What goes wrong there costs only this way, never the picture. */
+        private boolean direct(DirectMap map, RawFrame frame) {
+            try {
+                return map.fill(frame, rgb);
+            } catch (RuntimeException e) {
+                map.close();
+                listener.onFault("direct", e);
+                return false;
+            }
         }
 
         /** See {@link Detector#keepsShape()}. */
@@ -333,7 +344,7 @@ public final class Engine {
     /** The grey picture is needed. */
     private volatile boolean plain;
     private final Turns turns = new Turns();
-    private final LookPlan plan;
+    final LookPlan plan;
     /** Decides on a slow player how many views are looked at, see {@link #mayLeaveOut}. */
     private final SpeedMeter speed;
     private final SituationWatch situations = new SituationWatch();
@@ -802,7 +813,7 @@ public final class Engine {
         if (state != State.READY) return;
         plan.offered(id, s.config.place, now);
         plan.expected(id, inMetres(s) && around.expected(s.config.place, now));
-        plan.side(metres && backwards() ? around.side(now) : null);
+        plan.side(metres && backwards() ? around.side(now) : null, now);
     }
 
     /** Source thread. The last picture of this view once more, for what it did not serve yet. @return false when it is not needed */
@@ -943,7 +954,7 @@ public final class Engine {
         try {
             // The source or the shape has changed meanwhile. The next picture comes soon.
             if (shot.slot.gone || shot.shape != shape || now - shot.came > STALE_MS) return;
-            plan.began(shot.slot.config.id, now);
+            plan.began(shot.slot.config.id, shot.came, now);
             shot.slot.lookedTaken = shot.taken;
             running = shot;
             lookStartMs = now;
@@ -1179,10 +1190,10 @@ public final class Engine {
             if (metres) around.look(s.config.place, post, start, shot.taken > 0 ? shot.taken : shot.came);
             if (wide != null) straighten(wide);
             // Before the lost ones are left out: a vehicle that has just gone past was close all the same.
+            boolean close = false;
             for (int i = 0; i < post.count; i++) {
                 Detection d = post.found[i];
-                boolean beside = post.kinds[i].rolls() && d.score >= start && (d.bottom - d.top) * post.kinds[i].sizeFactor >= BESIDE_SIZE;
-                if (beside) situations.close(s.config.place, now);
+                close |= post.kinds[i].rolls() && d.score >= start && (d.bottom - d.top) * post.kinds[i].sizeFactor >= BESIDE_SIZE;
             }
             // The answer belongs to the picture of the look. Mostly newer ones have come meanwhile, else the marks go on with this one.
             long placed = shot.taken > 0 ? shot.taken : shot.came;
@@ -1201,7 +1212,6 @@ public final class Engine {
                 if (!s.frozen.frozen()) around.followed(s.config.place, s.tracker, placed);
                 around.measure(s.config.place, s.tracker, placed);
             }
-            boolean close = false;
             for (int i = 0; i < s.tracker.count; i++) {
                 Track t = s.tracker.tracks[i];
                 t.calm();
@@ -1209,9 +1219,8 @@ public final class Engine {
                 if (!t.matched || !t.kind.moves()) continue;
                 float size = t.height() * t.kind.sizeFactor;
                 close |= size >= Thresholds.MEDIUM || t.confirmed && size >= COMING_SIZE && t.growth >= Thresholds.SLOW_GROWTH;
-                if (t.kind.rolls() && size >= BESIDE_SIZE) situations.close(s.config.place, now);
             }
-            plan.found(s.config.id, close);
+            plan.found(s.config.id, close, now);
             boolean frozen = s.frozen.frozen();
             sight.objects = s.tracker;
             sight.grey = shot.hasGrey ? s.grey : null;

@@ -20,10 +20,22 @@ public final class Way {
 
     public final String kernels;
     public final int threads;
+    /** With XNNPACK: threads of ONNX Runtime for the few steps that XNNPACK does not take. */
+    final int outside;
 
     Way(String kernels, int threads) {
+        this(kernels, threads, 1);
+    }
+
+    private Way(String kernels, int threads, int outside) {
         this.kernels = kernels;
         this.threads = threads;
+        this.outside = outside;
+    }
+
+    /** Only these few steps run in another way, so not much can be gained. */
+    boolean nearly(Way o) {
+        return kernels.equals(o.kernels) && threads == o.threads;
     }
 
     /** Used until something better was measured: on the first player it was the fastest one, 200 ms instead of 290 ms with cpu3. */
@@ -40,12 +52,15 @@ public final class Way {
                 out.add(new Way(k, t));
             }
         }
+        // Nobody knows whether it helps, so only a measurement can choose it. It is compared with the best one from before.
+        if (most >= 2) out.add(new Way(XNNPACK, 2, 2));
         return out;
     }
 
     /** The opposite of {@link #toString}. @return null for anything else */
     static Way read(String text) {
         if (text == null) return null;
+        if (text.equals(XNNPACK + "2+2")) return new Way(XNNPACK, 2, 2);
         for (String k : Arrays.asList(XNNPACK, PLAIN)) {
             if (text.length() != k.length() + 1 || !text.startsWith(k)) continue;
             int t = text.charAt(k.length()) - '0';
@@ -66,16 +81,16 @@ public final class Way {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof Way && ((Way) o).kernels.equals(kernels) && ((Way) o).threads == threads;
+        return o instanceof Way && ((Way) o).kernels.equals(kernels) && ((Way) o).threads == threads && ((Way) o).outside == outside;
     }
 
     @Override
     public int hashCode() {
-        return kernels.hashCode() + threads;
+        return kernels.hashCode() + threads + 8 * outside;
     }
 
     @Override
     public String toString() {
-        return kernels + threads;
+        return kernels + threads + (outside > 1 ? "+" + outside : "");
     }
 }
