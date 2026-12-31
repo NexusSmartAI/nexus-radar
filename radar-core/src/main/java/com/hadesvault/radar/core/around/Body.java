@@ -270,6 +270,16 @@ final class Body {
         speeds(STARTS_ASIDE, ALONG);
     }
 
+    /** The looks prove it, see {@link Votes#comes}: its way since the last one tells how fast. Before {@link #aim}. */
+    boolean comes(Spot s, int view, long ms) {
+        if (!held || !fits || !s.fits || !places.comes(s, view) || ms <= sawMs) return false;
+        go();
+        x = sawX;
+        y = sawY;
+        atMs = sawMs;
+        return true;
+    }
+
     /** The own car sets off, so from now on nobody can say what stands by the picture alone. */
     void leave() {
         if (held) {

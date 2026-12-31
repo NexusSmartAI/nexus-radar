@@ -62,6 +62,8 @@ public final class Around implements Places {
     private static final long STANDS_MS = 2000;
     /** With a bigger error along that line nobody knows whether it comes nearer. Metres per second. */
     private static final double NO_SPEED = 3;
+    /** So much of the error of a speed counts when the pictures have proved that the thing moves. */
+    private static final double PROVED = 0.5;
     /** Not less than this between two things, in metres: then they touch. */
     private static final double TOUCH = 0.05;
     /** In this part of a view, in degrees and metres, the detector finds nearly everything; what leaves it goes on a bit farther. */
@@ -326,6 +328,10 @@ public final class Around implements Places {
             Body b = bodies[body];
             Spot s = spots[spot];
             name(b, s, view);
+            if (stands && !b.moves && b.comes(s, view, ms)) {
+                b.carry(newestMs, own, cameras);
+                b.since(ms, own, cameras.axle);
+            }
             b.aim(s);
             b.look(s, view, ms, stands);
             b.confirmed |= b.hits >= 2;
@@ -551,14 +557,15 @@ public final class Around implements Places {
         t.inWay = Math.abs(x) < cameras.halfWide + b.wide() / 2;
         double errorX = Math.sqrt(b.p[10]);
         double errorY = Math.sqrt(b.p[15]);
-        // It has just been seen to move, and nobody knows how fast: that must not look like "it does not come".
-        if (b.moves && (gx > TOUCH && errorX > NO_SPEED || gy > TOUCH && errorY > NO_SPEED)) return;
-        // Only what is sure of the speeds counts.
-        double cx = -Math.signum(x) * b.vx - errorX;
-        double cy = -Math.signum(y) * (b.vy - (b.ground ? own.speed(ms) : 0)) - errorY;
+        // Only what is sure of the speeds counts. What is proved to move has begun with a big error, which must not make it late.
+        double sure = b.moves ? PROVED : 1;
+        double cx = -Math.signum(x) * b.vx - sure * errorX;
+        double cy = -Math.signum(y) * (b.vy - (b.ground ? own.speed(ms) : 0)) - sure * errorY;
         double tx = gx <= TOUCH ? 0 : cx > 0 ? gx / cx : Double.POSITIVE_INFINITY;
         double ty = gy <= TOUCH ? 0 : cy > 0 ? gy / cy : Double.POSITIVE_INFINITY;
         double reach = Math.max(tx, ty);
+        // It has just been seen to move, and nobody knows how fast: that must not look like "it does not come".
+        if (b.moves && reach == Double.POSITIVE_INFINITY && (gx > TOUCH && errorX > NO_SPEED || gy > TOUCH && errorY > NO_SPEED)) return;
         t.reach = (float) reach;
         t.brake = reach > 0 && reach < Double.POSITIVE_INFINITY ? (float) ((tx > ty ? cx : cy) / (2 * reach)) : 0;
     }

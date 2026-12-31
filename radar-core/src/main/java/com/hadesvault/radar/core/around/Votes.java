@@ -19,6 +19,8 @@ final class Votes {
 
     private final int[] looks;
     private final int[] nearer;
+    /** How far away the last look put it. */
+    private final double[] last;
     /** For each camera the mean place with its covariance, and the box of its first look. */
     private final double[][] mean;
     private final double[][] box;
@@ -28,6 +30,7 @@ final class Votes {
     Votes(int cameras) {
         looks = new int[cameras];
         nearer = new int[cameras];
+        last = new double[cameras];
         mean = new double[cameras][5];
         box = new double[cameras][4];
     }
@@ -37,7 +40,10 @@ final class Votes {
     }
 
     void add(Spot s, int v) {
-        if (looks[v] > 0 && (same(box[v], s.middleX, s.middleY, s.boxWide, s.boxHigh) < SAME_BOX || comes(s, v))) clear();
+        if (looks[v] > 0 && same(box[v], s.middleX, s.middleY, s.boxWide, s.boxHigh) < SAME_BOX) {
+            // What comes nearer goes on to do so, also when its box has grown out of the old one.
+            for (int i = 0; i < looks.length; i++) looks[i] = 0;
+        }
         double[] m = mean[v];
         double g = Math.max(GAIN, 1.0 / ++looks[v]);
         m[0] += g * (s.x - m[0]);
@@ -52,11 +58,17 @@ final class Votes {
         box[v][3] = s.boxHigh;
     }
 
-    /** It can roll so slowly that no picture shows it; a mean would then stay behind, on the side where it looks harmless. */
-    private boolean comes(Spot s, int v) {
+    /**
+     * Before {@link #add}: this is the second look in a row that puts it clearly nearer. Far away, or when it rolls slowly, no
+     * picture shows that it moves, and a mean would stay behind, on the side where it looks harmless.
+     */
+    boolean comes(Spot s, int v) {
+        if (looks[v] == 0) return false;
         double far = Math.sqrt(s.x * s.x + s.y * s.y);
         double was = Math.sqrt(mean[v][0] * mean[v][0] + mean[v][1] * mean[v][1]);
-        nearer[v] = was - far > NEARER + NEARER_GROWS * far ? nearer[v] + 1 : 0;
+        boolean on = nearer[v] == 0 || far < last[v];
+        last[v] = far;
+        nearer[v] = !on || was - far <= NEARER + NEARER_GROWS * far ? 0 : nearer[v] + 1;
         return nearer[v] > 1;
     }
 
@@ -82,6 +94,7 @@ final class Votes {
             if (o.looks[i] <= looks[i]) continue;
             looks[i] = o.looks[i];
             nearer[i] = o.nearer[i];
+            last[i] = o.last[i];
             System.arraycopy(o.mean[i], 0, mean[i], 0, mean[i].length);
             System.arraycopy(o.box[i], 0, box[i], 0, box[i].length);
         }
