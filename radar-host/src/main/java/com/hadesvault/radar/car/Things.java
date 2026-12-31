@@ -158,17 +158,25 @@ class Things {
         return Math.max(0, Math.min(1, v));
     }
 
-    /** Outside of the ring beside the end of the arc of that side, so that it never covers a thing. */
+    /** In a corner of that side, the one where it covers less. */
     private void moreSpot(Place p, Stage s) {
         float w = moreWide(s) / 2 + 2;
         float h = moreHigh(s) / 2 + 2;
         boolean aside = Stage.aside(p);
-        // On a small surface there is just room for two beside each other.
-        float x = aside ? s.ringX + s.ringRx * (p == Place.LEFT ? -1 : 1) : s.ringX + Math.min(s.ringRx * 0.72f, Math.min(s.ringRx, s.width / 2f - w) - 2 * w);
-        float y = p == Place.REAR ? s.ringY + s.ringRy - h : p == Place.FRONT ? s.ringY - s.ringRy + h
+        float edge = 9 * s.size;
+        // On the whole screen the keys of the launcher are in the corners.
+        float far = s.full ? 0.55f * s.ringRx : s.width / 2f - w - edge;
+        float y = p == Place.REAR ? s.bottom - h - (s.full ? 3 : 1) * edge : p == Place.FRONT ? h + (s.full ? 5 : 1) * edge
                 : s.ringY(s.middle(p) + (p == Place.LEFT ? 1 : -1) * s.half(p), 1) - h - s.ringWidth;
-        moreX[p.ordinal()] = Math.max(w, Math.min(s.width - w, x));
-        moreY[p.ordinal()] = Math.max(h, Math.min(s.bottom - h, y));
+        y = Math.max(h, Math.min(s.bottom - h, y));
+        float x = aside ? Math.max(w, Math.min(s.width - w, s.ringX + s.ringRx * (p == Place.LEFT ? -1 : 1))) : s.ringX + (s.full ? -far : far);
+        if (!aside && covers(x, y, w, h) > covers(2 * s.ringX - x, y, w, h)) x = 2 * s.ringX - x;
+        for (int o = 0; o < p.ordinal(); o++) {
+            // On a small surface the signs of two sides stand below each other.
+            if (more[o] > 0 && Math.abs(moreX[o] - x) < 2 * w && Math.abs(moreY[o] - y) < 2 * h) y = moreY[o] + (p == Place.REAR ? -2 : 2) * h;
+        }
+        moreX[p.ordinal()] = x;
+        moreY[p.ordinal()] = y;
     }
 
     static float moreWide(Stage s) {

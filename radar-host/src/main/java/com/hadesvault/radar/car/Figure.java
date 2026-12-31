@@ -151,7 +151,7 @@ enum Figure {
         return this == PERSON || this == ANIMAL || this == COW;
     }
 
-    private boolean narrow() {
+    boolean narrow() {
         return this == MOTORCYCLE || this == BICYCLE;
     }
 

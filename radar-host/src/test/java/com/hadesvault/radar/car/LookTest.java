@@ -97,16 +97,19 @@ public class LookTest {
 
     private void jam() {
         add(Kind.CAR, 0.05, 5.3, Lane.OWN);
-        moves(add(Kind.MOTORCYCLE, -1.95, 3, Lane.LEFT), 2.4);
+        moves(add(Kind.MOTORCYCLE, -1.75, 3, Lane.LEFT), 2.4);
         add(Kind.BUS, -3.6, -0.9, Lane.LEFT);
         add(Kind.THREE_WHEELER, 2.85, 2.75, Lane.RIGHT);
         add(Kind.VAN, 3, -2, Lane.RIGHT);
         add(Kind.THREE_WHEELER, -0.1, -4.45, Lane.OWN);
-        add(Kind.MOTORCYCLE, 1.8, -3.2, Lane.RIGHT);
+        add(Kind.MOTORCYCLE, 1.62, -3.2, Lane.RIGHT);
         add(Kind.PERSON, 5.9, 0.75, Lane.ROADSIDE);
         AroundThing t = add(Kind.VEHICLE, 6.1, -3.3, Lane.FAR_RIGHT);
         t.state = AroundThing.State.CARRIED;
         t.ageMs = 300;
+        // Two more far ahead, for which there is no room.
+        add(Kind.CAR, 0, 11, Lane.OWN);
+        add(Kind.CAR, 0.2, 17, Lane.OWN);
         ages[Place.RIGHT.ordinal()] = 1900;
     }
 
@@ -138,8 +141,10 @@ public class LookTest {
         add(Kind.CAR, 3.1, -3.6, Lane.RIGHT);
         add(Kind.THREE_WHEELER, -3.9, -2.2, Lane.LEFT);
         add(Kind.MOTORCYCLE, 5.7, -0.6, Lane.FAR_RIGHT);
+        AroundThing dog = add(Kind.DOG, -2.1, -7.3, Lane.LEFT);
         ages[Place.FRONT.ordinal()] = 1900;
         picture("reverse", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, BACK));
+        m.all.remove(dog);
         AroundThing t = add(Kind.PERSON, -0.75, -5.2, Lane.OWN);
         m.mark(Place.REAR, t, 5, AlertLevel.WARNING);
         picture("reverse-warning", 520, 392, "GRAPHITE", state(Cars.alert(AlertLevel.WARNING, "Careful: Person, rear", "Person, rear"), BACK));
@@ -153,7 +158,10 @@ public class LookTest {
         AroundThing t = moves(add(Kind.MOTORCYCLE, -2.75, -0.75, Lane.LEFT), 6);
         add(Kind.CAR, 3.1, 1.3, Lane.RIGHT);
         add(Kind.TRUCK, 6.3, 1.6, Lane.FAR_RIGHT);
-        add(Kind.VEHICLE, 0, -4.1, Lane.OWN);
+        add(Kind.VEHICLE_OR_CYCLE, 0, -4.1, Lane.OWN);
+        AroundThing old = add(Kind.VEHICLE, 3.3, -3.7, Lane.RIGHT);
+        old.state = AroundThing.State.CARRIED;
+        old.ageMs = 300;
         m.mark(Place.LEFT, t, 5, AlertLevel.WARNING);
         for (Palette p : Palette.values()) {
             picture("warning-" + p.name().toLowerCase(), 520, 392, p.name(),
@@ -170,7 +178,7 @@ public class LookTest {
         add(Kind.VEHICLE, 0.3, 5.2, Lane.OWN).exact = false;
         add(Kind.OBJECT, 3.3, 3.6, Lane.RIGHT).exact = false;
         add(Kind.PERSON, 5.6, -0.8, Lane.ROADSIDE).exact = false;
-        add(Kind.MOTORCYCLE, 1.9, -4, Lane.RIGHT).state = AroundThing.State.CARRIED;
+        add(Kind.VEHICLE, -0.15, -4.6, Lane.OWN).state = AroundThing.State.CARRIED;
         watch[0] = watch[1] = watch[3] = Watch.PARTLY;
         watch[2] = Watch.NOT;
         ages[1] = 2700;
@@ -180,7 +188,18 @@ public class LookTest {
 
     @Test
     public void wholeScreen() throws IOException {
-        jam();
+        add(Kind.CAR, 0.05, 5.6, Lane.OWN);
+        add(Kind.MOTORCYCLE, -1.85, 3.1, Lane.LEFT);
+        add(Kind.TRUCK, -3.75, -2.65, Lane.LEFT);
+        add(Kind.THREE_WHEELER, 3.1, 3.2, Lane.RIGHT);
+        add(Kind.BUS, 7.2, 1.45, Lane.FAR_RIGHT);
+        add(Kind.VEHICLE, 0, -4.95, Lane.OWN).exact = false;
+        add(Kind.MOTORCYCLE, 1.65, -3.6, Lane.RIGHT);
+        add(Kind.BICYCLE, -5.2, 2.9, Lane.FAR_LEFT);
+        AroundThing old = add(Kind.VEHICLE, 3.3, -2.2, Lane.RIGHT);
+        old.state = AroundThing.State.CARRIED;
+        old.ageMs = 300;
+        ages[Place.RIGHT.ordinal()] = 2000;
         add(Kind.PERSON, -8.2, 3, Lane.ROADSIDE);
         add(Kind.COW, -10.6, 4.6, Lane.ROADSIDE);
         for (Palette p : Palette.values()) picture("full-" + p.name().toLowerCase(), 1280, 720, p.name(), state(CarState.Say.NOTHING, STANDS));

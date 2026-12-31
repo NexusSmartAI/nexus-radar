@@ -261,13 +261,13 @@ final class Placed extends Things {
         float y = along < border ? along / border * beside : beside + (o.y < 0 ? s.behind : s.ahead).pixels(gapY);
         float x = s.aside.pixels(Math.abs(o.aside)) * (o.aside < 0 ? -1 : 1);
         float line = s.scale.lane * s.metre;
-        // A little over the line is still beside it.
-        float half = t.halfW * TOUCH_ASIDE;
+        // A little over the line is still beside it, and who is narrow rides on the line in a queue.
+        float half = t.figure.narrow() ? 0 : t.halfW * TOUCH_ASIDE;
         t.most = s.ringRx;
         t.least = -t.most;
         switch (t.lane) {
             case OWN:
-                t.most = Math.max(0, line - half);
+                t.most = Math.max(0, line - t.halfW * TOUCH_ASIDE);
                 t.least = -t.most;
                 break;
             case LEFT: t.most = -line - half; break;

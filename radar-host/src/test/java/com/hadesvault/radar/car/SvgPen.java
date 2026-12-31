@@ -216,7 +216,7 @@ final class SvgPen implements Pen {
         String filter = "";
         if (tone < 1) {
             String id = "q" + ids++;
-            out.append("<filter id=\"").append(id).append("\" x=\"0\" y=\"0\" width=\"1\" height=\"1\" color-interpolation-filters=\"sRGB\"><feComponentTransfer>");
+            out.append("<filter id=\"").append(id).append("\" x=\"-1\" y=\"-1\" width=\"3\" height=\"3\" color-interpolation-filters=\"sRGB\"><feComponentTransfer>");
             for (int i = 0; i < 3; i++) {
                 out.append("<feFunc").append("RGB".charAt(i)).append(" type=\"linear\" slope=\"").append(n(tone)).append("\" intercept=\"")
                         .append(n((ground >> 16 - 8 * i & 255) / 255.0 * (1 - tone))).append("\"/>");
