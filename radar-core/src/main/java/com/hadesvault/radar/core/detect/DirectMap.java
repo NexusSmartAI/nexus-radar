@@ -18,8 +18,11 @@ import java.util.Arrays;
  */
 public final class DirectMap {
     private static final int FROM_W = WideView.FROM_W, FROM_H = WideView.FROM_H, W = WideView.W, H = WideView.H;
-    /** Mean difference to the usual way, of 255. It is not 0, because that one reads half a point beside the middle. */
-    private static final int MOST_DIFFERENT = 6;
+    /**
+     * Mean difference to the usual way, of 255, in squares of so many points. Single points differ by up to 11 in real pictures,
+     * because the usual way reads half a point beside the middle; squares by 1 to 2.4, and by 18 or more when a side is wrong.
+     */
+    private static final int MOST_DIFFERENT = 6, SQUARE = 8;
     private static final int SHIFT = 13;
     /** Bytes from one colour value to the next: planes of their own, or U and V in turns. */
     private static final int MOST_STEP = 2;
@@ -158,8 +161,14 @@ public final class DirectMap {
         byte[] usual = new byte[W * H * 3];
         frame.rgb(picture, FROM_W, FROM_H);
         view.fill(picture, usual);
+        int[] squares = new int[W / SQUARE * (H / SQUARE) * 3];
+        for (int i = 0; i < usual.length; i++) {
+            int point = i / 3;
+            int square = point / W / SQUARE * (W / SQUARE) + point % W / SQUARE;
+            squares[square * 3 + i % 3] += (usual[i] & 0xFF) - (strip[i] & 0xFF);
+        }
         long sum = 0;
-        for (int i = 0; i < usual.length; i++) sum += Math.abs((usual[i] & 0xFF) - (strip[i] & 0xFF));
+        for (int s : squares) sum += Math.abs(s);
         if (sum > (long) MOST_DIFFERENT * usual.length) throw new IllegalStateException("another strip: " + sum / usual.length);
     }
 }

@@ -18,6 +18,8 @@ import com.hadesvault.radar.core.source.SourceConfig;
 import org.junit.Test;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.Random;
 
 /** The short way to the strip, with pictures of the size and the forms of the first player. */
 public class DirectMapTest {
@@ -127,6 +129,23 @@ public class DirectMapTest {
         map.close();
         assertFalse(map.fill(f, strip));
         assertFalse("no planes", new DirectMap(view).fill(new Other(f, false), strip));
+    }
+
+    /** Real pictures have fine detail and noise, where half a point beside makes single points very different. */
+    @Test
+    public void fineDetailIsNoFault() {
+        byte[] all = new byte[STRIDE * SLICE * 3 / 2];
+        Arrays.fill(all, (byte) 128);
+        Random random = new Random(3);
+        for (int i = 0; i < STRIDE * SLICE; i++) all[i] = (byte) (60 + random.nextInt(140));
+        Yuv yuv = new Yuv();
+        assertTrue(yuv.memory(ByteBuffer.wrap(all), 0, all.length, Yuv.SEMI, STRIDE, SLICE, 0, 0));
+        ViewFrame f = new ViewFrame(Place.REAR);
+        f.set(shown(yuv, W, H), true);
+        WideView view = WideView.of(Place.REAR);
+        byte[] strip = new byte[WideView.W * WideView.H * 3];
+        assertTrue(new DirectMap(view).fill(f, strip));
+        assertTrue("the test must see single points differ", difference(usual(view, f), strip) > 6);
     }
 
     /** Its planes say something else than its colours. */
