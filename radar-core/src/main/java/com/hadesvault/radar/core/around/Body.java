@@ -170,6 +170,11 @@ final class Body {
         for (int i = view * MARKS, k = 0; k < MARKS; k++) if (marks[i + k] == track) marks[i + k] = 0;
     }
 
+    boolean marked(int view, int track) {
+        for (int i = view * MARKS, k = 0; k < MARKS; k++) if (marks[i + k] == track) return true;
+        return false;
+    }
+
     /** Its number in that view belongs to another thing now, so that picture does not follow this one any more. */
     void leave(int view) {
         int track = tracks[view];

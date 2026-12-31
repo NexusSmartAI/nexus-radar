@@ -54,6 +54,8 @@ public final class Around implements Places {
     private static final double OTHER_SPEED = 6;
     /** Cosine of the angle between two records that can be one thing for the camera that followed it. */
     private static final double JOINS = 0.94;
+    /** So many degrees beside its box a thing is another one: more than all errors of a place, but less than another side of the car. */
+    private static final double BESIDE_BOX = 20;
     /** From here on the direction of a movement is the direction of the thing. */
     private static final double HEADS = 2;
     /** Two answers of GPS above this speed count more than pictures that seem to stand; one can be an error. In km/h. */
@@ -539,10 +541,27 @@ public final class Around implements Places {
             Track t = tracker.tracks[i];
             t.noPlace();
             if (t.lost || grounds[v] == null) continue;
+            elsewhere(grounds[v], place, t, ms);
             for (int k = 0; k < count; k++) {
                 Body b = bodies[k];
                 if (b.tracks[v] == t.id && b.fits && !b.lost && !b.missed && ms - b.seenMs <= FOLLOWS_MS) measure(b, t, ms);
             }
+        }
+    }
+
+    /**
+     * The tracker can change over to another thing between two looks, and the record goes on with another camera. Then the box, and
+     * its alert, must not stay with a figure on another side of the car: without a record the box is drawn at its own side.
+     */
+    private void elsewhere(Ground g, Place place, Track t, long ms) {
+        int v = place.ordinal();
+        for (int i = 0; i < count; i++) {
+            Body b = bodies[i];
+            if (!b.marked(v, t.id)) continue;
+            where(b, ms);
+            if (!g.beside(t, at[0], at[1], Math.max(b.wide(), b.along()) / 2, BESIDE_BOX)) continue;
+            b.unmark(v, t.id);
+            b.leave(v);
         }
     }
 
@@ -554,6 +573,7 @@ public final class Around implements Places {
         double gx = Math.max(0, Math.abs(x) - cameras.halfWide - (across ? b.along() : b.wide()) / 2);
         double gy = Math.max(0, Math.abs(y) - cameras.halfLong - (across ? b.wide() : b.along()) / 2);
         t.gap = (float) Math.sqrt(gx * gx + gy * gy);
+        t.unprotected = b.kind.vulnerable;
         t.inWay = Math.abs(x) < cameras.halfWide + b.wide() / 2;
         double errorX = Math.sqrt(b.p[10]);
         double errorY = Math.sqrt(b.p[15]);

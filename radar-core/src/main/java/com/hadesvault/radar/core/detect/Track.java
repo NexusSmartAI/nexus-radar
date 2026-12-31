@@ -42,6 +42,8 @@ public final class Track {
     public float gap = Float.NaN, reach = Float.NaN, brake = Float.NaN;
     /** It is before or behind the own car, not beside it. */
     public boolean inWay;
+    /** All cameras together take it for a person or a two-wheeler, whatever this one calls it. */
+    public boolean unprotected;
     /** Speed of getting bigger: 0.5 means about 50 % more side length in a second. Negative when it goes away. */
     public float growth;
     /** Whether that is known at all: it needs two boxes of the same form. */
@@ -177,7 +179,7 @@ public final class Track {
     /** Nothing is known any more about its place in metres. */
     public void noPlace() {
         gap = reach = brake = Float.NaN;
-        inWay = false;
+        inWay = unprotected = false;
     }
 
     /** Takes back what this one has raised. @return true when another level is drawn now */

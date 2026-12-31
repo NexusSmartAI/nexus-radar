@@ -59,7 +59,8 @@ final class Votes {
     }
 
     /**
-     * Before {@link #add}: this is the second look in a row that puts it clearly nearer. Far away, or when it rolls slowly, no
+     * Before {@link #add}: this is the second look in a row that puts it clearly nearer; for a person or a two-wheeler the first
+     * one is enough, because in the dark nothing else shows it until the next look. Far away, or when it rolls slowly, no
      * picture shows that it moves, and a mean would stay behind, on the side where it looks harmless.
      */
     boolean comes(Spot s, int v) {
@@ -69,7 +70,7 @@ final class Votes {
         boolean on = nearer[v] == 0 || far < last[v];
         last[v] = far;
         nearer[v] = !on || was - far <= NEARER + NEARER_GROWS * far ? 0 : nearer[v] + 1;
-        return nearer[v] > 1;
+        return nearer[v] > (s.kind.vulnerable ? 0 : 1);
     }
 
     /** Overlap of two boxes, each given by its middle and its sides. */

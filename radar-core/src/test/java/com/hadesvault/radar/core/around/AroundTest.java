@@ -631,6 +631,23 @@ public class AroundTest {
         assertFalse(t.marked(Place.FRONT, 999));
     }
 
+    /** The tracker of a view can go on with another thing. Its alert must not be drawn on the other side of the car. */
+    @Test
+    public void aBoxDoesNotStayWithARecordOnAnotherSide() {
+        Tracker tracker = new Tracker();
+        around.speed(0, 0);
+        link(tracker, 4, 3, 0);
+        int id = tracker.tracks[0].id;
+        around.measure(Place.RIGHT, tracker, 0);
+        assertTrue(only(0).marked(Place.RIGHT, id));
+        assertFalse(Float.isNaN(tracker.tracks[0].gap));
+        around.bodies[0].x = -5;
+        around.bodies[0].y = -9;
+        around.measure(Place.RIGHT, tracker, 0);
+        assertFalse(only(0).marked(Place.RIGHT, id));
+        assertTrue("and its place says nothing about the box", Float.isNaN(tracker.tracks[0].gap));
+    }
+
     /** One picture that stands still says nothing about what the other cameras see. */
     @Test
     public void aViewWithoutPicturesTakesOnlyItsOwnThings() {
