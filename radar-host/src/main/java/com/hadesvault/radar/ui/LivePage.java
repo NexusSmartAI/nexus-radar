@@ -85,6 +85,7 @@ final class LivePage extends Page {
     private String alertSource;
     /** Another app with a Radar of its own, or null. While it is installed this one does not start. */
     private String other;
+    private boolean ran;
     /** The user has tapped "start", and Android asks about the camera now. */
     private boolean startAfterAnswer;
 
@@ -559,6 +560,9 @@ final class LivePage extends Page {
     @Override
     void show(RadarState s) {
         if (strip == null) return;
+        // Radar ends by itself when that app is installed while it runs.
+        if (ran && !s.running) other = MainActivity.host().otherRadar(a);
+        ran = s.running;
         if (large != null) follow(s);
         for (LivePane p : panes) p.show(s);
         if (car != null) car.show(s);

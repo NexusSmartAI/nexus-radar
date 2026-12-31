@@ -14,6 +14,7 @@ import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.SystemClock;
+import android.widget.Toast;
 
 import com.hadesvault.radar.RadarHost;
 import com.hadesvault.radar.RadarNeeds;
@@ -24,6 +25,7 @@ import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.SettingsStore;
 import com.hadesvault.radar.core.Stats;
 import com.hadesvault.radar.core.source.SourceConfig;
+import com.hadesvault.radar.host.R;
 
 import java.util.function.Supplier;
 
@@ -40,6 +42,8 @@ public final class RadarService extends Service {
     private static final String AGAIN = "again";
     /** The words of the notification do not change more often. */
     private static final long FACE_MS = 2000;
+    /** So often it is looked whether the other app with a Radar was installed meanwhile. */
+    private static final long OTHER_MS = 60_000;
 
     private static volatile RadarService current;
     /** startForegroundService was called, and Android has not started the service yet. */
@@ -57,6 +61,7 @@ public final class RadarService extends Service {
     private FloatingWindow window;
     private Notices.Face face;
     private long faceMs;
+    private long otherMs;
 
     /** After a tap by the user. @return false when Android does not allow it now or nothing can be watched */
     public static boolean start(Context c) {
@@ -357,6 +362,18 @@ public final class RadarService extends Service {
         Notices.change(this, now);
     }
 
+    /** The owner can install the separate app while this Radar runs, and from then on only that one may. */
+    private boolean otherCame() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - otherMs < OTHER_MS) return false;
+        otherMs = now;
+        if (!otherRadar(this)) return false;
+        Stats.get().event("stopped_for_the_other_app");
+        Toast.makeText(getApplicationContext(), R.string.other_radar, Toast.LENGTH_LONG).show();
+        stopSelf();
+        return true;
+    }
+
     private void show(RadarState s) {
         if (setUp) {
             if (s.settingUp) return;
@@ -364,6 +381,7 @@ public final class RadarService extends Service {
             stopSelf();
             return;
         }
+        if (s.running && otherCame()) return;
         showFace(Notices.Face.of(s));
         // Made once for both, and only when one of them is there.
         Shown[] made = new Shown[1];

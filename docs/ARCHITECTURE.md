@@ -54,9 +54,9 @@ has the tests of the own package. All classes of `radar-host` kept their Java pa
 `ui` may call `RadarService.start/stop`.
 
 **What differs between the apps** is in `RadarHost`; the class itself stands for the separate app. A launcher calls `RadarHost.use()` in `Application.onCreate()`:
-- `ownApp()` false: no choice of colours, no approvals, no name, version or licence of a separate app on the pages. The launcher opens them with `RadarPages.intent()`, which says
+- `ownApp()` true: before Android 10 the pages are dark until the owner chooses, because Android knows no night there (`RadarSettings.colours`). False: no choice of colours, no approvals, no name, version or licence of a separate app on the pages. The launcher opens them with `RadarPages.intent()`, which says
   the colours and the wanted page; the separate app ignores such extras, because its activity is exported. The floating window hides while the card of the launcher shows the picture.
-- `otherRadar()`: the separate app is installed too. Then nothing starts here, and the live page says why.
+- `otherRadar()`: the separate app is installed too. Then nothing starts here, and the live page says why. The running service asks once a minute and ends itself when that app has come.
 - `started()` and `startsWithCar()` tell the launcher about a start and about the owner's switch.
 - Words: a text of the launcher with the same name replaces the one here. Renaming a text here needs the same change there; a test of NexusDrive finds it.
 
