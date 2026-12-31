@@ -16,7 +16,7 @@ NexusRadar works only on the device. By Hades Vault - Sri Lanka.
 - **Other things on that part of the screen.** Before each picture Radar checks whether the fixed place still looks like the 360 picture, and shows nothing if it does
   not. For this a coarse grey pattern of that place (12 x 8 points) is saved in the settings. The check is not perfect: a message or window that covers only the
   chosen part, and not the fixed place, can be seen in Radar, in the widget and in apps that you have allowed.
-- **Location** is used only for the speed, only while Radar runs, and only if you allow it. Positions are not kept.
+- **Location** is used only for the speed and the direction of travel (to know the bends of the road), only while Radar runs, and only if you allow it. No place is kept or sent.
 - **Turn signal.** If the player tells apps about it, Radar reads while it runs whether the signal is on. It does not know the side, and it keeps nothing about it.
 - **Other apps** get the live pictures of the outside views and the alerts only if you allow it for each app. What such an app does with them is not under
   Radar's control. You can take this back in Radar under Settings, "Apps that may show the pictures".

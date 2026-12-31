@@ -188,7 +188,7 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="set_metres_no">No, or not sure</string>
     <string name="set_display_text">For the panel in a launcher, the widget and the floating window. In the car from above the places of seen things are only rough.</string>
     <string name="set_speed">Speed from GPS</string>
-    <string name="set_speed_on">Allowed. Used only while Radar runs, and never saved.</string>
+    <string name="set_speed_on">Allowed. The speed and the direction of travel are used only while Radar runs, and no place is kept.</string>
     <string name="set_speed_off">Not allowed. Most features need the speed. Tap to allow it.</string>
     <string name="set_floating">Small floating window</string>
     <string name="set_floating_text">Shows the picture over other apps while Radar runs. It can cover the reversing picture of the car.</string>
@@ -223,7 +223,7 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="about_aid_title">Only an aid</string>
     <string name="about_privacy_title">Privacy</string>
     <string name="about_permissions_title">Permissions</string>
-    <string name="about_permissions">Camera: the pictures, only on a player that you have allowed it for. Files or videos: the newest video of the player\'s own recorder, which Radar only reads. Location: only the speed, only while Radar runs. Notifications: the message with \"Stop\". Display over other apps: the small window. Start with the player: only if you switch it on. A part of the screen: Android asks each time.</string>
+    <string name="about_permissions">Camera: the pictures, only on a player that you have allowed it for. Files or videos: the newest video of the player\'s own recorder, which Radar only reads. Location: only the speed and the direction of travel, only while Radar runs; no place is kept or sent. Notifications: the message with \"Stop\". Display over other apps: the small window. Start with the player: only if you switch it on. A part of the screen: Android asks each time.</string>
     <string name="about_licence_title">Licence</string>
     <string name="about_licence">Open source under the Apache License 2.0. It comes without any warranty. It uses ONNX Runtime from Microsoft (MIT License), and the detection model YOLOX-Nano from Megvii (Apache License 2.0).</string>
     <string name="about_model_title">Detection</string>
