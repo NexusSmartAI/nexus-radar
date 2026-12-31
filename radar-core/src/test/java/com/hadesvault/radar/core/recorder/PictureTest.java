@@ -6,10 +6,12 @@ package com.hadesvault.radar.core.recorder;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.hadesvault.radar.core.layout.FrameLuma;
 import com.hadesvault.radar.core.source.Place;
+import com.hadesvault.radar.core.source.RawFrame;
 import com.hadesvault.radar.core.source.SourceConfig;
 
 import org.junit.Test;
@@ -146,6 +148,36 @@ public class PictureTest {
                 for (int x = 0; x < W; x++) assertEquals(bright(x), row[x] & 0xFF, 1);
             }
         }
+    }
+
+    /** The detection can take its strip from there without a colour picture in between. Tiles are slow to read by rows. */
+    @Test
+    public void theRowsOfAViewAreThereAsTheyLieInTheMemory() {
+        for (int form : new int[]{Yuv.PLANAR, Yuv.SEMI, Yuv.MTK_YV12}) {
+            RecorderPicture p = new RecorderPicture();
+            p.set(decoder(memory(form, 48)), W, H, 1, 0);
+            for (int i = 0; i < 4; i++) {
+                ViewFrame f = new ViewFrame(ALL[i]);
+                f.set(p, ALL[i] == Place.REAR);
+                RawFrame.Planes planes = f.planes();
+                assertTrue("a look uses this picture", f.detected());
+                assertEquals(ALL[i] == Place.REAR, planes.mirrored());
+                assertTrue(planes.fullRange());
+                byte[] y = new byte[W / 2], u = new byte[W / 2], v = new byte[W / 2];
+                planes.luma(2, 4, 10, y);
+                planes.chroma(2, 4, 5, u, v);
+                for (int n = 0; n < 10; n++) assertEquals("not turned around", bright(4 + n), y[n] & 0xFF);
+                for (int n = 0; n < 5; n++) {
+                    assertEquals(COLOURS[i][0], u[n * planes.step()] & 0xFF);
+                    assertEquals(COLOURS[i][1], v[n * planes.step()] & 0xFF);
+                }
+            }
+        }
+        RecorderPicture p = new RecorderPicture();
+        p.set(decoder(memory(Yuv.MTK_TILES, 48)), W, H, 1, 0);
+        ViewFrame f = new ViewFrame(Place.FRONT);
+        f.set(p, false);
+        assertNull(f.planes());
     }
 
     /** Views of any size: three below each other, and one large beside three small ones. */

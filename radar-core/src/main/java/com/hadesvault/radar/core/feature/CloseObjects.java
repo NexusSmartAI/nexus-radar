@@ -30,6 +30,7 @@ final class CloseObjects implements Feature {
             AlertLevel level = s.source.place == Place.TOP ? fromAbove(t) : AlertRules.level(t, zone);
             if (standing && t.kind.group == Kind.Group.VEHICLE && !t.kind.vulnerable && t.growth < Thresholds.SLOW_GROWTH
                     && level != AlertLevel.NONE) level = AlertLevel.NOTICE;
+            if (s.source.measured()) level = InMetres.level(t, level, s);
             t.raise(id(), level);
             if (level != AlertLevel.NONE) out.add(level, t.kind, t.id);
         }

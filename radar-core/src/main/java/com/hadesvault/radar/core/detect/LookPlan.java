@@ -161,6 +161,14 @@ public final class LookPlan {
         watched = id;
     }
 
+    /** Something that another camera has seen should be in this view by now, see Around. */
+    public synchronized void expected(String id, boolean now) {
+    }
+
+    /** While reversing: the side from which something comes nearer, or null. */
+    public synchronized void side(Place now) {
+    }
+
     /** The view has a picture now, whether or not the detector is free. */
     public synchronized void offered(String id, Place place, long now) {
         View v = find(id);
@@ -232,12 +240,12 @@ public final class LookPlan {
         if (situation == Situation.PARKED) {
             for (int k = 0; k < places; k++) {
                 Place p = order[k];
-                if (signal && side(p) || watched(p) || near(p, now)) shares[k] *= RAISED;
+                if (signal && isSide(p) || watched(p) || near(p, now)) shares[k] *= RAISED;
             }
             return;
         }
         if (signal) {
-            for (int k = first(); k < places; k++) if (side(order[k]) && !side(order[k - 1])) up(k);
+            for (int k = first(); k < places; k++) if (isSide(order[k]) && !isSide(order[k - 1])) up(k);
         }
         for (int k = first(); k < places; k++) if (watched(order[k])) up(k);
         for (int k = first(); k < places; k++) {
@@ -252,7 +260,7 @@ public final class LookPlan {
         if (signal) {
             // Nobody knows which side it is, so none of them comes before the other.
             for (int k = 1; k < places; k++) {
-                if (side(order[k]) && side(order[k - 1])) shares[k] = shares[k - 1] = (shares[k] + shares[k - 1]) / 2;
+                if (isSide(order[k]) && isSide(order[k - 1])) shares[k] = shares[k - 1] = (shares[k] + shares[k - 1]) / 2;
             }
         }
     }
@@ -268,7 +276,7 @@ public final class LookPlan {
         order[k - 1] = p;
     }
 
-    private static boolean side(Place p) {
+    private static boolean isSide(Place p) {
         return p == Place.LEFT || p == Place.RIGHT;
     }
 

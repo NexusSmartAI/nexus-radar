@@ -20,6 +20,8 @@ public final class Sight {
     public SourceState state;
     public StallWatch.State flow;
     public Motion motion = Motion.UNKNOWN;
+    /** The car drives backwards, as it says itself or as the driver has chosen. */
+    public boolean backwards;
     /** Milliseconds since the start of the device. */
     public long now;
     /** Followed objects of this source; null on a tick, and when the detector did not look at this picture. */

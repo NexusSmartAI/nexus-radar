@@ -39,6 +39,8 @@ public final class AroundThing {
     /** Seen twice, or near and sure: only then an alert may be about it. */
     public boolean confirmed;
     public State state;
+    /** It stands, as far as the pictures tell it, so a drawing moves it slowly. */
+    public boolean calm;
     /** Time since the last picture in which it was seen or followed. */
     public int ageMs;
     /** Numbers of its boxes in the trackers of the single cameras, {@link Body#MARKS} for each place, 0 for none. */

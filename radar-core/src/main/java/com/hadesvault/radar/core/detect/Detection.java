@@ -25,7 +25,7 @@ public final class Detection {
     /** So much surer than others it must be to begin something new. Set by {@link PostProcess}. */
     float doubt;
     /** Its size rules out a car, or a bus and a lorry. */
-    boolean notCar, notBig;
+    public boolean notCar, notBig;
     /** See {@link Track#still}. */
     boolean still;
     /** Box as a share of the upright picture, 0 to 1. */

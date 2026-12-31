@@ -35,6 +35,13 @@ public final class Track {
     public boolean lost;
     /** The newest picture shows it clearly at the same place as the one before. */
     public boolean still;
+    /**
+     * From the places in metres, NaN without one: free ground between it and the own car, seconds until both touch when nobody
+     * changes his speed (infinite: they do not), and how hard one had to brake for that, in m/s2.
+     */
+    public float gap = Float.NaN, reach = Float.NaN, brake = Float.NaN;
+    /** It is before or behind the own car, not beside it. */
+    public boolean inWay;
     /** Speed of getting bigger: 0.5 means about 50 % more side length in a second. Negative when it goes away. */
     public float growth;
     public AlertLevel level = AlertLevel.NONE;
@@ -73,6 +80,7 @@ public final class Track {
         confirmed = shown = lost = false;
         still = d.still;
         growth = 0;
+        noPlace();
         calm();
         hits = 1;
         firstMs = now;
@@ -160,6 +168,12 @@ public final class Track {
     public void calm() {
         level = AlertLevel.NONE;
         Arrays.fill(levels, AlertLevel.NONE);
+    }
+
+    /** Nothing is known any more about its place in metres. */
+    public void noPlace() {
+        gap = reach = brake = Float.NaN;
+        inWay = false;
     }
 
     /** Takes back what this one has raised. @return true when another level is drawn now */

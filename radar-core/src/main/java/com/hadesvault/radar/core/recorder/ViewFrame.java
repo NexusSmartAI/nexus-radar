@@ -31,6 +31,7 @@ public final class ViewFrame implements RawFrame {
     private boolean mirror;
     private boolean read;
     private boolean detected;
+    private final Planes planes = new Part();
 
     /** One of the four views of the first player. */
     public ViewFrame(Place place) {
@@ -117,6 +118,41 @@ public final class ViewFrame implements RawFrame {
     public boolean greyRows(byte[] out, int from, int to) {
         reader(width(), height()).grey(picture.yuv(), out, from, to);
         return true;
+    }
+
+    @Override
+    public Planes planes() {
+        if (picture.yuv().tiles()) return null;
+        read = detected = true;
+        return planes;
+    }
+
+    /** The part of this view in the picture of the decoder. */
+    private final class Part implements Planes {
+        @Override
+        public boolean mirrored() {
+            return mirror;
+        }
+
+        @Override
+        public boolean fullRange() {
+            return picture.yuv().fullRange;
+        }
+
+        @Override
+        public void luma(int row, int column, int count, byte[] out) {
+            picture.yuv().luma(top + row, left + column, count, out);
+        }
+
+        @Override
+        public void chroma(int row, int column, int count, byte[] outU, byte[] outV) {
+            picture.yuv().chroma(top + row, left + column, count, outU, outV);
+        }
+
+        @Override
+        public int step() {
+            return picture.yuv().step();
+        }
     }
 
     private PartReader reader(int width, int height) {

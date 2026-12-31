@@ -6,6 +6,7 @@ package com.hadesvault.radar.core;
 
 import com.hadesvault.radar.core.around.Around;
 import com.hadesvault.radar.core.around.CarCameras;
+import com.hadesvault.radar.core.around.OwnStill;
 import com.hadesvault.radar.core.around.Traffic;
 import com.hadesvault.radar.core.car.Attention;
 import com.hadesvault.radar.core.car.Situation;
@@ -14,6 +15,7 @@ import com.hadesvault.radar.core.detect.BoxMover;
 import com.hadesvault.radar.core.detect.Detection;
 import com.hadesvault.radar.core.detect.Detector;
 import com.hadesvault.radar.core.detect.DetectorException;
+import com.hadesvault.radar.core.detect.DirectMap;
 import com.hadesvault.radar.core.detect.InTheWay;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.detect.LabelMap;
@@ -37,6 +39,7 @@ import com.hadesvault.radar.core.feature.Stir;
 import com.hadesvault.radar.core.feature.Thresholds;
 import com.hadesvault.radar.core.road.RoadMarks;
 import com.hadesvault.radar.core.road.RoadWatch;
+import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.RawFrame;
 import com.hadesvault.radar.core.source.SourceConfig;
 import com.hadesvault.radar.core.source.SourceState;
@@ -155,6 +158,15 @@ public final class Engine {
         default void onSituation(Situation now, long passedMs) {
         }
 
+        /**
+         * Four times a second: who says now that the own car stands. Worker thread.
+         *
+         * @param pictures see {@link OwnStill}
+         * @param gps      the speed that is known
+         */
+        default void onStands(boolean pictures, boolean gps, long passedMs) {
+        }
+
         /** What is followed now, after each look. Worker thread, and only during the call. @param placedMs time of the picture that the places belong to */
         default void onTracks(SourceConfig view, Tracker things, LabelMap labels, long placedMs, long now) {
         }
@@ -223,9 +235,11 @@ public final class Engine {
             if (rgb == null || rgb.length != to.width * to.height * 3) rgb = new byte[to.width * to.height * 3];
             view = to.straight ? s.wide : null;
             if (view != null) {
-                if (wide == null) wide = new byte[WideView.FROM_W * WideView.FROM_H * 3];
-                frame.rgb(wide, WideView.FROM_W, WideView.FROM_H);
-                view.fill(wide, rgb);
+                if (!s.direct.fill(frame, rgb)) {
+                    if (wide == null) wide = new byte[WideView.FROM_W * WideView.FROM_H * 3];
+                    frame.rgb(wide, WideView.FROM_W, WideView.FROM_H);
+                    view.fill(wide, rgb);
+                }
                 fit(WideView.W, WideView.H);
             } else {
                 fit(frame.width(), frame.height());
@@ -287,6 +301,8 @@ public final class Engine {
         long answeredMs;
         /** Null for a camera whose picture goes to the detector as it is. */
         final WideView wide;
+        /** The short way to the same strip; null when there is none. */
+        final DirectMap direct;
         /** Null for all but the front view of the recorder. */
         final RoadWatch road;
         /** One look for the lines; always the same object, so that none is made for a picture. */
@@ -303,6 +319,7 @@ public final class Engine {
         Slot(SourceConfig config, LongSupplier clock) {
             this.config = config;
             wide = WideView.of(config);
+            direct = wide == null ? null : new DirectMap(wide);
             road = RoadWatch.of(config, clock);
         }
     }
@@ -392,6 +409,9 @@ public final class Engine {
     private final Arbiter arbiter = new Arbiter();
     private final Sight sight = new Sight();
     private final RoadMarks road = new RoadMarks();
+    private final OwnStill ownStill = new OwnStill(Place.values().length);
+    /** When its pictures said the last time that the own car stands, 0 when they do not say it. */
+    private long stillMs;
 
     /** For the tests: one thread for all, and nothing known about the processor. */
     Engine(Executor worker, LongSupplier clock, Listener listener, List<Feature> features) {
@@ -779,7 +799,10 @@ public final class Engine {
         s.cameTaken = taken;
         // Also while busy, otherwise one source could always come first.
         if (plain) turns.offered(id, now);
-        if (state == State.READY) plan.offered(id, s.config.place, now);
+        if (state != State.READY) return;
+        plan.offered(id, s.config.place, now);
+        plan.expected(id, inMetres(s) && around.expected(s.config.place, now));
+        plan.side(metres && backwards() ? around.side(now) : null);
     }
 
     /** Source thread. The last picture of this view once more, for what it did not serve yet. @return false when it is not needed */
@@ -1079,6 +1102,8 @@ public final class Engine {
             s.steppedMs = start;
             boolean was = s.frozen.frozen();
             boolean frozen = s.frozen.look(grey, start, motion);
+            // Before the marks go on, because their places depend on it.
+            if (inMetres(s)) ownStill(s, p, frozen, start);
             boolean changed = follow(s, p, start);
             if (changed && !frozen && inMetres(s)) around.followed(s.config.place, s.tracker, s.greyTaken);
             if (s.stir.look(grey, start) && !motion.moving()) plan.moved(s.config.id, start);
@@ -1107,6 +1132,14 @@ public final class Engine {
             turns.finished(start - p.readMs, clock.getAsLong());
             greys.free(p);
         }
+    }
+
+    /** Pictures that do not change any more say nothing, and while reversing the car counts as moving. */
+    private void ownStill(Slot s, Plain p, boolean frozen, long now) {
+        long taken = p.taken > 0 ? p.taken : now;
+        boolean stands = !frozen && ownStill.look(s.config.place.ordinal(), p.grey, taken) && !backwards();
+        stillMs = stands ? now : 0;
+        around.still(stands, taken);
     }
 
     /** The known objects go on with the picture; those that were not seen for long are forgotten. @return true when there are or were any */
@@ -1166,11 +1199,13 @@ public final class Engine {
                 around.linked(s.config.place, post, s.tracker);
                 // Its boxes belong to the newest picture already, and what they tell about the speeds is needed at once.
                 if (!s.frozen.frozen()) around.followed(s.config.place, s.tracker, placed);
+                around.measure(s.config.place, s.tracker, placed);
             }
             boolean close = false;
             for (int i = 0; i < s.tracker.count; i++) {
                 Track t = s.tracker.tracks[i];
                 t.calm();
+                if (!metres) t.noPlace();
                 if (!t.matched || !t.kind.moves()) continue;
                 float size = t.height() * t.kind.sizeFactor;
                 close |= size >= Thresholds.MEDIUM || t.confirmed && size >= COMING_SIZE && t.growth >= Thresholds.SLOW_GROWTH;
@@ -1269,6 +1304,7 @@ public final class Engine {
             listener.onWatched(s.config, state == State.READY && watched(s), passed);
         }
         listener.onSituation(situation(now), passed);
+        listener.onStands(stillMs != 0 && now - stillMs <= TICK_MOST_MS, motion.known() && !motion.moving(), passed);
         // Every end of a rest has its alarm; this one is for an alarm that does not come.
         go();
     }
@@ -1331,6 +1367,7 @@ public final class Engine {
         sight.state = s.state;
         sight.flow = flow(s);
         sight.motion = motion;
+        sight.backwards = backwards();
         sight.now = now;
         sight.keepMs = s.keepMs;
         sight.blind = blind;

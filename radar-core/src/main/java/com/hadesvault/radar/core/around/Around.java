@@ -127,6 +127,15 @@ public final class Around implements Places {
         own.speed(ms, kmh);
     }
 
+    /**
+     * What the pictures say about the own car, see {@link OwnStill}.
+     *
+     * @param stands false: they say nothing, and never that it drives. Always false while reversing
+     * @param ms     when the picture was taken
+     */
+    public synchronized void still(boolean stands, long ms) {
+    }
+
     /** @param degrees in a second, to the right; NaN when not known */
     public synchronized void turn(float degrees, long ms) {
         own.turn(ms, degrees);
@@ -399,6 +408,25 @@ public final class Around implements Places {
             b.lane.update(b, own, traffic, cameras.axle, false);
         }
         forget(ms);
+    }
+
+    /**
+     * Tells each thing of that tracker how near it is and whether it will touch the own car, see {@link Track#gap}. After
+     * {@link #linked} and {@link #followed}. One without a place that was really seen gets none.
+     *
+     * @param ms time of the picture that the boxes belong to
+     */
+    public synchronized void measure(Place place, Tracker tracker, long ms) {
+    }
+
+    /** Something that another camera has seen should be in this view by now, so a look at it is worth more. Any thread. */
+    public synchronized boolean expected(Place place, long now) {
+        return false;
+    }
+
+    /** While the own car drives backwards: the side from which something comes nearer, LEFT or RIGHT, or null. Any thread. */
+    public synchronized Place side(long now) {
+        return null;
     }
 
     private static long limit(Body b) {

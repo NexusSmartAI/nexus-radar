@@ -81,6 +81,11 @@ final class Yuv {
         }
     }
 
+    /** It lies in tiles, so reading rows is slow. */
+    boolean tiles() {
+        return tiles;
+    }
+
     /** From one U value to the next in the rows of {@link #chroma}. */
     int step() {
         return uvPixel;

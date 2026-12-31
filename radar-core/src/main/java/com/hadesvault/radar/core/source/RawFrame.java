@@ -39,6 +39,36 @@ public interface RawFrame {
     }
 
     /**
+     * The picture as it lies in the memory of the decoder, with rows and columns counted in the part that this frame shows. Valid
+     * as long as the frame.
+     */
+    interface Planes {
+        /** The frame shows it as in a mirror, but the rows here are not turned around. */
+        boolean mirrored();
+
+        /** The brightness goes from 0 to 255; else from 16 to 235. */
+        boolean fullRange();
+
+        /** Brightness of a part of one row. */
+        void luma(int row, int column, int count, byte[] out);
+
+        /**
+         * Colours of a part of one row.
+         *
+         * @param column of the brightness, even
+         * @param count  values of U and of V, each one {@link #step} after the one before
+         */
+        void chroma(int row, int column, int count, byte[] outU, byte[] outV);
+
+        int step();
+    }
+
+    /** For the detection, which can take what it needs from there at once. @return null when this source cannot do it */
+    default Planes planes() {
+        return null;
+    }
+
+    /**
      * Brightness of some rows in the real size of the picture, which spares the reading of all others.
      *
      * @param from the first row; to: the one after the last
