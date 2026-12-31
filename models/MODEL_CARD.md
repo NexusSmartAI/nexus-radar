@@ -113,7 +113,7 @@ Reference: 504 things that the network had called car, bus or truck, **named by 
   20 of the 44 are right, and 3 of 109 people on foot got a two-wheeler. 0.03 gives 28 and 4, 0.08 gives 17 and 3. On 135 new marks, judged by eye before the rule was tried on them, 11 of 19 riders were right and 2 of 81 people got a two-wheeler. The mark, its place and its warnings stay the same. When three looks in a row see only a person, it is a Person again.
 - **Alerts:** Vehicle counts as big as a car, while Bus and Lorry count as 0.7 of it because they look near from farther away. Many buses and lorries are called Vehicle now, so there are more warnings about vehicles: 1067 instead of 888 looks (+20 %). With the persons, where false ones have gone, 1294 instead of 1184 (+9 %).
   This is the careful side on purpose: before, three-wheelers were often called Bus or Lorry, which made the warning later.
-- "Object" beside or behind the car: 198 looks on the drive and 2200 with the car parked, nearly all the same thing next to it. None gives an alert. **There was no real obstacle on the road in the recordings, so nobody knows how often one is found.**
+- "Object" beside or behind the car: 198 looks on the drive and 2200 with the car parked, without traffic, nearly all the same few things beside it. None gives an alert. **There was no real obstacle on the road in the recordings, so nobody knows how often one is found.**
 - On the 1060 views of the table above, with an earlier form of these rules: near found 74 % before and 77 % then (persons 65 and 62, cycles 87 and 85, vehicles 77 and 85), wrong 4.8 and 4.8.
 - Over time, 192 sequences of 3 to 12 s with two looks a second, also with an earlier form: an exact name never changed directly into another one (before: 46 times), 2 of 557 things had two exact names one after the other (before: 29 of 503).
   Many begin as Vehicle and get their exact name once.
@@ -131,13 +131,13 @@ Things that the network misses come on top of that, so the real shares are lower
 **On the player itself** (one car, Android 9, eight cores, version 0.4.1 of NexusRadar): one run of the network took 0.2 to 0.29 s, each of the four views was looked at every 1.7 to 2.6 s, and an answer came 0.8 to 0.9 s after its picture was written.
 That is slower than all lines of the table above. How often the marks were right was not counted in the car, only on a PC with recordings.
 
-**By light.** Recordings of the same car, 35 minutes in all, played on a PC at the speed of the player (one look each 0.44 s, pictures 0.65 s old), as in version 0.5.0:
+**By light.** Recordings of the same car, 35 minutes in all, played on a PC as version 0.6 works on the player (3.5 looks a second, pictures 0.55 s old, a grey picture each 0.2 s; with one each 0.4 s up to 6 points fewer near things have a mark):
 
 | | Near things that have a mark at a given moment | Marks at a wrong place, for each 100 views |
 |---|---|---|
-| Day | 48 %, other drives 56 % | 13, other drives 17 |
-| Dusk | 36 %, other drives 53 % | 16, other drives 17 |
-| Night | 30 %, other drives 28 % | 10, other drives 9 |
+| Day | 53 %, other drives 57 % | 11, other drives 12 |
+| Dusk | 39 %, other drives 56 % | 15, other drives 13 |
+| Night | 36 %, other drives 34 % | 10, other drives 9 |
 
 A limit of the app was chosen with the first recordings. "Other drives" are 18 minutes of the same car that were not used for that. What is near and what is wrong was judged by the same network on every picture, not by eye.
 Things that the network misses come on top here too.
