@@ -43,12 +43,11 @@ final class AlertsPage extends Page {
             end.setChecked(!o.muted);
             a.radar().save();
         }));
-        Rows.choice(l, R.drawable.ui_ic_alerts, R.string.set_sensitivity,
-                () -> a.getString(o.sensitivity == 0 ? R.string.sensitivity_low
-                        : o.sensitivity == 1 ? R.string.sensitivity_normal : R.string.sensitivity_high), () -> {
-                    o.sensitivity = (o.sensitivity + 1) % 3;
+        Look.add(l, new Rows.Choice(a, R.string.set_sensitivity, R.string.set_sensitivity_text,
+                new int[]{R.string.sensitivity_low, R.string.sensitivity_normal, R.string.sensitivity_high}, () -> o.sensitivity, n -> {
+                    o.sensitivity = n;
                     a.radar().save();
-                }).detail(a.getText(R.string.set_sensitivity_text));
+                }));
 
         Rows.head(l, R.string.levels_title);
         level(l, AlertLevel.NOTICE, R.string.level_notice);

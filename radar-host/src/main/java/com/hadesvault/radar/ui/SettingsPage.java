@@ -19,7 +19,7 @@ import com.hadesvault.radar.outside.ApproveActivity;
 
 /** Colours, display, speed, start with the car, floating window, and the way to "about" and to the fault report. */
 final class SettingsPage extends Page {
-    private Rows.Row side;
+    private Rows.Choice side;
     private Rows.Row metres;
     private Switch metresOn;
     private Rows.Row speed;
@@ -34,11 +34,12 @@ final class SettingsPage extends Page {
         super(a);
     }
 
-    private String traffic(RadarSettings o) {
-        Traffic now = a.radar().traffic();
-        if (now == Traffic.UNKNOWN) return a.getString(R.string.traffic_unknown);
-        String side = a.getString(now == Traffic.LEFT_HAND ? R.string.traffic_left : R.string.traffic_right);
-        return o.traffic == RadarSettings.TRAFFIC_AUTO ? a.getString(R.string.traffic_found, side) : side;
+    /** The side of the road is found by the country. Only when that is not possible, or was overruled, somebody must choose. */
+    private void showTraffic() {
+        boolean own = a.radar().settings().traffic != RadarSettings.TRAFFIC_AUTO;
+        Look.visible(side, own || a.radar().traffic() == Traffic.UNKNOWN);
+        side.offer(2, own);
+        side.show();
     }
 
     @Override
@@ -48,18 +49,21 @@ final class SettingsPage extends Page {
         Look.add(l, Look.title(a, R.string.nav_settings));
         boolean ownApp = MainActivity.host().ownApp();
         if (ownApp) theme(l, o);
-        Rows.choice(l, R.drawable.ui_ic_view_car, R.string.set_display,
-                () -> a.getString(o.display == RadarSettings.DISPLAY_CAR ? R.string.display_car : R.string.display_pictures),
-                () -> {
-                    o.display = o.display == RadarSettings.DISPLAY_CAR ? RadarSettings.DISPLAY_PICTURES
-                            : RadarSettings.DISPLAY_CAR;
+        Look.add(l, new Rows.Choice(a, R.string.set_display, R.string.set_display_text,
+                new int[]{R.string.display_car, R.string.display_pictures},
+                () -> o.display == RadarSettings.DISPLAY_CAR ? 0 : 1, n -> {
+                    o.display = n == 0 ? RadarSettings.DISPLAY_CAR : RadarSettings.DISPLAY_PICTURES;
                     a.radar().save();
-                }).detail(a.getText(R.string.set_display_text));
-        side = Rows.choice(l, R.drawable.ui_ic_turn, R.string.set_traffic, () -> traffic(o), () -> {
-            o.traffic = o.traffic == RadarSettings.TRAFFIC_RIGHT ? RadarSettings.TRAFFIC_AUTO : o.traffic + 1;
-            a.radar().save();
-        });
-        side.detail(a.getText(R.string.set_traffic_text));
+                }));
+        side = Look.add(l, new Rows.Choice(a, R.string.set_traffic, R.string.set_traffic_text,
+                new int[]{R.string.traffic_left, R.string.traffic_right, R.string.traffic_by_itself},
+                () -> o.traffic == RadarSettings.TRAFFIC_LEFT ? 0 : o.traffic == RadarSettings.TRAFFIC_RIGHT ? 1 : 2, n -> {
+                    o.traffic = n == 0 ? RadarSettings.TRAFFIC_LEFT : n == 1 ? RadarSettings.TRAFFIC_RIGHT : RadarSettings.TRAFFIC_AUTO;
+                    a.radar().save();
+                    showTraffic();
+                }));
+        // start() reads the side; until then nothing is asked.
+        Look.visible(side, false);
         metres = null;
         if (o.mayHaveMetres()) {
             metresOn = Rows.toggle(a, false);
@@ -98,24 +102,26 @@ final class SettingsPage extends Page {
 
     /** A launcher chooses the colours in its own settings. */
     private void theme(LinearLayout l, RadarSettings o) {
-        Rows.choice(l, R.drawable.ui_ic_view_one, R.string.set_theme,
-                () -> {
+        int[] themes = {RadarSettings.THEME_NIGHT, RadarSettings.THEME_DAY, RadarSettings.THEME_AUTO};
+        Rows.Choice row = Look.add(l, new Rows.Choice(a, R.string.set_theme, 0,
+                new int[]{R.string.theme_night, R.string.theme_day, R.string.theme_auto}, () -> {
                     int now = RadarSettings.colours(o.theme, true, Build.VERSION.SDK_INT);
-                    return a.getString(now == RadarSettings.THEME_AUTO ? R.string.theme_auto
-                            : now == RadarSettings.THEME_DAY ? R.string.theme_day : R.string.theme_night);
-                }, () -> {
-                    o.theme = RadarSettings.nextTheme(o.theme, Build.VERSION.SDK_INT);
+                    return now == themes[0] ? 0 : now == themes[1] ? 1 : 2;
+                }, n -> {
+                    o.theme = themes[n];
                     a.radar().save();
                     // The colours are chosen when the activity is created.
                     a.getWindow().getDecorView().post(a::recreate);
-                });
+                }));
+        // Older versions of Android have no colours of their own.
+        row.offer(2, Build.VERSION.SDK_INT >= 29);
     }
 
     @Override
     void start() {
         update();
         // Radar itself reads it only while it runs.
-        a.radar().readTraffic(side.again);
+        a.radar().readTraffic(this::showTraffic);
         a.radar().cameras(found -> {
             blind = found == null || found.isEmpty();
             update();

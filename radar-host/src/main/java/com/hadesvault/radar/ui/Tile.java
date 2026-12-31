@@ -89,10 +89,9 @@ final class Tile extends LinearLayout {
     /** Marks the page that is open. The colour is not the only sign: the area behind it changes too. */
     void choose(boolean on) {
         Context c = getContext();
-        int color = c.getColor(on ? R.color.on_accent : R.color.text_dim);
-        icon.setImageTintList(ColorStateList.valueOf(color));
-        label.setTextColor(color);
-        setBackgroundTintList(ColorStateList.valueOf(c.getColor(on ? R.color.accent : R.color.surface)));
+        icon.setImageTintList(ColorStateList.valueOf(c.getColor(on ? R.color.accent : R.color.text_dim)));
+        label.setTextColor(c.getColor(on ? R.color.text : R.color.text_dim));
+        setBackgroundTintList(ColorStateList.valueOf(c.getColor(on ? R.color.chosen : R.color.surface)));
         setSelected(on);
     }
 

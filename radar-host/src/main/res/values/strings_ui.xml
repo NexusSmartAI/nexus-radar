@@ -174,10 +174,9 @@ its own ones with the same names, as NexusDrive does in strings_radar.xml.
     <string name="display_car">Car from above</string>
     <string name="display_pictures">Camera pictures</string>
     <string name="set_traffic">Side of the road</string>
-    <string name="traffic_unknown">Not known</string>
     <string name="traffic_left">Left-hand traffic</string>
     <string name="traffic_right">Right-hand traffic</string>
-    <string name="traffic_found">%1$s, found by itself</string>
+    <string name="traffic_by_itself">By itself</string>
     <string name="set_traffic_text">For the arrow at oncoming vehicles in the car from above. While the side is not known there is never an arrow. Not every oncoming vehicle gets one.</string>
     <!-- Only for the car whose cameras were measured. -->
     <string name="set_metres">Lanes and places in metres</string>

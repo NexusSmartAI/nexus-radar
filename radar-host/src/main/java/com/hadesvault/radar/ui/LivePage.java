@@ -81,6 +81,9 @@ final class LivePage extends Page {
     private Tile parking;
     private Tile reversing;
     private Tile sound;
+    private Tile more;
+    /** The tools that are seldom needed are in sight. */
+    private boolean opened;
     private SourceView problem;
     private String alertSource;
     /** Another app with a Radar of its own, or null. While it is installed this one does not start. */
@@ -195,7 +198,11 @@ final class LivePage extends Page {
             a.radar().settings().muted = !a.radar().settings().muted;
             a.radar().save();
         });
-        for (Tile t : new Tile[]{sound, byItself, display, view, next, parking, reversing, run}) {
+        more = tool(R.drawable.ui_ic_more, R.string.more, () -> {
+            opened = !opened;
+            show(a.radar().state());
+        });
+        for (Tile t : new Tile[]{sound, display, view, more, byItself, next, parking, reversing, run}) {
             LinearLayout.LayoutParams lp = landscape ? new LinearLayout.LayoutParams(match, 0, 1)
                     : new LinearLayout.LayoutParams(0, wrap, 1);
             int space = gap / 4;
@@ -606,21 +613,14 @@ final class LivePage extends Page {
 
         run.show(s.running ? R.drawable.ui_ic_stop : R.drawable.ui_ic_start, s.running ? R.string.stop : R.string.start);
         run.look(s.running ? R.color.surface : R.color.accent, s.running ? R.color.text : R.color.on_accent);
-        showView();
-        Motion.Choice m = s.motion.choice;
-        Look.visible(parking, s.running);
-        parking.on(m == Motion.Choice.PARKING);
-        // Not where the player tells it.
-        Look.visible(reversing, s.running && (m == Motion.Choice.REVERSING
-                || MainActivity.host().reversing() == Reversing.UNKNOWN));
-        reversing.on(m == Motion.Choice.REVERSING);
+        showTools(s);
         boolean muted = a.radar().settings().muted;
         sound.show(muted || s.soundFailed ? R.drawable.ui_ic_sound_off : R.drawable.ui_ic_sound_on,
                 s.soundFailed && !muted ? R.string.sound_failed : R.string.sound);
         sound.on(!muted);
     }
 
-    private void showView() {
+    private void showTools(RadarState s) {
         // These two show what a tap brings.
         boolean above = shown == Shown.CAR;
         boolean all = shown == Shown.ALL;
@@ -630,8 +630,20 @@ final class LivePage extends Page {
                 all ? R.string.view_show_one : R.string.view_show_all);
         byItself.on(chooser.byItself());
         Look.visible(view, sources.size() > 1);
-        Look.visible(byItself, shown == Shown.LARGE && sources.size() > 1);
-        Look.visible(next, all && ViewPlan.pages(sources) > 1);
+        Motion.Choice m = s.motion.choice;
+        boolean itself = shown == Shown.LARGE && sources.size() > 1;
+        boolean pages = all && ViewPlan.pages(sources) > 1;
+        // Not where the player tells it.
+        boolean back = s.running && MainActivity.host().reversing() == Reversing.UNKNOWN;
+        more.show(opened ? R.drawable.ui_ic_less : R.drawable.ui_ic_more, opened ? R.string.less : R.string.more);
+        Look.visible(more, itself || pages || s.running);
+        Look.visible(byItself, itself && opened);
+        Look.visible(next, pages && opened);
+        // What is switched on stays in sight, so that nobody forgets it.
+        Look.visible(parking, s.running && (opened || m == Motion.Choice.PARKING));
+        parking.on(m == Motion.Choice.PARKING);
+        Look.visible(reversing, back && opened || s.running && m == Motion.Choice.REVERSING);
+        reversing.on(m == Motion.Choice.REVERSING);
     }
 
     /** While Radar runs always the same sentence. Else what the driver can do. */
