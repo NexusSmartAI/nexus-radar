@@ -41,4 +41,11 @@ oneway interface IRadarPanelEvents {
 
     /** Since version 5, only after watch(): whether Radar makes sounds. Comes at once and after each change. */
     void onSound(boolean on) = 5;
+
+    /**
+     * Since version 6, only after watch(): whether Radar looks at the sides of the car, as its own picture shows it. Comes at once
+     * and after each change, and is repeated at least each second while Radar runs, so that also a Radar that hangs is noticed.
+     * Each value is one of RadarContract.WATCH_...
+     */
+    void onWatched(int front, int rear, int left, int right) = 6;
 }

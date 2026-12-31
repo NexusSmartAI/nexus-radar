@@ -321,6 +321,10 @@ public final class RadarPanel {
         @Override
         public void onSound(boolean on) {
         }
+
+        @Override
+        public void onWatched(int front, int rear, int left, int right) {
+        }
     }
 
     private Events events;

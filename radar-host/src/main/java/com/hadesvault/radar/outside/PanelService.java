@@ -365,7 +365,7 @@ public final class PanelService extends Service {
         if (watchers.none()) return;
         AlertLevel level = state.running ? state.alert.level : AlertLevel.NONE;
         SourceView from = level == AlertLevel.NONE ? null : state.source(state.alert.sourceId);
-        watchers.tell(Watchers.side(from == null ? null : from.config.place), Shown.panelLevel(level),
+        watchers.tell(Sides.of(state), Watchers.side(from == null ? null : from.config.place), Shown.panelLevel(level),
                 level == AlertLevel.NONE ? "" : Names.of(this, state.alert, state), !settings.muted, ms);
     }
 }

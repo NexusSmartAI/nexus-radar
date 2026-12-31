@@ -29,6 +29,9 @@ public final class PanelWatch {
         void onWarning(int side, int level, String text);
 
         void onSound(boolean on);
+
+        /** Each value is one of RadarContract.WATCH_... */
+        void onWatched(int front, int rear, int left, int right);
     }
 
     private final Context context;
@@ -141,6 +144,11 @@ public final class PanelWatch {
         @Override
         public void onSound(boolean on) {
             tell(() -> listener.onSound(on));
+        }
+
+        @Override
+        public void onWatched(int front, int rear, int left, int right) {
+            tell(() -> listener.onWatched(front, rear, left, right));
         }
 
         // The rest belongs to a panel with a picture.

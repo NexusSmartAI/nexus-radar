@@ -122,6 +122,8 @@ so `DETECTION_RUNNING` does not mean that everything is found.
 chosen, but the user has not yet read what Radar cannot do: open Radar, it shows that first and does not start before. An older helper library takes it for `SET_UP_DONE`.
 
 `onWarning(side, level, text)` and `onSound(on)` come since version 5, only after `watch()`. A warning is repeated each second while it stands; end it when nothing comes for 3 seconds.
+`onWatched(front, rear, left, right)` comes since version 6, only after `watch()`: for each side `WATCH_UNKNOWN`, `WATCH_STARTING`, `WATCH_PARTLY`, `WATCH_YES` or `WATCH_NOT`, the same as in Radar's own picture.
+It comes at once, after each change and each second while Radar runs. Nothing is known any more when nothing comes for 3 seconds or the connection is lost. An older Radar never sends it. `WATCH_YES` never means that nothing is there.
 
 What you must handle:
 - While Radar runs, `onState` comes about every second. If nothing comes for 3 seconds, or the connection is lost, **hide the surface and drop the alert**: the last picture stays on it.

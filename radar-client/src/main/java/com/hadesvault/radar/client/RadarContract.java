@@ -66,6 +66,15 @@ public final class RadarContract {
     public static final int SIDE_LEFT = 3;
     public static final int SIDE_RIGHT = 4;
 
+    /** Whether Radar looks at a side of the car. UNKNOWN while it does not run. Take a value that you do not know for UNKNOWN. */
+    public static final int WATCH_UNKNOWN = 0;
+    public static final int WATCH_STARTING = 1;
+    /** One of two cameras of the side is not watched. */
+    public static final int WATCH_PARTLY = 2;
+    /** Radar looks there. It never means that nothing is there. */
+    public static final int WATCH_YES = 3;
+    public static final int WATCH_NOT = 4;
+
     private RadarContract() {
     }
 }

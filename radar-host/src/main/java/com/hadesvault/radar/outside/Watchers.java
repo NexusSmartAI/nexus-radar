@@ -34,15 +34,24 @@ final class Watchers {
         private long toldMs;
         /** Null: not told yet. */
         private Boolean sound;
+        /** Null: not told yet. */
+        private Sides sides;
+        private long sidesMs;
 
         Watcher(IRadarPanelEvents events) {
             this.events = events;
         }
 
-        void tell(int side, int level, String text, boolean sound, long now) throws RemoteException {
+        void tell(Sides sides, int side, int level, String text, boolean sound, long now) throws RemoteException {
             if (this.sound == null || this.sound != sound) {
                 this.sound = sound;
                 events.onSound(sound);
+            }
+            // Before the warning, so that nobody gets one for a side that is said to be unwatched.
+            if (!sides.equals(this.sides) || sides.known() && now - sidesMs >= RadarContract.REPEAT_MS) {
+                this.sides = sides;
+                sidesMs = now;
+                events.onWatched(sides.front, sides.rear, sides.left, sides.right);
             }
             boolean same = side == this.side && level == this.level && text.equals(this.text);
             // Repeated while it stands, so that the other side notices when Radar hangs.
@@ -140,11 +149,11 @@ final class Watchers {
     }
 
     /** @param level RadarContract.LEVEL_... */
-    void tell(int side, int level, String text, boolean sound, long now) {
+    void tell(Sides sides, int side, int level, String text, boolean sound, long now) {
         boolean lost = false;
         for (Watcher w : new ArrayList<>(all)) {
             try {
-                w.tell(side, level, text, sound, now);
+                w.tell(sides, side, level, text, sound, now);
             } catch (RemoteException | RuntimeException e) {
                 remove(w);
                 lost = true;
