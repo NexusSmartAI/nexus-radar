@@ -140,6 +140,18 @@ final class Volumes implements RecorderLoop.Sticks {
         return chosen || !paths() ? null : storage();
     }
 
+    @Override
+    public long free(File root) {
+        long free = root.getUsableSpace();
+        // 0 also when it cannot be asked.
+        return free > 0 || root.getTotalSpace() > 0 ? free : -1;
+    }
+
+    @Override
+    public boolean copying() {
+        return CopyMark.fresh(new File(context.getFilesDir(), "radar"), System.currentTimeMillis());
+    }
+
     private static File storage() {
         File f = Environment.getExternalStorageDirectory();
         return f != null && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState()) ? f : null;

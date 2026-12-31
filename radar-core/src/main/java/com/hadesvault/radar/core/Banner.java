@@ -5,12 +5,14 @@
 package com.hadesvault.radar.core;
 
 import com.hadesvault.radar.core.feature.AlertLevel;
+import com.hadesvault.radar.core.recorder.RecorderCause;
 import com.hadesvault.radar.core.source.SourceState;
 
 /** The one state of a source that the driver is told. Plain features can work also with NOT_AVAILABLE. */
 public enum Banner {
     OPENING, RESTING, NO_CAMERA, CAMERA_IN_USE, CAMERA_LOST, CAMERA_LIMIT, CAMERA_PAUSED, CAMERA_BLOCKED, CAMERA_FAILED,
-    CAMERA_STOPPED, CAMERA_GUARDED, NO_STICK, NOT_RECORDING, SCREEN_AWAY, ASK_SCREEN, SCREEN_TAKEN, SOURCE_UNAVAILABLE, NOT_AVAILABLE,
+    CAMERA_STOPPED, CAMERA_GUARDED, NO_STICK, NOT_RECORDING, RECORDER_PAUSED, STICK_BUSY, STICK_SLOW, STICK_FULL,
+    STICK_EMPTY, RECORDER_NOT_STARTED, SCREEN_AWAY, ASK_SCREEN, SCREEN_TAKEN, SOURCE_UNAVAILABLE, NOT_AVAILABLE,
     DETECTION_OFF, STARTING, STOPPED, TOO_SLOW, SELDOM, WATCHING, NOTICE, WARNING, DANGER;
 
     /** @param detector null when this build cannot detect anything */
@@ -51,6 +53,21 @@ public enum Banner {
             case WARNING: return WARNING;
             case DANGER: return DANGER;
             default: return WATCHING;
+        }
+    }
+
+    /** The same for a view of the recorder, with the reason when it is known. A stick that hangs leaves the last state behind it. */
+    Banner because(RecorderCause why) {
+        if (why == RecorderCause.STICK_SLOW && (this == OPENING || this == CAMERA_STOPPED)) return STICK_SLOW;
+        if (this != NOT_RECORDING) return this;
+        switch (why) {
+            case PAUSED: return RECORDER_PAUSED;
+            case STICK_BUSY: return STICK_BUSY;
+            case STICK_SLOW: return STICK_SLOW;
+            case FULL: return STICK_FULL;
+            case EMPTY: return STICK_EMPTY;
+            case NOT_STARTED: return RECORDER_NOT_STARTED;
+            default: return this;
         }
     }
 

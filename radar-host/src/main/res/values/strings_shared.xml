@@ -79,6 +79,12 @@
     <string name="state_guarded">Radar opens no camera on this player</string>
     <string name="state_no_stick">Put the recorder\'s USB stick in</string>
     <string name="state_not_recording">The recorder does not write a video now</string>
+    <string name="state_recorder_paused">The recorder has stopped writing. Radar goes on when it writes again</string>
+    <string name="state_stick_busy">Videos are being copied to this stick. Radar can go blind</string>
+    <string name="state_stick_slow">The USB stick does not answer</string>
+    <string name="state_stick_full">The USB stick is full</string>
+    <string name="state_stick_empty">The recorder cannot save on this stick</string>
+    <string name="state_recorder_not_started">The recorder has not started. Open the 360 app once</string>
     <string name="state_recorder_opening">Looking for the recorder\'s video</string>
     <string name="state_recorder_files">Allow Radar to read files</string>
     <string name="state_recorder_failed">This player cannot show the recorder\'s video now. Radar tries again</string>

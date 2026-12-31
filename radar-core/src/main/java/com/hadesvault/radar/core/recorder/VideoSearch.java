@@ -33,6 +33,8 @@ final class VideoSearch {
     private static final int OTHERS = 48;
     /** A kind that cannot be read is tried again after this time: the file may only have been damaged. */
     static final long REFUSED_MS = 60_000;
+    /** So many new videos without anything in them, and the recorder cannot save. One is empty for a moment at its begin. */
+    private static final int EMPTY = 5;
     /** Two videos of one series that grow together for so long are from two cameras. A new one overlaps the old one shortly. */
     static final long TOGETHER_MS = 5000;
 
@@ -262,6 +264,23 @@ final class VideoSearch {
             for (File p = f.getParentFile(); p != null; p = p.getParentFile()) if (p.equals(top)) return true;
         }
         return false;
+    }
+
+    /** Of the wanted videos the newest ones are all empty. */
+    boolean onlyEmpty() {
+        int empty = 0;
+        for (Seen s : all.values()) if (s.size == 0) empty++;
+        if (empty < EMPTY) return false;
+        String full = null;
+        for (Map.Entry<String, Seen> e : all.entrySet()) {
+            String name = new File(e.getKey()).getName();
+            if (e.getValue().size > 0 && (full == null || AnyName.compare(name, full) > 0)) full = name;
+        }
+        int newer = 0;
+        for (Map.Entry<String, Seen> e : all.entrySet()) {
+            if (e.getValue().size == 0 && (full == null || AnyName.compare(new File(e.getKey()).getName(), full) > 0)) newer++;
+        }
+        return newer >= EMPTY;
     }
 
     int videos() {
