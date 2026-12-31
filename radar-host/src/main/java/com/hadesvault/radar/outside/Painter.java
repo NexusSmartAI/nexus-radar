@@ -20,6 +20,7 @@ import com.hadesvault.radar.Marks;
 import com.hadesvault.radar.Names;
 import com.hadesvault.radar.Watch;
 import com.hadesvault.radar.car.CarPainter;
+import com.hadesvault.radar.car.Shortage;
 import com.hadesvault.radar.Symbols;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.feature.AlertLevel;
@@ -58,6 +59,7 @@ final class Painter {
     private final Context context;
     private final CarPainter car;
     private final Map<String, Bitmap> bitmaps = new HashMap<>();
+    private final Shortage shortage = new Shortage();
     /** In the order of drawing: two for each of the four tiles, and one for the alert. */
     private final Line[] lines = new Line[4 * 2 + 1];
     private final Pictures.Reader reader = this::take;
@@ -155,7 +157,11 @@ final class Painter {
     private void take(int[] pixels, int w, int h) {
         Bitmap b = bitmaps.get(reading);
         if (b == null || b.getWidth() != w || b.getHeight() != h) {
-            b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            bitmaps.remove(reading);
+            long now = SystemClock.elapsedRealtime();
+            b = shortage.lasts(now) ? null : shortage.make(() -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888));
+            if (shortage.begins(now)) car.rest();
+            if (b == null) return;
             bitmaps.put(reading, b);
         }
         b.setPixels(pixels, 0, w, 0, 0, w, h);
@@ -163,7 +169,8 @@ final class Painter {
 
     private void tile(Canvas c, int x, int y, int w, int h, float size, Shown.Tile t, Pictures pictures) {
         reading = t.id;
-        boolean live = t.live && pictures.read(t.id, reader);
+        // Without memory for the picture there is none to show, as with one that is too old.
+        boolean live = t.live && pictures.read(t.id, reader) && bitmaps.get(t.id) != null;
         c.save();
         c.clipRect(x, y, x + w, y + h);
         if (live) {

@@ -15,7 +15,7 @@ import java.util.concurrent.Executor;
  */
 final class Figures {
     interface Maker {
-        /** @param drawing draws with one unit for a pixel. @return null when there is no memory for it */
+        /** @param drawing draws with one unit for a pixel. Null or an OutOfMemoryError when there is no memory for it */
         Picture make(int width, int height, Drawing drawing);
     }
 
@@ -68,6 +68,9 @@ final class Figures {
     /** The first one is in use. */
     private final Set[] sets = new Set[SETS];
     private final Queue<Made> finished = new ConcurrentLinkedQueue<>();
+    private final Shortage shortage;
+    /** There is no memory, so none is made. The worker reads it too. */
+    private volatile boolean paused;
     private long frame;
     private int bytes;
 
@@ -76,9 +79,28 @@ final class Figures {
      * @param ready  called on the worker when a picture is there: ask for a new frame
      */
     Figures(Maker maker, Executor worker, Runnable ready) {
+        this(maker, worker, ready, new Shortage());
+    }
+
+    /** @param shortage shared with the other pictures of the same surface */
+    Figures(Maker maker, Executor worker, Runnable ready, Shortage shortage) {
+        this.shortage = shortage;
         this.maker = maker;
         this.worker = worker;
         this.ready = ready;
+    }
+
+    /**
+     * Before {@link #begin}, and again when memory was missing for something else. Without it a figure for which there was no memory
+     * stays plain.
+     *
+     * @return true when memory was missing: all figures are forgotten, and the caller frees its own pictures
+     */
+    boolean time(long now) {
+        boolean begins = shortage.begins(now);
+        paused = shortage.lasts(now);
+        if (begins) rest();
+        return begins;
     }
 
     /** Before the figures of a frame. @param metre pixels of one metre */
@@ -139,7 +161,7 @@ final class Figures {
         // An alert is never pale.
         if (look.alert()) tone = 1;
         Made m = made(f, look, f.upright() ? 0 : turn);
-        Picture picture = m.picture;
+        Picture picture = m == null ? null : m.picture;
         if (picture != null) {
             // Whole pixels, or its fine lines get lost.
             p.picture(picture, Math.round(x) + m.left, Math.round(y) + m.top, tone, sets[0].coat.ground, strength);
@@ -151,11 +173,13 @@ final class Figures {
         p.pop();
     }
 
+    /** @return null while there is no memory */
     private Made made(Figure f, Figure.Look look, int turn) {
         int quarter = turn / 90 & 3;
         int at = (f.ordinal() * (LOOKS.length + TRAILS) + look.ordinal()) * TURNS + quarter;
         Made m = sets[0].all[at];
         if (m == null) {
+            if (paused) return null;
             Made n = m = add(at);
             float metre = sets[0].metre;
             Coat coat = sets[0].coat;
@@ -171,14 +195,16 @@ final class Figures {
 
     /** On the worker. @param drawing has its middle at 0, 0 */
     private void make(Made m, float[] room, Drawing drawing) {
+        // Ordered before the memory was missing, and forgotten since.
+        if (paused) return;
         int left = (int) Math.floor(room[0]);
         int top = (int) Math.floor(room[1]);
-        Picture made = maker.make((int) Math.ceil(room[2]) - left, (int) Math.ceil(room[3]) - top, p -> {
+        Picture made = shortage.make(() -> maker.make((int) Math.ceil(room[2]) - left, (int) Math.ceil(room[3]) - top, p -> {
             p.push(-left, -top, 1, 0);
             drawing.draw(p);
             p.pop();
-        });
-        // Without memory it stays the plain form.
+        }));
+        // Without memory it stays the plain form until the next try, see time().
         if (made == null) return;
         m.left = left;
         m.top = top;
@@ -220,6 +246,7 @@ final class Figures {
         int at = (f.ordinal() * (LOOKS.length + TRAILS) + LOOKS.length + color) * TURNS + step;
         Made m = sets[0].all[at];
         if (m == null) {
+            if (paused) return;
             Made n = m = add(at);
             float metre = sets[0].metre;
             int light = look.alert() ? look.color : sets[0].coat.light;

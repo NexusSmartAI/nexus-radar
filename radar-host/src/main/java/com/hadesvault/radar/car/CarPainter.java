@@ -44,6 +44,7 @@ public final class CarPainter {
     private final CanvasPen pen;
     private final CarDrawing drawing;
     private final Figures figures;
+    private final Shortage shortage = new Shortage();
     /** Pictures of figures that are still being made. */
     private final AtomicInteger waiting = new AtomicInteger();
     /** How many have been made. */
@@ -60,6 +61,7 @@ public final class CarPainter {
     private String theme;
     private float least;
     private Stage stage;
+    /** Null before the first drawing, and while there is no memory for it: then the ground is drawn anew each time. */
     private Bitmap ground;
     // What the ground was drawn for.
     private CarState grounded;
@@ -84,7 +86,7 @@ public final class CarPainter {
                     waiting.decrementAndGet();
                 }
             });
-        }, () -> { });
+        }, () -> { }, shortage);
         drawing = new CarDrawing(texts(c), figures);
         least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LEAST_SP, c.getResources().getDisplayMetrics());
     }
@@ -152,29 +154,46 @@ public final class CarPainter {
     public boolean draw(Canvas c, int w, int h, CarState state, long now) {
         stage(w, h, choice.of(state.drive.back, state.drive.kmh, now));
         ring.update(state, now);
+        memory(now);
         boolean lines = drawn.lines(state, stage.scale == Stage.Scale.BACK, now);
         drawn.drawn(state, choice.dueMs, now);
         if (grounded == null || !state.looksLike(grounded) || lines != lined || state.drive.stands() != grounded.drive.stands() && stage.full
                 || !sameLight()) {
             if (ground == null || ground.getWidth() != w || ground.getHeight() != h) {
-                ground = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                ground.setHasAlpha(false);
+                // The old one first, so that there is never room needed for two.
+                forgetGround();
+                if (!shortage.lasts(now)) ground = shortage.make(() -> Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888));
+                if (ground != null) ground.setHasAlpha(false);
+                else memory(now);
             }
-            pen.on(new Canvas(ground));
-            drawing.ground(pen, stage, state, ring, lines);
-            over.setShader(new ComposeShader(new BitmapShader(ground, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
-                    CanvasPen.shader(CarDrawing.over(stage)), PorterDuff.Mode.DST_IN));
-            grounded = state;
-            lined = lines;
-            System.arraycopy(ring.steps, 0, steps, 0, steps.length);
+            if (ground != null) {
+                pen.on(new Canvas(ground));
+                drawing.ground(pen, stage, state, ring, lines);
+                over.setShader(new ComposeShader(new BitmapShader(ground, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
+                        CanvasPen.shader(CarDrawing.over(stage)), PorterDuff.Mode.DST_IN));
+                grounded = state;
+                lined = lines;
+                System.arraycopy(ring.steps, 0, steps, 0, steps.length);
+            }
         }
-        c.drawBitmap(ground, 0, 0, copy);
+        if (ground != null) {
+            c.drawBitmap(ground, 0, 0, copy);
+        } else {
+            pen.on(c);
+            drawing.ground(pen, stage, state, ring, lines);
+        }
         things.update(state, stage, now);
         pen.on(c);
         int before = made.get();
         drawing.live(pen, stage, state, things, ring);
         // A long vehicle behind the car reaches into the band and fades away there, and the words stand before it.
-        if (CarDrawing.below(stage, things)) {
+        if (CarDrawing.below(stage, things) && ground == null) {
+            // It is cut off there instead.
+            c.save();
+            c.clipRect(0, stage.bottom, w, h);
+            drawing.ground(pen, stage, state, ring, lines);
+            c.restore();
+        } else if (CarDrawing.below(stage, things)) {
             c.drawRect(0, stage.bottom, w, h, over);
             float[] said = drawing.said;
             band.set((int) said[0], (int) said[1], (int) Math.ceil(said[2]), (int) Math.ceil(said[3]));
@@ -182,6 +201,17 @@ public final class CarPainter {
         }
         drawing.message(pen, stage, state);
         return things.moving || ring.moving || waiting.get() > 0 || made.get() != before;
+    }
+
+    /** Frees the pictures when there was no memory for one of them. */
+    private void memory(long now) {
+        if (figures.time(now)) forgetGround();
+    }
+
+    private void forgetGround() {
+        ground = null;
+        over.setShader(null);
+        grounded = null;
     }
 
     private void stage(int w, int h, Stage.Scale scale) {
@@ -208,9 +238,7 @@ public final class CarPainter {
 
     /** Frees all pictures while something else is shown. */
     public void rest() {
-        ground = null;
-        over.setShader(null);
-        grounded = null;
+        forgetGround();
         stage = null;
         ring = new Ring();
         figures.rest();

@@ -77,15 +77,11 @@ final class CanvasPen implements Pen {
     static Figures.Maker maker(Context c) {
         CanvasPen pen = new CanvasPen(c);
         return (width, height, drawing) -> {
-            try {
-                Bitmap b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-                pen.on(new Canvas(b));
-                drawing.draw(pen);
-                b.prepareToDraw();
-                return new Bits(b);
-            } catch (OutOfMemoryError e) {
-                return null;
-            }
+            Bitmap b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            pen.on(new Canvas(b));
+            drawing.draw(pen);
+            b.prepareToDraw();
+            return new Bits(b);
         };
     }
 
