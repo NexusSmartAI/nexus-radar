@@ -59,6 +59,21 @@ public class VotesTest {
         }
     }
 
+    /** Somebody without protection must not stay drawn too far away until a second look. */
+    @Test
+    public void whoHasNoProtectionComesWithTheFirstNearerLook() {
+        for (Kind k : new Kind[]{Kind.PERSON, Kind.MOTORCYCLE, Kind.CAR}) {
+            Votes v = new Votes(1);
+            double[] y = {12, 12.5, 11.7, 10.5};
+            for (int i = 0; i < y.length; i++) {
+                Spot s = spot(0, y[i], 0.5);
+                s.kind = k;
+                assertEquals(k + " look " + i, i == y.length - 1 && k.vulnerable, v.comes(s, 0));
+                v.add(s, 0);
+            }
+        }
+    }
+
     /** The place of a car and that of a bus in the same box are metres apart. */
     @Test
     public void anotherKindBeginsAnew() {

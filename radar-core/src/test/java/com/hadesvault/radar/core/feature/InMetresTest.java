@@ -55,6 +55,14 @@ public class InMetresTest {
         return t;
     }
 
+    /** With the box of a car: wider than any two-wheeler from before or behind. */
+    private Track wide(float high) {
+        Track t = put(Kind.VEHICLE, 0.4f, high);
+        t.left -= 0.2f;
+        t.right += 0.2f;
+        return t;
+    }
+
     private static Detection box(float left, float high) {
         return PostProcessTest.d(0, 0.9f, left, 0.9f - high, left + 0.2f, 0.9f);
     }
@@ -194,6 +202,8 @@ public class InMetresTest {
         metres(t, 3, 1.5f, 2);
         assertEquals(AlertLevel.WARNING, seen(t));
         metres(t, 1, 0.5f, 4);
+        assertEquals("only its place says so, and that can jump", AlertLevel.WARNING, seen(t));
+        t.growth = 0.25f;
         assertEquals(AlertLevel.DANGER, seen(t));
         drive(0);
         assertEquals("somebody rolls into the standing car", AlertLevel.DANGER, seen(t));
@@ -247,15 +257,65 @@ public class InMetresTest {
 
     @Test
     public void oneLookIsEnoughForAThingAtADistanceOnly() {
-        assertEquals(AlertLevel.NONE, seen(put(Kind.VEHICLE, 0.4f, 0.5f)));
+        assertEquals(AlertLevel.NONE, seen(wide(0.5f)));
         tracker.clear();
-        Track t = put(Kind.VEHICLE, 0.4f, 0.5f);
+        Track t = wide(0.5f);
         t.gap = 0.8f;
         assertEquals("very near", AlertLevel.WARNING, seen(t));
         tracker.clear();
-        t = put(Kind.VEHICLE, 0.4f, 0.5f);
+        t = wide(0.5f);
         t.inWay = true;
         assertEquals("the own car is there in a second", AlertLevel.WARNING, seen(t));
+    }
+
+    /** A two-wheeler that is called a vehicle, seen for the first time close beside the car: nobody knows yet that it goes past. */
+    @Test
+    public void aNewNarrowBoxKeepsItsAlert() {
+        assertEquals("as narrow as a two-wheeler", AlertLevel.WARNING, seen(put(Kind.VEHICLE, 0.4f, 0.5f)));
+        tracker.clear();
+        Track t = put(Kind.VEHICLE, 0.4f, 0.5f);
+        t.gap = 3.5f;
+        assertEquals("far enough", AlertLevel.NONE, seen(t));
+        tracker.clear();
+        assertEquals("known not to come nearer", AlertLevel.NONE, seen(near(Kind.VEHICLE)));
+        tracker.clear();
+        drive(0);
+        assertEquals("the own car stands", AlertLevel.NONE, seen(put(Kind.VEHICLE, 0.4f, 0.5f)));
+        drive(8);
+        place(Place.LEFT);
+        tracker.clear();
+        assertEquals("on a side it is seen in its length", AlertLevel.WARNING, seen(wide(0.6f)));
+    }
+
+    /** One camera calls it a vehicle, the others have seen a motorcycle. */
+    @Test
+    public void whatAnotherCameraKnowsAsATwoWheelerIsNotLowered() {
+        for (Kind k : new Kind[]{Kind.VEHICLE, Kind.CAR}) {
+            for (float kmh : new float[]{0, 8}) {
+                tracker.clear();
+                drive(kmh);
+                Track t = near(k);
+                t.unprotected = true;
+                sight.source.laid = true;
+                AlertLevel old = seen(t);
+                sight.source.laid = false;
+                assertEquals("as the picture alone: " + k + " " + kmh, true, old != AlertLevel.NONE && seen(t).compareTo(old) >= 0);
+                t.noPlace();
+                assertEquals("goes with the place", false, t.unprotected);
+            }
+        }
+    }
+
+    /** Its growth is smoothed and shows only a part at the second look. */
+    @Test
+    public void whatCutsInCloseAheadIsNotLowered() {
+        Track t = near(Kind.CAR);
+        t.growth = 0.12f;
+        assertEquals("beside the way", AlertLevel.NONE, seen(t));
+        t.inWay = true;
+        assertEquals(AlertLevel.WARNING, seen(t));
+        t.growth = 0;
+        assertEquals("the car ahead in a queue", AlertLevel.NONE, seen(t));
     }
 
     /** What comes fast is a new thing for the tracker at each look, and would never have a growth. */
@@ -266,7 +326,7 @@ public class InMetresTest {
         seen(small);
         small.matched = false;
         now += STEP;
-        Track big = put(Kind.VEHICLE, 0.38f, 0.5f);
+        Track big = wide(0.5f);
         look(big, small);
         assertEquals(AlertLevel.WARNING, big.level);
         // Beside one that is still followed, a new one is only a new one.

@@ -15,6 +15,7 @@ import com.hadesvault.radar.core.source.Place;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -207,6 +208,27 @@ public class LookPlanTest {
                 }
                 if (expected) assertTrue(s + " " + longest + " instead of " + before, longest <= 900 && longest < before);
                 before = longest;
+            }
+        }
+    }
+
+    /** In a jam something is expected nearly always, on both sides. */
+    @Test
+    public void whatIsExpectedKeepsNoOtherViewWaiting() {
+        for (Situation s : new Situation[]{Situation.FAST, Situation.ALL_ROUND}) {
+            for (Place[] some : new Place[][]{{L}, {L, R}, {R, B}}) {
+                LookPlan p = plan(s);
+                Map<Place, Long> last = new EnumMap<>(Place.class);
+                for (long now = 0; now < 60_000; now += 430) {
+                    offerAll(p, now);
+                    for (int i = 0; i < 4; i++) for (Place e : some) if (FOUR[i] == e) p.expected(e.name() + i, true);
+                    String id = look(p, now);
+                    for (int i = 0; i < 4; i++) if ((FOUR[i].name() + i).equals(id)) last.put(FOUR[i], now);
+                    for (Place o : FOUR) {
+                        long waited = now - last.getOrDefault(o, 0L);
+                        assertTrue(s + " " + Arrays.toString(some) + " " + o + " waits " + waited, waited <= 4000);
+                    }
+                }
             }
         }
     }

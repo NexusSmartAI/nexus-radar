@@ -14,6 +14,9 @@ import com.hadesvault.radar.core.source.Place;
  * shows not to come nearer: a place in metres can be wrong, and a speed even more. For persons and two-wheelers it is never lowered.
  */
 final class InMetres {
+    /** Sides of the picture of one view. */
+    private static final float WIDE = 16, HIGH = 9;
+
     private InMetres() {
     }
 
@@ -40,19 +43,32 @@ final class InMetres {
 
     /** The picture shows that it is a vehicle which does not come nearer. */
     private static boolean calm(Track t, Sight s, TrackMemory memory, TrackMemory.Entry m) {
-        if (t.kind.group != Kind.Group.VEHICLE || t.kind.vulnerable) return false;
+        if (t.kind.group != Kind.Group.VEHICLE || t.kind.vulnerable || t.unprotected) return false;
         if (!t.grows) return stands(t, s, memory);
+        // The growth is smoothed, so what cuts in shows only a part of it at first.
+        if (t.growth >= Thresholds.SOME_GROWTH && soonThere(t, s)) return false;
         return t.growth < Thresholds.SLOW_GROWTH && !comesIn(t, s, m);
     }
 
     /**
-     * One look does not show a growth. Then it is enough when it does not touch, the own car does not reach it soon, and it is not
-     * the next picture of something that has come nearer too fast to be followed.
+     * One look does not show a growth. Then it is enough when it does not touch, the own car does not reach it soon, it cannot be a
+     * two-wheeler that rides past, and it is not the next picture of something that has come nearer too fast to be followed.
      */
     private static boolean stands(Track t, Sight s, TrackMemory memory) {
-        if (t.gap < Thresholds.NEW_M) return false;
-        if (t.inWay && s.source.place == Place.FRONT && t.gap < s.motion.kmh / 3.6f * Thresholds.TOUCH_S) return false;
+        if (t.gap < Thresholds.NEW_M || t.gap < Thresholds.NEW_NARROW_M && s.motion.moving() && narrow(t, s)) return false;
+        if (soonThere(t, s)) return false;
         return !(memory.grown(s.source.id, t, s.objects) >= Thresholds.SLOW_GROWTH);
+    }
+
+    /** By the form of its box it can be a two-wheeler. Cars seen from the front can too; they keep their alert for one look. */
+    private static boolean narrow(Track t, Sight s) {
+        boolean ends = s.source.place == Place.FRONT || s.source.place == Place.REAR;
+        return t.width() * WIDE / HIGH < (ends ? Thresholds.NARROW : Thresholds.NARROW_SIDE) * t.height();
+    }
+
+    /** It is in the way, and the own car would be there in a moment. */
+    private static boolean soonThere(Track t, Sight s) {
+        return t.inWay && s.source.place == Place.FRONT && t.gap < s.motion.kmh / 3.6f * Thresholds.TOUCH_S;
     }
 
     /** Before and behind the car: from the side into the way. Somebody on foot who is taken for a vehicle does not get bigger then. */
@@ -64,8 +80,12 @@ final class InMetres {
 
     /** By the places and speeds in metres. This only adds to what the picture says. */
     private static AlertLevel touches(Track t, boolean standing) {
-        if (t.reach < Thresholds.TOUCH_NOW_S && t.brake >= Thresholds.TOUCH_BRAKE_NOW) return AlertLevel.DANGER;
-        if (!t.kind.vulnerable) {
+        boolean vulnerable = t.kind.vulnerable || t.unprotected;
+        // The place of a vehicle can jump by metres when two are mixed up. One that is so near and so fast also gets bigger.
+        if (t.reach < Thresholds.TOUCH_NOW_S && t.brake >= Thresholds.TOUCH_BRAKE_NOW && (vulnerable || t.growth >= Thresholds.SLOW_GROWTH)) {
+            return AlertLevel.DANGER;
+        }
+        if (!vulnerable) {
             return t.reach < Thresholds.TOUCH_S && t.brake >= Thresholds.TOUCH_BRAKE ? AlertLevel.WARNING : AlertLevel.NONE;
         }
         if (t.reach < Thresholds.TOUCH_VULNERABLE_S && t.brake >= Thresholds.TOUCH_BRAKE / 2) return AlertLevel.WARNING;

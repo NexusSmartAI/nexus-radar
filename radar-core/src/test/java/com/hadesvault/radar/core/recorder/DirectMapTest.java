@@ -131,6 +131,22 @@ public class DirectMapTest {
         assertFalse("no planes", new DirectMap(view).fill(new Other(f, false), strip));
     }
 
+    /** A decoder can fail once and work again. */
+    @Test
+    public void onlyFaultsInARowCloseIt() {
+        DirectMap map = new DirectMap(WideView.of(Place.FRONT));
+        byte[] strip = new byte[WideView.W * WideView.H * 3];
+        ViewFrame f = new ViewFrame(Place.FRONT);
+        f.set(shown(picture(Yuv.SEMI, false, 0), W, H), false);
+        for (int i = 0; i < 5; i++) {
+            map.failed();
+            map.failed();
+            assertTrue("works again", map.fill(f, strip));
+        }
+        for (int i = 0; i < 3; i++) map.failed();
+        assertFalse(map.fill(f, strip));
+    }
+
     /** Real pictures have fine detail and noise, where half a point beside makes single points very different. */
     @Test
     public void fineDetailIsNoFault() {
@@ -160,6 +176,7 @@ public class DirectMapTest {
         } catch (IllegalStateException e) {
             assertTrue(e.getMessage(), e.getMessage().startsWith("another strip"));
         }
+        assertFalse("closed for good", map.fill(f, new byte[WideView.W * WideView.H * 3]));
         assertEquals(960, f.width());
     }
 

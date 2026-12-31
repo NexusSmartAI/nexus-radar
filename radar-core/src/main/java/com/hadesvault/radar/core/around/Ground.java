@@ -5,6 +5,7 @@
 package com.hadesvault.radar.core.around;
 
 import com.hadesvault.radar.core.detect.Detection;
+import com.hadesvault.radar.core.detect.Track;
 import com.hadesvault.radar.core.detect.WideView;
 
 /**
@@ -99,6 +100,26 @@ final class Ground {
     /** Direction and angle of a point of the picture that the mover of the boxes sees. */
     private void lookInPicture(double px, double py, double[] to) {
         camera.look(mirror ? 1 - px : px, py, to);
+    }
+
+    /**
+     * Seen from this camera that place lies clearly beside the box.
+     *
+     * @param t    as shares of the picture
+     * @param half size of the thing to each side
+     * @param most degrees that are no difference
+     */
+    boolean beside(Track t, double x, double y, double half, double most) {
+        double middle = (t.top + t.bottom) / 2;
+        lookInPicture(t.left, middle, out);
+        double a = out[0];
+        lookInPicture(t.right, middle, out);
+        double b = out[0];
+        double dx = x - camera.x;
+        double dy = y - camera.y;
+        double turn = Math.toDegrees(Math.atan2(dx * cos - dy * sin, dx * sin + dy * cos));
+        most += Math.toDegrees(Math.atan2(half, Math.sqrt(dx * dx + dy * dy)));
+        return turn < Math.min(a, b) - most || turn > Math.max(a, b) + most;
     }
 
     /** @param s has its kind; gets everything else but its box and score */

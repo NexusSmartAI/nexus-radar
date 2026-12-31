@@ -44,6 +44,8 @@ public final class LookPlan {
     /** And so much more when something should be there by now, but not again right after a look. */
     private static final float EXPECTED = 2.5f;
     static final long EXPECTED_MS = 600;
+    /** It does not count while another view has waited for so long: in a dense queue something is expected all the time. */
+    static final long EXPECTED_WAIT_MS = 2500;
     /** In a standing car a view with something new comes before one whose time is only up. */
     private static final float UNCHANGED = 0.7f;
     /** The side while reversing stays for so long before the other one can take its place, and without any for so much longer. */
@@ -242,12 +244,20 @@ public final class LookPlan {
             if (main && v.place != situation.main() || news && v.offeredMs == v.seenMs || v.share <= 0 || !waits(v, now)) continue;
             float score = Math.min(LONGEST_WAIT_MS, now - v.turnMs + more) * v.share;
             if (standing && v.still && v.wasStill) score *= UNCHANGED;
-            if (v.expected && v.place != situation.main() && now - v.lookedMs >= EXPECTED_MS) score *= EXPECTED;
+            if (v.expected && v.place != situation.main() && now - v.lookedMs >= EXPECTED_MS && !anotherWaits(v, now)) score *= EXPECTED;
             if (score <= most && best != null) continue;
             best = v;
             most = score;
         }
         return best;
+    }
+
+    private boolean anotherWaits(View v, long now) {
+        for (int i = 0; i < views.size(); i++) {
+            View o = views.get(i);
+            if (o != v && o.share > 0 && now - o.turnMs >= EXPECTED_WAIT_MS && waits(o, now)) return true;
+        }
+        return false;
     }
 
     /** It gives pictures, and a look would tell something new. */
