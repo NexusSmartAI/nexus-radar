@@ -141,7 +141,7 @@ public class CarStateTest {
         m.look++;
         assertFalse(before.same(m.state()));
         assertTrue("but the ground is the same", before.looksLike(m.state()));
-        assertFalse("another way of drawing", before.looksLike(Cars.state(before.cameras.toArray(new CarState.Camera[0]))));
+        assertFalse("without metres all stands elsewhere", before.same(Cars.state(before.cameras.toArray(new CarState.Camera[0]))));
     }
 
     @Test

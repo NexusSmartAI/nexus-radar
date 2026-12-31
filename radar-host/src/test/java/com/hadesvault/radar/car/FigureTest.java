@@ -227,32 +227,24 @@ public class FigureTest {
         return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
     }
 
-    /** A colour that lets some of the ground through. */
-    private static int over(int color, int ground) {
-        double part = (color >>> 24) / 255.0;
-        int out = 0xFF;
-        for (int shift = 16; shift >= 0; shift -= 8) {
-            out = out << 8 | (int) Math.round((color >> shift & 255) * part + (ground >> shift & 255) * (1 - part));
-        }
-        return out;
-    }
-
     @Test
     public void wordsAndMarksHaveEnoughContrast() {
-        int plate = over(Palette.PLATE, 0xFFFFFFFF);
-        for (int ground : new int[]{Palette.GROUND, 0xFF000000 | Palette.PLATE}) {
-            assertTrue(contrast(Palette.TEXT, ground) >= 7);
-            assertTrue(contrast(Palette.DIM, ground) >= 7);
-            for (AlertLevel l : AlertLevel.values()) assertTrue(l.name(), contrast(Marks.color(l), ground) >= 4.5);
+        for (Palette p : Palette.values()) {
+            for (int ground : new int[]{p.top, p.bottom, p.plate, p.plateLow}) assertTrue(p.name(), contrast(p.text, ground) >= 7);
+            for (int ground : new int[]{p.top, p.bottom}) {
+                assertTrue(p.name(), contrast(p.dim, ground) >= 7);
+                for (AlertLevel l : AlertLevel.values()) assertTrue(l.name(), contrast(Marks.color(l), ground) >= 4.5);
+                assertTrue("the ring", contrast(p.arc, ground) >= 4.5);
+                assertTrue("edge of a side that is not watched", contrast(p.off, ground) >= 3);
+                // As dim as the farthest one.
+                assertTrue("a figure", contrast(Coat.mix(ground, Coat.of(p.name()).others.upper, 0.62f), ground) >= 3);
+            }
         }
-        assertTrue("the plate of a word over the brightest thing", contrast(Palette.TEXT, plate) >= 4.5);
-        int light = over(Palette.NEAR, Palette.GROUND);
-        for (int color : new int[]{Palette.BODY, Palette.PEOPLE, Palette.OWN, Palette.COAT}) {
-            assertTrue("on the ground", contrast(color, Palette.GROUND) >= 7);
-            assertTrue("in the light of a watched side", contrast(color, light) >= 3);
+        for (AlertLevel l : new AlertLevel[]{AlertLevel.WARNING, AlertLevel.DANGER}) {
+            int[] c = Palette.alert(l);
+            assertTrue("the words in the middle of the plate of " + l, contrast(Palette.INK, Palette.mix(c[0], c[1], 0.5f)) >= 4.5);
+            assertTrue("big letters down to its lower edge", contrast(Palette.INK, c[1]) >= 3);
         }
-        assertTrue("edge of a side that is not watched", contrast(Palette.OFF, Palette.GROUND) >= 4.5);
-        assertTrue("a watched side is brighter than the ground", contrast(light, Palette.GROUND) >= 2);
     }
 
     private static float[] hsv(int c) {

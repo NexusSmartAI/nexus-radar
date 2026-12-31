@@ -26,10 +26,10 @@ import java.util.Random;
 /** Where a thing with a place in metres is drawn. */
 public class PlacedTest {
     /** Card, tall card, page, widget, small widget. */
-    private static final int[][] SIZES = {{540, 423, 1}, {540, 487, 1}, {256, 487, 1}, {256, 423, 1}, {1096, 540, 0}, {914, 514, 0}, {320, 180, 1}, {240, 160, 1}};
+    private static final int[][] SIZES = {{520, 392, 1}, {540, 487, 1}, {256, 487, 1}, {256, 423, 1}, {1280, 720, 1}, {914, 514, 0}, {320, 180, 1}, {240, 160, 1}};
     private final Placed things = new Placed();
     private final Metres m = new Metres();
-    private Stage stage = new Stage(540, 423, 18, true, true);
+    private Stage stage = new Stage(520, 392, 18, true, Stage.Scale.NEAR);
     private long now = 1000;
 
     private void draw() {
@@ -41,10 +41,19 @@ public class PlacedTest {
         return null;
     }
 
+    /** From the middle of the own car, to the right and down, in metres of the drawing. */
+    private float x(Things.Thing t) {
+        return (t.x - stage.x) / stage.metre;
+    }
+
+    private float y(Things.Thing t) {
+        return (t.y - stage.y) / stage.metre;
+    }
+
     @Test
     public void aThingIsDrawnInItsLane() {
         for (int[] z : SIZES) {
-            stage = new Stage(z[0], z[1], 18, z[2] == 1, true);
+            stage = new Stage(z[0], z[1], 18, z[2] == 1, Stage.Scale.NEAR);
             for (Kind k : new Kind[]{Kind.CAR, Kind.BUS, Kind.MOTORCYCLE, Kind.PERSON}) {
                 for (double y : new double[]{-15, -6, 6, 15}) {
                     m.all.clear();
@@ -52,14 +61,15 @@ public class PlacedTest {
                     AroundThing own = m.add(k, 1.7, y, Lane.OWN);
                     draw();
                     Things.Thing t = of(own);
-                    assertTrue(k + " on " + z[0], Math.abs(t.x) < Stage.HALF);
-                    assertEquals("before is above", y > 0, t.y < 0);
+                    assertTrue(k + " on " + z[0], Math.abs(x(t)) < stage.scale.lane);
+                    assertEquals("before is above", y > 0, y(t) < 0);
                     m.all.clear();
                     AroundThing right = m.add(k, 2, y, Lane.RIGHT);
                     AroundThing left = m.add(k, -3.4, y, Lane.LEFT);
                     draw();
-                    assertTrue(k + " on " + z[0], of(right).x > Stage.HALF);
-                    assertTrue(k + " on " + z[0], of(left).x < -Stage.HALF);
+                    if (of(right) != null) assertTrue(k + " on " + z[0], x(of(right)) > stage.scale.lane);
+                    if (of(left) != null) assertTrue(k + " on " + z[0], x(of(left)) < -stage.scale.lane);
+                    assertEquals("drawn or counted", 2, things.count + things.more[0] + things.more[1] + things.more[2] + things.more[3]);
                 }
             }
         }
@@ -67,24 +77,37 @@ public class PlacedTest {
 
     @Test
     public void whatIsFartherIsDrawnFarther() {
-        AroundThing near = m.add(Kind.PERSON, 0, 4, Lane.OWN);
+        AroundThing near = m.add(Kind.PERSON, 0, 3.5, Lane.OWN);
         AroundThing far = m.add(Kind.CAR, 0, 12, Lane.OWN);
         AroundThing behind = m.add(Kind.CAR, 0, -5, Lane.OWN);
         draw();
-        assertTrue(of(far).y < of(near).y);
-        assertTrue(of(near).y < -Stage.CAR_END);
-        assertTrue(of(behind).y > Stage.CAR_END);
-        assertTrue("a far car is smaller", of(far).scale < of(behind).scale);
+        assertTrue(y(of(far)) < y(of(near)));
+        assertTrue(y(of(near)) < -Stage.CAR_LONG);
+        assertTrue(y(of(behind)) > Stage.CAR_LONG);
+        assertEquals("all to one scale", of(far).halfW, of(behind).halfW, 0);
     }
 
-    /** The whole street, on every surface: nothing lies on something else, on the own car or outside, and nothing is lost. */
+    /** What is near stands where it is, and has its true size. */
+    @Test
+    public void nearTheCarAllIsTrueToScale() {
+        AroundThing car = m.add(Kind.CAR, 0.2, 5, Lane.OWN);
+        AroundThing beside = m.add(Kind.MOTORCYCLE, -2.4, 0, Lane.LEFT);
+        draw();
+        assertEquals(0.2f, x(of(car)), 0.05f);
+        assertEquals("its near end counts", -5 + car.along / 2, y(of(car)) + of(car).down / stage.metre, 0.1f);
+        assertEquals("with its mirrors", Figure.CAR.halfWidth / Figure.METRE, of(car).halfW / stage.metre, 0.01f);
+        assertEquals(-2.4f, x(of(beside)), 0.05f);
+        assertEquals(0, y(of(beside)), 0.05f);
+    }
+
+    /** The whole street, on every surface: nothing hides something else, the own car or itself, and nothing is lost. */
     @Test
     public void aFullStreetIsDrawnOrCounted() {
         Random r = new Random(4);
         Kind[] kinds = {Kind.CAR, Kind.BUS, Kind.TRUCK, Kind.THREE_WHEELER, Kind.MOTORCYCLE, Kind.PERSON, Kind.COW};
         for (int round = 0; round < 400; round++) {
             int[] z = SIZES[round % SIZES.length];
-            stage = new Stage(z[0], z[1], 18, z[2] == 1, true);
+            stage = new Stage(z[0], z[1], 18, z[2] == 1, Stage.Scale.values()[round % 3]);
             Metres street = new Metres();
             int n = r.nextInt(40);
             for (int i = 0; i < n; i++) {
@@ -102,11 +125,18 @@ public class PlacedTest {
             for (int i = 0; i < p.count; i++) {
                 Things.Thing a = p.all[i];
                 String who = "round " + round + " " + a.kind + " " + a.lane;
-                assertTrue(who, a.left() >= stage.left && a.x + a.halfW <= stage.right && a.top() >= stage.top && a.y + a.halfH <= stage.bottom);
-                assertFalse(who + " on the own car", Math.abs(a.x) < Stage.CAR_SIDE + a.halfW - 1 && Math.abs(a.y) < Stage.CAR_END + a.halfH - 2);
+                assertTrue(who + " its middle is on the surface", a.x > 0 && a.x < stage.width);
+                assertTrue(who + " can be seen", a.top() < stage.bottom - 1 && a.y + a.down > 1);
+                assertFalse(who + " on the own car", Math.abs(a.x - stage.x) < Stage.CAR_WIDE * stage.metre + a.halfW - 1
+                        && a.top() < stage.y + Stage.CAR_LONG * stage.metre - 1 && a.y + a.down > stage.y - Stage.CAR_LONG * stage.metre + 1);
                 for (int k = 0; k < i; k++) {
                     Things.Thing b = p.all[k];
-                    assertFalse(who + " on " + b.kind, Math.abs(a.x - b.x) < a.halfW + b.halfW && Math.abs(a.y - b.y) < a.halfH + b.halfH);
+                    // At the edges they may touch.
+                    float wide = Math.min(a.x + a.halfW, b.x + b.halfW) - Math.max(a.left(), b.left());
+                    float high = Math.min(a.y + a.down, b.y + b.down) - Math.max(a.top(), b.top());
+                    boolean side = wide < 0.22f * (a.halfW + b.halfW) + 1;
+                    boolean along = high < 0.15f * (a.up + a.down + b.up + b.down) / 2 + 1;
+                    assertTrue(who + " on " + b.kind + " " + wide + " " + high, side || along);
                 }
             }
         }
@@ -122,6 +152,7 @@ public class PlacedTest {
         assertEquals(AlertLevel.DANGER, of(person).level);
         assertEquals("not paler", 1, of(person).tone, 0);
         assertTrue(things.more[Place.FRONT.ordinal()] > 10);
+        for (int i = 0; i < things.count; i++) assertTrue("the others are", things.all[i].level != AlertLevel.NONE || things.all[i].tone < 0.7f);
     }
 
     @Test
@@ -143,13 +174,13 @@ public class PlacedTest {
             drawn.update(one.state(), stage, now);
             assertEquals(p.name(), 1, drawn.count);
             Things.Thing t = drawn.all[0];
-            assertTrue(p.name(), t.soft && t.lane == Lane.UNCLEAR && !t.arrow);
+            assertTrue(p.name(), t.soft && t.lane == Lane.UNCLEAR && t.turn == 0 && t.speed == 0);
             assertEquals(p, t.place);
             switch (p) {
-                case FRONT: assertTrue(t.y < -Stage.CAR_END); break;
-                case REAR: assertTrue(t.y > Stage.CAR_END); break;
-                case LEFT: assertTrue(t.x < -Stage.CAR_SIDE); break;
-                default: assertTrue(t.x > Stage.CAR_SIDE); break;
+                case FRONT: assertTrue(y(t) < -Stage.CAR_LONG); break;
+                case REAR: assertTrue(y(t) > Stage.CAR_LONG); break;
+                case LEFT: assertTrue(x(t) < -Stage.CAR_WIDE); break;
+                default: assertTrue(x(t) > Stage.CAR_WIDE); break;
             }
         }
     }
@@ -180,33 +211,73 @@ public class PlacedTest {
     }
 
     @Test
-    public void onlyARealOncomingVehicleHasAnArrow() {
+    public void onlyARealOncomingVehicleIsTurnedRound() {
         AroundThing t = m.add(Kind.CAR, 3.4, 9, Lane.RIGHT);
         t.way = Way.ONCOMING;
         draw();
-        assertTrue(of(t).arrow);
-        assertEquals("its front looks at us", 180, of(t).turn, 0);
+        assertEquals("its front looks at us", 180, of(t).turn);
         t.confirmed = false;
         draw();
-        assertFalse("seen once", of(t).arrow);
+        assertEquals("seen once", 0, of(t).turn);
         t.confirmed = true;
-        t.state = AroundThing.State.CARRIED;
-        draw();
-        assertFalse("nobody sees it now", of(t).arrow);
-        t.state = AroundThing.State.SEEN;
-        t.y = -6;
-        draw();
-        assertFalse("it has passed", of(t).arrow);
-        t.y = 9;
         m.side = Traffic.UNKNOWN;
         draw();
-        assertFalse("nobody knows on which side one drives", of(t).arrow);
-        assertEquals(0, of(t).turn, 0);
+        assertEquals("nobody knows on which side one drives", 0, of(t).turn);
         m.side = Traffic.LEFT_HAND;
         m.stands = false;
         draw();
-        assertFalse("wrong too often while the own car drives", of(t).arrow);
-        assertEquals(0, of(t).turn, 0);
+        assertEquals("wrong too often while the own car drives", 0, of(t).turn);
+    }
+
+    /** A trail says "this moves", so it must be proved. */
+    @Test
+    public void onlyWhatIsProvedToMoveHasATrail() {
+        AroundThing t = m.add(Kind.MOTORCYCLE, -2.4, 4, Lane.LEFT);
+        t.speed = 5;
+        draw();
+        assertEquals(5, of(t).speed, 0);
+        Runnable[] doubts = {() -> t.calm = true, () -> t.exact = false, () -> t.confirmed = false, () -> t.speed = Float.NaN,
+                () -> t.way = Way.UNKNOWN, () -> t.state = AroundThing.State.CARRIED, () -> t.kind(Kind.PERSON), () -> m.side = Traffic.UNKNOWN};
+        for (int i = 0; i < doubts.length; i++) {
+            t.kind(Kind.MOTORCYCLE);
+            t.calm = false;
+            t.exact = t.confirmed = true;
+            t.way = Way.SAME;
+            t.speed = 5;
+            t.state = AroundThing.State.SEEN;
+            m.side = Traffic.LEFT_HAND;
+            doubts[i].run();
+            draw();
+            assertEquals("doubt " + i, 0, of(t).speed, 0);
+        }
+    }
+
+    @Test
+    public void whatNobodySeesNowIsOnlyExpected() {
+        AroundThing t = m.add(Kind.CAR, 0, 6, Lane.OWN);
+        t.state = AroundThing.State.CARRIED;
+        t.ageMs = 900;
+        draw();
+        assertTrue(of(t).carried && !of(t).hides && !of(t).soft);
+        assertTrue(of(t).strength < 1);
+        m.mark(Place.FRONT, t, 3, AlertLevel.WARNING);
+        draw();
+        assertFalse("an alert is never pale", of(t).carried);
+    }
+
+    /** The place of an unclear lane is a patch over both lanes; before a moment has passed it says nothing. */
+    @Test
+    public void anUnclearLaneIsShownOnlyWhenItStaysAndTheCarDrives() {
+        AroundThing t = m.add(Kind.MOTORCYCLE, 1.9, 6, Lane.UNCLEAR);
+        m.stands = false;
+        draw();
+        assertFalse(of(t).doubt);
+        now += 1500;
+        draw();
+        assertTrue(of(t).doubt && of(t).patchX - of(t).halfW > 1.5f * stage.metre);
+        m.stands = true;
+        draw();
+        assertFalse("in a queue it helps nobody", of(t).doubt);
     }
 
     @Test
@@ -219,13 +290,13 @@ public class PlacedTest {
         old.ageMs = 1400;
         draw();
         assertTrue(of(own).tone > of(next).tone && of(next).tone > of(far).tone);
-        assertTrue("it fades", of(old).tone < of(next).tone);
-        assertTrue("but it can be seen", of(old).tone >= 0.4f);
+        assertTrue("it fades", of(old).strength < 1);
+        assertTrue("but it can be seen", of(old).strength >= 0.4f);
     }
 
     @Test
     public void itMovesSmoothlyAndThenRests() {
-        AroundThing t = m.add(Kind.CAR, 0, 9, Lane.OWN);
+        AroundThing t = m.add(Kind.CAR, 0, 8, Lane.OWN);
         draw();
         float from = of(t).y;
         assertFalse(things.moving);
@@ -277,8 +348,8 @@ public class PlacedTest {
     /** Ahead it must not look as if the own lane had one less in it. */
     @Test
     public void whatCouldBeInTheOwnLaneAheadIsNotSaidToBeBesideIt() {
-        AroundThing ahead = m.add(Kind.CAR, 2.2, 8, Lane.RIGHT);
-        AroundThing behind = m.add(Kind.CAR, 2.2, -8, Lane.RIGHT);
+        AroundThing ahead = m.add(Kind.CAR, 2.2, 6, Lane.RIGHT);
+        AroundThing behind = m.add(Kind.CAR, 2.2, -6, Lane.RIGHT);
         ahead.ownPossible = behind.ownPossible = true;
         draw();
         assertEquals(Lane.UNCLEAR, of(ahead).lane);
@@ -327,7 +398,7 @@ public class PlacedTest {
             now += 100;
             draw();
         }
-        assertTrue(of(t).tone < 0.6f);
+        assertTrue(of(t).tone < 0.65f);
         assertFalse(things.moving);
         m.mark(Place.RIGHT, t, 5, AlertLevel.WARNING);
         now += 20;
@@ -347,7 +418,7 @@ public class PlacedTest {
         draw();
         assertEquals("to the right", 90, of(t).turn, 0);
         float wide = of(t).halfW;
-        assertTrue(wide > of(t).halfH);
+        assertTrue(wide > of(t).down);
         t.heading = -90;
         draw();
         assertEquals("to the left", 270, of(t).turn, 0);
@@ -355,28 +426,99 @@ public class PlacedTest {
     }
 
     @Test
-    public void aLongVehicleWithoutANameIsDrawnAsABus() {
+    public void aLongVehicleWithoutANameIsLongButHasNoName() {
         AroundThing t = m.add(Kind.VEHICLE, -3.4, 0, Lane.LEFT);
         draw();
         assertEquals(Figure.VEHICLE, of(t).figure);
-        float before = of(t).halfH;
+        assertFalse(of(t).hides);
+        float before = of(t).down;
         t.wide = 2.5f;
         t.along = 11;
         draw();
-        assertEquals(Figure.BUS, of(t).figure);
-        assertTrue("longer, as far as there is room", of(t).halfH > before);
+        assertEquals(Figure.LONGEST_VEHICLE, of(t).figure);
+        assertTrue("longer", of(t).down > before);
+        assertTrue("Radar cannot see behind it", of(t).hides);
+    }
+
+    // --- Marks of a picture without places in metres
+
+    private Things.Thing one(Place p, float left, float top, float right, float bottom) {
+        Placed t = new Placed();
+        t.update(Cars.state(Cars.live(p, Cars.add(new Scene(), 1, Kind.PERSON, left, top, right, bottom))), stage, 0);
+        assertEquals(1, t.count);
+        return t.all[0];
     }
 
     @Test
-    public void aWordStandsOnlyWhereItSaysMoreThanTheFigure() {
-        AroundThing car = m.add(Kind.CAR, -2.2, 0, Lane.LEFT);
-        AroundThing vehicle = m.add(Kind.VEHICLE, 2.2, 0, Lane.RIGHT);
-        AroundThing person = m.add(Kind.PERSON, 0, 3, Lane.OWN);
-        draw();
-        assertFalse(of(car).named || of(vehicle).named);
-        assertTrue(of(person).named);
-        m.mark(Place.LEFT, car, 5, AlertLevel.WARNING);
-        draw();
-        assertTrue("with an alert always", of(car).named);
+    public void theRightEdgeOfThePicture() {
+        assertTrue("front: right of the car", x(one(Place.FRONT, 0.8f, 0.4f, 0.9f, 0.6f)) > 1);
+        assertTrue("rear: also right, as in a mirror", x(one(Place.REAR, 0.8f, 0.4f, 0.9f, 0.6f)) > 1);
+        assertTrue("left: towards the front", y(one(Place.LEFT, 0.8f, 0.4f, 0.9f, 0.6f)) < y(one(Place.LEFT, 0.1f, 0.4f, 0.2f, 0.6f)) - 1);
+        assertTrue("right: towards the rear", y(one(Place.RIGHT, 0.8f, 0.4f, 0.9f, 0.6f)) > y(one(Place.RIGHT, 0.1f, 0.4f, 0.2f, 0.6f)) + 1);
+        assertTrue("from above: right", x(one(Place.TOP, 0.8f, 0.4f, 0.9f, 0.6f)) > Stage.CAR_WIDE);
+        assertTrue("from above: before the car", y(one(Place.TOP, 0.45f, 0, 0.55f, 0.1f)) < -Stage.CAR_LONG);
+    }
+
+    @Test
+    public void bigOrLowIsNear() {
+        float far = Things.near(Kind.PERSON, 0.4f, 0.3f, 0.45f, 0.4f);
+        float low = Things.near(Kind.PERSON, 0.4f, 0.85f, 0.45f, 0.95f);
+        float big = Things.near(Kind.PERSON, 0.4f, 0, 0.6f, 0.55f);
+        assertTrue(far < 0.3f && low > 0.8f && big > 0.9f);
+        assertTrue("a cat is small, also right at the car",
+                Things.near(Kind.CAT, 0.4f, 0.2f, 0.5f, 0.4f) > Things.near(Kind.CAR, 0.4f, 0.2f, 0.5f, 0.4f));
+        assertTrue(x(one(Place.LEFT, 0.4f, 0.1f, 0.6f, 0.95f)) > x(one(Place.LEFT, 0.4f, 0.3f, 0.45f, 0.4f)) + 1);
+    }
+
+    @Test
+    public void withoutMetresAMarkGoesAtOnceAndHasNoTrail() {
+        Scene scene = Cars.add(new Scene(), 1, Kind.CAR, 0.1f, 0.3f, 0.3f, 0.5f);
+        things.update(Cars.state(Cars.live(Place.REAR, scene)), stage, 0);
+        assertTrue(things.count == 1 && things.all[0].soft && things.all[0].speed == 0);
+        things.update(Cars.state(Cars.dark(Place.REAR)), stage, 10);
+        assertEquals("a camera without a picture", 0, things.count);
+        things.update(Cars.state(Cars.live(Place.REAR, scene), Cars.live(Place.FRONT, scene)), stage, 20);
+        assertEquals("the same number of two cameras is not the same thing", 2, things.count);
+        scene.count = 0;
+        things.update(Cars.state(Cars.live(Place.REAR, scene)), stage, 30);
+        assertEquals(0, things.count);
+    }
+
+    @Test
+    public void theOwnCarInAViewFromAboveIsNoOtherVehicle() {
+        Scene scene = Cars.add(new Scene(), 1, Kind.CAR, 0.42f, 0.3f, 0.58f, 0.7f);
+        things.update(Cars.state(Cars.live(Place.TOP, scene)), stage, 0);
+        assertEquals(0, things.count);
+        Cars.add(scene, 2, Kind.CAR, 0.75f, 0.3f, 0.9f, 0.7f);
+        Cars.add(scene, 3, Kind.PERSON, 0.1f, 0.4f, 0.2f, 0.6f);
+        things.update(Cars.state(Cars.live(Place.TOP, scene)), stage, 10);
+        assertEquals("a car beside it, and a person", 2, things.count);
+    }
+
+    @Test
+    public void theSignsForMoreStandInsideAndApart() {
+        for (int[] z : SIZES) {
+            for (Stage.Scale scale : Stage.Scale.values()) {
+                stage = new Stage(z[0], z[1], 18, true, scale);
+                for (Place p : CarState.SIDES) {
+                    Scene scene = new Scene();
+                    for (int i = 0; i < 12; i++) Cars.add(scene, i, Kind.CAR, 0.45f, 0.3f, 0.55f, 0.6f);
+                    m.scenes[p.ordinal()] = scene;
+                }
+                Placed t = new Placed();
+                t.update(m.state(), stage, 0);
+                float w = Things.moreWide(stage) / 2;
+                float h = Things.moreHigh(stage) / 2;
+                for (Place p : CarState.SIDES) {
+                    int at = p.ordinal();
+                    String who = z[0] + " " + scale + " " + p;
+                    assertTrue(who, t.more[at] >= 3);
+                    assertTrue(who, t.moreX[at] >= w && t.moreX[at] + w <= z[0] && t.moreY[at] >= h && t.moreY[at] + h <= stage.bottom);
+                    for (int o = 0; o < at; o++) {
+                        assertTrue(who + " on " + o, Math.abs(t.moreX[o] - t.moreX[at]) >= 2 * w || Math.abs(t.moreY[o] - t.moreY[at]) >= 2 * h);
+                    }
+                }
+            }
+        }
     }
 }

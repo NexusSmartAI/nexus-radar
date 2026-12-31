@@ -8,6 +8,10 @@
     <string name="car_moved">Something moved</string>
     <string name="car_aid">Radar can miss things. Always look yourself.</string>
     <string name="car_aid_brief">Radar can miss things</string>
+    <string name="car_seen">Seen now</string>
+    <string name="car_expected">Expected here</string>
+    <string name="car_not_sure">Place not sure</string>
+    <string name="car_last_look">Time since last look</string>
     <string name="car_picture">Drawing: the car from above and what its cameras see</string>
 
     <!-- Which sides Radar looks at now. The driver sees only these words; the reasons stand on the page of the cameras. -->

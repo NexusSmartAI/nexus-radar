@@ -24,11 +24,15 @@ final class Metres implements Places {
     final Scene[] scenes = new Scene[Place.values().length];
     Traffic side = Traffic.LEFT_HAND;
     boolean stands = true;
+    /** When all views were looked at. */
+    long answeredMs;
+    final AlertLevel[] levels = new AlertLevel[Place.values().length];
     long look = 1;
     private int last;
 
     Metres() {
         for (int i = 0; i < scenes.length; i++) scenes[i] = new Scene();
+        java.util.Arrays.fill(levels, AlertLevel.NONE);
     }
 
     AroundThing add(Kind k, double x, double y, Lane lane) {
@@ -50,15 +54,21 @@ final class Metres implements Places {
         Cars.add(scenes[p.ordinal()], track, t.kind, 0.4f, 0.4f, 0.6f, 0.6f);
         scenes[p.ordinal()].levels[scenes[p.ordinal()].count - 1] = level;
         t.mark(p, track);
+        if (level.compareTo(levels[p.ordinal()]) > 0) levels[p.ordinal()] = level;
         return this;
     }
 
     CarState state() {
+        return state(CarState.Say.NOTHING, CarState.Drive.UNKNOWN);
+    }
+
+    CarState state(CarState.Say say, CarState.Drive drive) {
         List<CarState.Camera> c = new ArrayList<>();
         for (Place p : CarState.SIDES) {
-            c.add(new CarState.Camera("rec:" + p, p, true, Watch.YES, scenes[p.ordinal()], false, AlertLevel.NONE, false, true));
+            c.add(new CarState.Camera("rec:" + p, p, true, Watch.YES, scenes[p.ordinal()], false, levels[p.ordinal()], false, true,
+                    answeredMs));
         }
-        return new CarState(c, CarState.Say.NOTHING, null, this, 0);
+        return new CarState(c, say, null, this, 0, drive);
     }
 
     @Override

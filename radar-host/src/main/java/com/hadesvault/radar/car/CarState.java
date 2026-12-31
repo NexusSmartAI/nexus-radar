@@ -10,6 +10,7 @@ import com.hadesvault.radar.core.Outage;
 import com.hadesvault.radar.core.Scene;
 import com.hadesvault.radar.core.around.Places;
 import com.hadesvault.radar.core.feature.AlertLevel;
+import com.hadesvault.radar.core.feature.Thresholds;
 import com.hadesvault.radar.core.source.Place;
 
 import java.util.ArrayList;
@@ -36,6 +37,8 @@ public final class CarState {
         final boolean moved;
         /** What it sees has a place in metres. */
         final boolean measured;
+        /** When the last look at it gave an answer, on the clock of the places; 0 for never. */
+        final long answeredMs;
 
         Camera(String id, Place place, boolean live, Watch watch, Scene scene, AlertLevel level, boolean moved) {
             this(id, place, live, watch, scene, false, level, moved);
@@ -47,7 +50,13 @@ public final class CarState {
 
         Camera(String id, Place place, boolean live, Watch watch, Scene scene, boolean onlyUrgent, AlertLevel level, boolean moved,
                 boolean measured) {
+            this(id, place, live, watch, scene, onlyUrgent, level, moved, measured, 0);
+        }
+
+        Camera(String id, Place place, boolean live, Watch watch, Scene scene, boolean onlyUrgent, AlertLevel level, boolean moved,
+                boolean measured, long answeredMs) {
             this.measured = measured;
+            this.answeredMs = answeredMs;
             this.id = id;
             this.place = place;
             this.live = live;
@@ -97,8 +106,11 @@ public final class CarState {
         final boolean camera;
         /** Not watched, but the thing of an alert that is still told stands there. Its figure needs the place of the words. */
         final boolean urgent;
+        /** When the last look at it gave an answer, of two cameras the older one; 0 for never. See {@link Ring}. */
+        final long answeredMs;
 
-        Side(Watch watch, AlertLevel level, boolean moved, boolean camera, boolean urgent) {
+        Side(Watch watch, AlertLevel level, boolean moved, boolean camera, boolean urgent, long answeredMs) {
+            this.answeredMs = answeredMs;
             this.watch = watch;
             this.level = level;
             this.moved = moved;
@@ -106,8 +118,34 @@ public final class CarState {
             this.urgent = urgent;
         }
 
+        /** Without the time of the answer, or the ground would be drawn again at each look. */
         boolean same(Side o) {
             return watch == o.watch && level == o.level && moved == o.moved && camera == o.camera && urgent == o.urgent;
+        }
+    }
+
+    /** How the own car moves, as far as the drawing needs it. */
+    static final class Drive {
+        static final Drive UNKNOWN = new Drive(false, Float.NaN, false);
+        final boolean back;
+        /** NaN when not known. */
+        final float kmh;
+        /** Both lines of the own lane are surely seen now. */
+        final boolean lines;
+
+        Drive(boolean back, float kmh, boolean lines) {
+            this.back = back;
+            this.kmh = kmh;
+            this.lines = lines;
+        }
+
+        boolean stands() {
+            return kmh <= Thresholds.STANDING_MAX;
+        }
+
+        /** The scale changes only at some speeds, see {@link Stage.Choice}, and the driver reads the speed elsewhere. */
+        boolean same(Drive o) {
+            return back == o.back && lines == o.lines && stands() == o.stands() && Stage.Choice.step(kmh) == Stage.Choice.step(o.kmh);
         }
     }
 
@@ -127,6 +165,8 @@ public final class CarState {
     final Places places;
     /** What it looked like when this state was made. */
     private final long look;
+    private final long madeMs;
+    final Drive drive;
     /** Radar does not run, so the sides are only drawn, and nothing is said about them. */
     final boolean still;
 
@@ -140,9 +180,15 @@ public final class CarState {
         this(all, say, outage, null, 0);
     }
 
-    /** @param now on the clock of the places */
     CarState(List<Camera> all, Say say, Outage.State outage, Places places, long now) {
+        this(all, say, outage, places, now, Drive.UNKNOWN);
+    }
+
+    /** @param now on the clock of the places */
+    CarState(List<Camera> all, Say say, Outage.State outage, Places places, long now, Drive drive) {
         this.places = places;
+        this.drive = drive;
+        madeMs = now;
         watched.outage(outage);
         List<Camera> outside = new ArrayList<>();
         for (Camera c : all) {
@@ -201,6 +247,19 @@ public final class CarState {
         return p == Place.TOP ? around : sides[p.ordinal()];
     }
 
+    /** How urgent it is at this side. An alert of the view from above is one for each side that only this view watches. */
+    AlertLevel level(Place p) {
+        AlertLevel level = side(p).level;
+        return !side(p).camera && around.level.compareTo(level) > 0 ? around.level : level;
+    }
+
+    /** The worst of all sides. */
+    AlertLevel level() {
+        AlertLevel worst = around.level;
+        for (Side s : sides) if (s.level.compareTo(worst) > 0) worst = s.level;
+        return worst;
+    }
+
     private Side make(Place p) {
         boolean moved = false;
         boolean urgent = false;
@@ -211,24 +270,33 @@ public final class CarState {
             urgent |= c.urgent();
             if (c.level.compareTo(level) > 0) level = c.level;
         }
-        return new Side(watched.side(p), level, moved, watched.camera(p), urgent);
+        return new Side(watched.side(p), level, moved, watched.camera(p), urgent, answered(watched.camera(p) ? p : Place.TOP));
+    }
+
+    private long answered(Place p) {
+        long oldest = Long.MAX_VALUE;
+        for (Camera c : cameras) {
+            if (c.place == p && c.watch.watched()) oldest = Math.min(oldest, c.answeredMs);
+        }
+        return oldest == Long.MAX_VALUE ? 0 : oldest;
     }
 
     /** Whether the whole drawing would be the same again. */
     public boolean same(CarState o) {
-        if (!looksLike(o) || !say.same(o.say)
+        if (!looksLike(o) || !drive.same(o.drive) || (places == null) != (o.places == null)
                 || changes != o.changes || look != o.look || cameras.size() != o.cameras.size()) return false;
         for (int i = 0; i < cameras.size(); i++) {
             Camera a = cameras.get(i);
             Camera b = o.cameras.get(i);
             if (!a.id.equals(b.id) || a.place != b.place || a.scene != b.scene || a.onlyUrgent != b.onlyUrgent) return false;
         }
+        for (Place p : SIDES) if (Ring.step(side(p), madeMs) != Ring.step(o.side(p), o.madeMs)) return false;
         return true;
     }
 
-    /** Whether the ground and the cones look the same, so that they need not be drawn again. */
+    /** Whether all that belongs to the ground looks the same: how each side is watched, the alert and the words. */
     boolean looksLike(CarState o) {
-        if (o == null || still != o.still || (places == null) != (o.places == null) || silent() != o.silent() || lost() != o.lost() || !around.same(o.around)) return false;
+        if (o == null || still != o.still || !say.same(o.say) || silent() != o.silent() || lost() != o.lost() || !around.same(o.around)) return false;
         for (Place p : SIDES) if (!side(p).same(o.side(p))) return false;
         return true;
     }
