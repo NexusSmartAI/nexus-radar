@@ -95,7 +95,8 @@ public class WatchedTest {
     /** One video of each camera: only what is true for the whole recorder may be said without a name. */
     @Test
     public void oneFaultForAllIsNotTwoFaults() {
-        for (Banner b : new Banner[]{Banner.NO_STICK, Banner.CAMERA_BLOCKED, Banner.NOT_RECORDING}) {
+        for (Banner b : new Banner[]{Banner.NO_STICK, Banner.CAMERA_BLOCKED, Banner.NOT_RECORDING, Banner.RECORDER_PAUSED, Banner.STICK_BUSY, Banner.STICK_SLOW,
+                Banner.STICK_FULL, Banner.STICK_EMPTY, Banner.RECORDER_NOT_STARTED}) {
             assertTrue(b.name(), Watched.same(b, "dvr/@_f", "dvr/@_b"));
         }
         for (Banner b : new Banner[]{Banner.SOURCE_UNAVAILABLE, Banner.CAMERA_FAILED, Banner.CAMERA_STOPPED}) {

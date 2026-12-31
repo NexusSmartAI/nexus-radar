@@ -67,7 +67,8 @@ public final class Watched {
      */
     static boolean same(Banner b, String series, String other) {
         if (b.compareTo(Banner.NOT_AVAILABLE) >= 0) return false;
-        return series.equals(other) || b == Banner.NO_STICK || b == Banner.CAMERA_BLOCKED || b == Banner.NOT_RECORDING;
+        boolean recorder = b.compareTo(Banner.NOT_RECORDING) >= 0 && b.compareTo(Banner.RECORDER_NOT_STARTED) <= 0;
+        return series.equals(other) || b == Banner.NO_STICK || b == Banner.CAMERA_BLOCKED || recorder;
     }
 
     /** One more camera. @param live its picture is live */
