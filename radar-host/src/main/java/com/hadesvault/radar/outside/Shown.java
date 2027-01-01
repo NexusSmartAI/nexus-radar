@@ -125,7 +125,8 @@ final class Shown {
         String alert = s.running ? Names.of(c, s.alert, s) : "";
         String alertBrief = s.running ? Names.brief(c, s.alert, s) : "";
         int symbol = s.running ? Symbols.of(s.alert) : Symbols.NONE;
-        CarState from = !car ? null : CarReading.of(s, new CarState.Say(level, alert, alertBrief, title, hint));
+        CarState from = !car ? null : CarReading.of(s, new CarState.Say(level, alert, alertBrief, title, hint,
+                Names.word(c, level), s.running ? Names.what(c, s.alert) : "", s.running ? Names.side(c, s.alert, s) : ""));
         return new Shown(s.running, s.nothingSetUp, taken, tiles, level, alert, alertBrief, symbol, title, hint, detection(live), from);
     }
 

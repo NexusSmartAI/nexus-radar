@@ -35,9 +35,25 @@ public final class Names {
     /** "Person, rear"; empty without an alert. Only where the level is shown in another way. */
     public static String brief(Context c, Alert alert, RadarState state) {
         if (alert.level == AlertLevel.NONE) return "";
-        String what = c.getString(alert.kind == null ? of(alert.feature) : of(alert.kind));
-        SourceView s = state.source(alert.sourceId);
-        return s == null ? what : c.getString(R.string.alert_at, what, c.getString(of(s.config.place)));
+        String side = side(c, alert, state);
+        return side.isEmpty() ? what(c, alert) : c.getString(R.string.alert_at, what(c, alert), side);
+    }
+
+    /** "Careful"; empty without an alert. */
+    public static String word(Context c, AlertLevel level) {
+        return level == AlertLevel.NONE ? "" : c.getString(level == AlertLevel.DANGER ? R.string.car_danger
+                : level == AlertLevel.WARNING ? R.string.car_warning : R.string.car_notice);
+    }
+
+    /** "Person"; empty without an alert. */
+    public static String what(Context c, Alert alert) {
+        return alert.level == AlertLevel.NONE ? "" : c.getString(alert.kind == null ? of(alert.feature) : of(alert.kind));
+    }
+
+    /** "rear"; empty without an alert, and when nobody knows the side. */
+    public static String side(Context c, Alert alert, RadarState state) {
+        SourceView s = alert.level == AlertLevel.NONE ? null : state.source(alert.sourceId);
+        return s == null ? "" : c.getString(of(s.config.place));
     }
 
     public static String of(Context c, FeatureStatus s) {

@@ -16,8 +16,9 @@ import com.hadesvault.radar.core.source.Place;
 
 /**
  * One figure for each thing, however many cameras see it, true to scale at its place in metres and in its lane. A mark of a
- * picture that has no place in metres is still drawn at its side, roughly and as a thing whose place is not sure. What is outside
- * of the ring is pressed in to its edge; what then has no room is counted, and never just left out.
+ * picture that has no place in metres is still drawn at its side, roughly and as a thing whose place is not sure. What is farther
+ * away than the drawn road is pressed in to its end; what then has no room is counted, and never just left out. All places stay in
+ * metres on the ground here: {@link Eye} turns them into pixels last.
  *
  * <p>Boxes are shares of the picture as the driver has confirmed it: upright, and left and right as seen from his seat when
  * he looks out to that side. Then the right edge of the picture is
@@ -41,18 +42,27 @@ final class Placed extends Things {
     private static final float FADE_MS = 500;
     /** An unclear lane is worth to be shown after so long, and only while the car drives: in a queue it helps nobody. */
     private static final long DOUBT_MS = 1000;
-    /** Longer than any car, in metres. */
-    private static final float LONG = 6;
-    /** How bright a figure is: in the own lane, in the next one, farther aside, and all others during an alert. */
-    private static final float OWN = 0.9f, NEXT = 0.76f, ASIDE = 0.62f, OTHERS = 0.72f;
+    /** How bright a figure is: in the own lane, in the next one, and farther aside; and how much less far away. */
+    private static final float OWN = 1, NEXT = 0.93f, ASIDE = 0.86f;
+    private static final float FAR_AWAY = 0.1f;
     /** Beside the own lane and farther than the next one, in metres from the own middle. */
     private static final float FAR = 4.6f;
     /** Two figures may lie on each other by so much of their size: a place is never exact to the hand's breadth. */
     private static final float TOUCH = 0.86f;
-    /** The same aside, where the figures have mirrors or a handlebar. */
+    /** The same aside. A figure is seen from behind and above, so a gap between two lanes is easy to see. */
     private static final float TOUCH_ASIDE = 0.78f;
     /** A figure with little room is moved so far at most, in metres, and by such a share of its distance. */
     private static final float MOVES = 0.8f, MOVES_MORE = 0.2f;
+    /** Nothing is drawn farther aside, in metres. */
+    private static final float WIDEST = 6.3f;
+    /** No vehicle is drawn longer, in metres: the rest is not on the drawing in any case. */
+    private static final float LONGEST = 14;
+    /** So little nobody sees, in metres; and a second. */
+    private static final float NOTHING = 0.03f, STILL = 0.06f;
+    /** Room between the own car and a thing, in metres. */
+    private static final float GAP = 0.05f;
+    /** So slowly the end of a long vehicle comes when it was seen at last, and a sign moves over its place. */
+    private static final float OPENS_MS = 500, LEANS_MS = 150;
     /**
      * Around a thing at a rough place, in metres: its usual error, but at least and at most so much. From the box in a picture alone;
      * and over the next lane too.
@@ -65,10 +75,12 @@ final class Placed extends Things {
     private final AlertLevel[] levels = new AlertLevel[Around.MAX];
     private final AroundThing rough = new AroundThing();
     /** Of the way that is left: how much a figure goes in this drawing, one that stands, and its brightness. */
-    private float part, calmPart, fadePart;
+    private float part, calmPart, fadePart, leanPart;
     /** Since the last drawing, in seconds. */
     private float glideS;
-    private boolean drives, fades, alarm;
+    private boolean drives, fades;
+    /** Only while {@link #update} runs. */
+    private CarState lastState;
 
     /** Calms the places, or null: then each is drawn where it is known to be. */
     private final Seats seats;
@@ -90,8 +102,9 @@ final class Placed extends Things {
         fadePart = part(now, FADE_MS);
         glideS = Math.max(0, now - lastMs) / 1000f;
         drives = state.places != null && !state.places.stands(now);
-        alarm = state.level().compareTo(AlertLevel.WARNING) >= 0;
+        leanPart = part(now, LEANS_MS);
         lastMs = now;
+        lastState = state;
         // Another size or scale has other places, and it is there at once.
         boolean anew = s != last;
         last = s;
@@ -134,7 +147,15 @@ final class Placed extends Things {
         settle(s);
         moving = fades || seats != null && seats.moving;
         for (int i = 0; i < count; i++) follow(all[i], anew);
-        signs(state, s);
+        signs(state);
+        light.update(state, urgent(state.level()), now);
+        moving |= light.moving | Posts.place(all, count, s, light, anew ? 1 : leanPart);
+    }
+
+    /** What the alert is about, or null when that has no place. */
+    private Thing urgent(AlertLevel level) {
+        if (level.compareTo(AlertLevel.WARNING) >= 0) for (int i = 0; i < count; i++) if (all[i].level == level) return all[i];
+        return null;
     }
 
     private float part(long now, float slow) {
@@ -210,6 +231,10 @@ final class Placed extends Things {
             t.patched = false;
             t.patchPart = Float.NaN;
             t.offX = t.offY = t.offVx = t.offVy = 0;
+            t.up = Float.NaN;
+            t.openFront = o.openFront;
+            t.openRear = o.openRear;
+            t.closed = 1;
         }
         t.seen = true;
         t.nowX = o.aside;
@@ -220,6 +245,7 @@ final class Placed extends Things {
         // A long van can be a small bus: only its length is known then.
         t.lane = lane(o);
         t.carried = o.state == AroundThing.State.CARRIED && level == AlertLevel.NONE;
+        t.lost = t.carried && !lastState.side(side).watch.watched();
         t.strength = o.strength() * there;
         t.there = there;
         t.soft = !o.exact && !t.carried;
@@ -227,14 +253,8 @@ final class Placed extends Things {
         // While the own car drives, who comes towards us is wrong more often than right, so nobody is told so.
         boolean oncoming = o.way == Way.ONCOMING && o.kind.rolls();
         t.turn = o.across && o.kind.rolls() ? o.heading < 0 ? 270 : 90 : ways && oncoming && o.confirmed && !drives ? 180 : 0;
-        // Nor may it seem to drive our way: the plain form has no front.
-        boolean plain = oncoming && t.turn == 0 || o.kind == Kind.VAN && o.along > LONG;
-        t.figure = Figure.of(plain ? Kind.VEHICLE : o.kind, o.along);
-        boolean known = o.confirmed && (t.turn != 0 || ways && o.way == Way.SAME);
-        t.speed = known && !o.calm && o.exact && !t.carried && o.kind.rolls() && o.speed > 0 ? o.speed : 0;
-        t.hides = o.exact && !t.carried && (o.along > LONG && o.kind.group == Kind.Group.VEHICLE || o.kind == Kind.VAN
-                || o.kind == Kind.BUS || o.kind == Kind.TRUCK);
-        fade(t, level != AlertLevel.NONE ? 1 : tone(t.lane) * (t.carried ? 1 : o.strength()) * (alarm ? OTHERS : 1));
+        t.form = Form.of(o.kind, o.along);
+        fade(t, level != AlertLevel.NONE ? 1 : tone(t.lane) * (t.carried ? 1 : o.strength()) * (1 - FAR_AWAY * Figures.far(o.aside, o.y, o.wide, o.along)));
         if (t.lane != Lane.UNCLEAR || o.y <= END || !drives) t.unclearMs = Thing.NEVER;
         else if (t.unclearMs == Thing.NEVER) t.unclearMs = lastMs;
         t.doubt = t.unclearMs != Thing.NEVER && lastMs - t.unclearMs >= DOUBT_MS;
@@ -244,7 +264,8 @@ final class Placed extends Things {
         float gapX = Math.max(0, Math.abs(o.aside) - SIDE - o.wide / 2);
         float gapY = Math.max(0, Math.abs(o.y) - END - o.along / 2);
         t.away = (float) Math.sqrt(gapX * gapX + gapY * gapY);
-        size(t, o, s);
+        size(t, o);
+        open(t, o);
         aim(t, o, s, gapY);
         return kept;
     }
@@ -281,48 +302,53 @@ final class Placed extends Things {
         return y > 0 ? Place.FRONT : Place.REAR;
     }
 
-    /** The ground that the figure takes, always true to scale. */
-    private void size(Thing t, AroundThing o, Stage s) {
-        float scale = t.figure.scale(s.metre, Figure.Look.of(t.level));
-        float w = t.figure.halfWidth * scale;
-        float h = t.figure.halfLength * scale;
+    /** The ground that the figure takes, true to scale. */
+    private void size(Thing t, AroundThing o) {
+        t.wide = o.wide;
+        t.along = Math.min(o.along, LONGEST);
         boolean across = t.turn == 90 || t.turn == 270;
-        t.halfW = across ? h : w;
-        t.down = across ? w : h;
-        // Who stands upright reaches up from his place; his head may cover what is behind him.
-        t.up = t.figure.upright() ? -0.6f * t.figure.outline.bounds()[1] * scale : t.down;
-        float aside = t.halfW + Math.max(clamp(o.errorAside, ROUGH_LEAST, ROUGH_MOST), t.doubt ? BOTH_LANES : 0) * s.metre;
-        float along = t.down + clamp(o.errorAlong, ROUGH_LEAST, ROUGH_MOST) * s.metre;
+        t.halfW = (across ? t.along : t.wide) / 2;
+        t.halfL = (across ? t.wide : t.along) / 2;
+        float aside = t.halfW + Math.max(clamp(o.errorAside, ROUGH_LEAST, ROUGH_MOST), t.doubt ? BOTH_LANES : 0);
+        float along = t.halfL + clamp(o.errorAlong, ROUGH_LEAST, ROUGH_MOST);
         // One that grows with a jump would look like news.
-        boolean slow = t.patched && s == t.patchStage;
-        t.patchX = grown(slow ? t.patchX : aside, aside);
-        t.patchY = grown(slow ? t.patchY : along, along);
+        t.patchX = grown(t.patched ? t.patchX : aside, aside);
+        t.patchY = grown(t.patched ? t.patchY : along, along);
         t.patched = t.soft || t.doubt;
-        t.patchStage = s;
+    }
+
+    /** An end that is seen at last does not appear from one moment to the next. */
+    private void open(Thing t, AroundThing o) {
+        if (o.openFront != t.openFront || o.openRear != t.openRear) {
+            t.wasFront = t.openFront;
+            t.wasRear = t.openRear;
+            t.openFront = o.openFront;
+            t.openRear = o.openRear;
+            t.closed = 0;
+        }
+        if (t.closed == 1) return;
+        t.closed = Math.min(1, t.closed + glideS * 1000 / OPENS_MS);
+        fades = true;
     }
 
     private float grown(float from, float to) {
-        if (Math.abs(to - from) < 1) return to;
+        if (Math.abs(to - from) < NOTHING) return to;
         fades = true;
         return from + (to - from) * fadePart;
     }
 
-    /**
-     * Along the road the near end counts, because it is what one must not touch. Aside its middle, which says the lane. Who stands
-     * upright has his feet at his place, however tall his figure is.
-     */
+    /** Along the road the near end counts, because it is what one must not touch. Aside its middle, which says the lane. */
     private static void aim(Thing t, AroundThing o, Stage s, float gapY) {
-        t.outward = o.y < 0 ? 1 : -1;
-        float near = t.figure.upright() ? o.along / 2 * s.metre : o.y < 0 ? t.up : t.down;
-        float beside = END * s.metre + near;
+        t.outward = o.y < 0 ? -1 : 1;
+        float beside = END + t.halfL;
         float border = END + o.along / 2;
         float along = Math.abs(o.y);
-        float y = along < border ? along / border * beside : beside + (o.y < 0 ? s.behind : s.ahead).pixels(gapY);
-        float x = s.aside.pixels(Math.abs(o.aside)) * (o.aside < 0 ? -1 : 1);
-        float line = s.scale.lane * s.metre;
+        float y = along < border ? along / border * beside : beside + (o.y < 0 ? s.behind : s.ahead).place(gapY);
+        float x = s.aside.place(Math.abs(o.aside)) * (o.aside < 0 ? -1 : 1);
+        float line = Stage.LANE;
         // A little over the line is still beside it, and who is narrow rides on the line in a queue.
-        float half = t.figure.narrow() ? 0 : t.halfW * TOUCH_ASIDE;
-        t.most = s.ringRx;
+        float half = t.form == Form.TWO || t.form.sign() ? 0 : t.halfW * TOUCH_ASIDE;
+        t.most = WIDEST;
         t.least = -t.most;
         switch (t.lane) {
             case OWN:
@@ -331,8 +357,8 @@ final class Placed extends Things {
                 break;
             case LEFT: t.most = -line - half; break;
             case RIGHT: t.least = line + half; break;
-            case FAR_LEFT: t.most = -Math.max(FAR * s.metre, line + half); break;
-            case FAR_RIGHT: t.least = Math.max(FAR * s.metre, line + half); break;
+            case FAR_LEFT: t.most = -Math.max(FAR, line + half); break;
+            case FAR_RIGHT: t.least = Math.max(FAR, line + half); break;
             case ROADSIDE:
                 if (o.aside < 0) t.most = -line - half;
                 else t.least = line + half;
@@ -341,26 +367,27 @@ final class Placed extends Things {
         }
         x = clamp(x, t.least, t.most);
         // Not on the own car: beside it out to the side, else away along the road.
-        float overX = Stage.CAR_WIDE * s.metre + t.halfW + 1 - Math.abs(x);
-        float overY = beside + 1 - y;
+        float overX = Stage.CAR_WIDE + t.halfW + GAP - Math.abs(x);
+        float overY = beside + GAP - y;
         if (overX > 0 && overY > 0) {
             boolean aside = Math.abs(x) + overX <= (o.aside < 0 ? -t.least : t.most);
             if (aside && (t.lane != Lane.OWN || overX < overY)) x += o.aside < 0 ? -overX : overX;
-            else y = beside + 1;
+            else y = beside + GAP;
         }
-        // Into the ring with what is nearest to us: its near end along the road, or its middle beside the car.
-        float edge = s.y + t.outward * (along < border ? y : y - near + Math.min(near, 0.9f * s.metre));
-        float out = (float) Math.hypot((s.x + x - s.ringX) / s.ringRx, (edge - s.ringY) / s.ringRy);
-        if (out > 1) y = Math.max(Math.min(y, beside + 1), y - Math.abs(edge - s.ringY) * (1 - 1 / out));
-        // On a small surface so far that enough of it can be seen, as long as it stands before or behind the car.
-        if (y > beside + 1) {
-            float room = (o.y < 0 ? s.bottom - s.y + t.up : s.y + t.down) - seen(t, s) - 1;
-            y = Math.max(beside + 1, Math.min(y, room));
-        }
-        t.toX = s.x + x;
-        t.toY = s.y + t.outward * y;
-        t.least += s.x;
-        t.most += s.x;
+        // What stands right behind the car would hide its rear, because it is high and seen from behind.
+        if (t.outward < 0 && !t.form.sign() && Math.abs(x) < Stage.CAR_WIDE + t.halfW) y = Math.max(y, beside + t.form.high);
+        t.toY = t.outward * y;
+        // Enough of it stays on the surface, and none of it behind the words.
+        float room = Math.min(t.halfW, 0.5f);
+        float near = clamp(t.toY - t.halfL, s.leastY, s.most);
+        float left = s.left(near) + room;
+        float right = s.right(near) - room;
+        // On a narrow surface the far lane is not to be seen, so what is there stands at the edge.
+        if (t.lane == Lane.FAR_LEFT) t.most = Math.min(-line - half, Math.max(t.most, left));
+        if (t.lane == Lane.FAR_RIGHT) t.least = Math.max(line + half, Math.min(t.least, right));
+        t.toX = clamp(x, Math.min(left, t.most), Math.max(right, t.least));
+        t.most = Math.min(t.most, Math.max(right, t.toX));
+        t.least = Math.max(t.least, Math.min(left, t.toX));
     }
 
     private static float clamp(float v, float least, float most) {
@@ -389,7 +416,9 @@ final class Placed extends Things {
         for (int i = 0; i < count; i++) {
             Thing t = all[i];
             // An alert is never only a number.
-            boolean room = settle(t, n, s);
+            boolean room = settle(t, n, s, true) || settle(t, n, s, false);
+            // Who has no body of metal around him is drawn in front of all others, so he stays where he is.
+            if (!room && t.kind.vulnerable) room = true;
             // It is never gone from one drawing to the next.
             if (!room && seats != null && t.source.isEmpty()) {
                 if (t.level == AlertLevel.NONE) seats.crowded(t.id, lastMs);
@@ -403,19 +432,17 @@ final class Placed extends Things {
         count = n;
     }
 
-    private boolean settle(Thing t, int n, Stage s) {
-        float step = 0.2f * s.metre;
-        float most = (MOVES + MOVES_MORE * t.away) * s.metre;
-        float nudge = 0.25f * s.metre;
-        for (float on = 0; on <= most; on += step) {
+    /** @param small also apart from who has no body of metal: better so, but he is drawn in front in any case */
+    private boolean settle(Thing t, int n, Stage s, boolean small) {
+        float most = MOVES + MOVES_MORE * t.away;
+        for (float on = 0; on <= most; on += 0.2f) {
             float y = t.toY + t.outward * on;
-            if (gone(t, y, s)) return false;
+            if (on > 0 && gone(t, y, s)) return false;
             for (int k = 0; k < 5; k++) {
-                float x = clamp(t.toX + (k + 1) / 2 * (k % 2 == 0 ? nudge : -nudge), Math.min(t.least, t.toX), Math.max(t.most, t.toX));
-                // Behind the car the head of a person may stand before it, but not his feet.
-                float top = t.figure.upright() ? 0 : t.up;
-                if (Math.abs(x - s.x) < t.halfW + Stage.CAR_WIDE * s.metre && y - top < s.y + END * s.metre && y + t.down > s.y - END * s.metre
-                        || hit(t, x, y, n)) continue;
+                // First away from us, and never into a lane where it is not.
+                float aside = (k + 1) / 2 * 0.25f * (k % 2 == 0 == t.toX >= 0 ? -1 : 1);
+                float x = clamp(t.toX + aside, Math.min(t.least, t.toX), Math.max(t.most, t.toX));
+                if (Math.abs(x) < t.halfW + Stage.CAR_WIDE && Math.abs(y) < t.halfL + END || hit(t, x, y, n, small)) continue;
                 t.toX = x;
                 t.toY = y;
                 return true;
@@ -426,18 +453,14 @@ final class Placed extends Things {
 
     /** Farther out too little of it would be seen. */
     private static boolean gone(Thing t, float y, Stage s) {
-        return t.outward > 0 ? y - t.up + seen(t, s) > s.bottom : y + t.down - seen(t, s) < 0;
+        return y > 0 ? y - t.halfL > s.most + NOTHING : y + t.halfL < s.leastY - NOTHING;
     }
 
-    private static float seen(Thing t, Stage s) {
-        return Math.min(t.up + t.down, 0.8f * s.metre) - 1;
-    }
-
-    private boolean hit(Thing t, float x, float y, int to) {
+    private boolean hit(Thing t, float x, float y, int to, boolean small) {
         for (int k = 0; k < to; k++) {
             Thing o = all[k];
-            if (Math.abs(x - o.toX) < (t.halfW + o.halfW) * TOUCH_ASIDE && y - t.up * TOUCH < o.toY + o.down * TOUCH
-                    && y + t.down * TOUCH > o.toY - o.up * TOUCH) return true;
+            if (!small && o.kind.vulnerable) continue;
+            if (Math.abs(x - o.toX) < (t.halfW + o.halfW) * TOUCH_ASIDE && Math.abs(y - o.toY) < (t.halfL + o.halfL) * TOUCH) return true;
         }
         return false;
     }
@@ -450,7 +473,7 @@ final class Placed extends Things {
             glide(t, anew || Float.isNaN(t.x));
             return;
         }
-        if (!anew && !Float.isNaN(t.x) && Math.hypot(x - t.x, y - t.y) >= 1) {
+        if (!anew && !Float.isNaN(t.x) && Math.hypot(x - t.x, y - t.y) >= NOTHING) {
             float on = t.calm ? calmPart : part;
             x = t.x + (x - t.x) * on;
             y = t.y + (y - t.y) * on;
@@ -468,10 +491,9 @@ final class Placed extends Things {
         if (anew) {
             t.offX = t.offY = t.offVx = t.offVy = 0;
         } else {
-            float metre = last.metre;
             // The way of the seat is never more than that on the drawing, because far away is pressed together.
-            t.offX -= beyond(t.toX - t.wasX, (t.nowX - t.seatX) * metre);
-            t.offY -= beyond(t.toY - t.wasY, (t.seatY - t.nowY) * metre);
+            t.offX -= beyond(t.toX - t.wasX, t.nowX - t.seatX);
+            t.offY -= beyond(t.toY - t.wasY, t.nowY - t.seatY);
             float pull = t.level.compareTo(AlertLevel.WARNING) >= 0 ? GLIDE_ALERT : GLIDE;
             for (float left = Math.min(0.5f, glideS); left > 0; left -= 0.02f) {
                 float d = Math.min(0.02f, left);
@@ -480,7 +502,7 @@ final class Placed extends Things {
                 t.offX += t.offVx * d;
                 t.offY += t.offVy * d;
             }
-            if (Math.abs(t.offX) + Math.abs(t.offY) < 0.5f && Math.abs(t.offVx) + Math.abs(t.offVy) < 2) t.offX = t.offY = t.offVx = t.offVy = 0;
+            if (Math.abs(t.offX) + Math.abs(t.offY) < NOTHING && Math.abs(t.offVx) + Math.abs(t.offVy) < STILL) t.offX = t.offY = t.offVx = t.offVy = 0;
             else moving = true;
         }
         t.wasX = t.toX;

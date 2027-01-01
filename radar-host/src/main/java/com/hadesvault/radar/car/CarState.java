@@ -83,6 +83,8 @@ public final class CarState {
         /** What to say when there is no picture at all, and what helps then. */
         final String message;
         final String hint;
+        /** The parts of the alert: how urgent it is, the thing, and the side; the last one can be empty. */
+        final String word, what, side;
 
         boolean same(Say o) {
             return level == o.level && alert.equals(o.alert) && alertBrief.equals(o.alertBrief)
@@ -90,11 +92,33 @@ public final class CarState {
         }
 
         public Say(AlertLevel level, String alert, String alertBrief, String message, String hint) {
+            this(level, alert, alertBrief, message, hint, word(alert, alertBrief), what(alertBrief), side(alertBrief));
+        }
+
+        /** "Careful: Person, rear" has these three parts. Who knows them better says so. */
+        private static String word(String alert, String brief) {
+            return alert.endsWith(brief) ? alert.substring(0, alert.length() - brief.length()).replaceAll("[\\s:]+$", "") : "";
+        }
+
+        private static String what(String brief) {
+            int at = brief.lastIndexOf(", ");
+            return at < 0 ? brief : brief.substring(0, at);
+        }
+
+        private static String side(String brief) {
+            int at = brief.lastIndexOf(", ");
+            return at < 0 ? "" : brief.substring(at + 2);
+        }
+
+        public Say(AlertLevel level, String alert, String alertBrief, String message, String hint, String word, String what, String side) {
             this.level = level;
             this.alert = alert;
             this.alertBrief = alertBrief;
             this.message = message;
             this.hint = hint;
+            this.word = word;
+            this.what = what;
+            this.side = side;
         }
     }
 
@@ -303,7 +327,14 @@ public final class CarState {
         return true;
     }
 
-    /** Whether all that belongs to the ground looks the same: how each side is watched, the alert and the words. */
+    /** Whether the road around the car looks the same: how each side is watched. */
+    boolean sameGround(CarState o) {
+        if (o == null || still != o.still || silent() != o.silent()) return false;
+        for (Place p : SIDES) if (side(p).watch != o.side(p).watch) return false;
+        return true;
+    }
+
+    /** Whether all that is said and shown about the sides is the same: how each side is watched, the alert and the words. */
     boolean looksLike(CarState o) {
         if (o == null || still != o.still || !say.same(o.say) || silent() != o.silent() || lost() != o.lost() || !around.same(o.around)) return false;
         for (Place p : SIDES) if (!side(p).same(o.side(p))) return false;

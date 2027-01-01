@@ -23,7 +23,7 @@ public class SeatsTest {
     private static final long FRAME = 50;
     private final Metres m = new Metres();
     private Placed things = new Placed(new Seats());
-    private Stage stage = new Stage(520, 392, 18, true, Stage.Scale.NEAR);
+    private Stage stage = new Stage(520, 392, 18, true, Stage.Scale.DRIVE);
     private long now = 1000;
 
     private void draw() {
@@ -42,7 +42,7 @@ public class SeatsTest {
     }
 
     private float y(Things.Thing t) {
-        return (stage.y - t.y) / stage.metre;
+        return t.y;
     }
 
     @Test
@@ -115,7 +115,7 @@ public class SeatsTest {
         assertTrue("in one drawing " + most, most < 0.12f);
         Placed exact = new Placed();
         exact.update(m.state(), stage, now);
-        assertEquals((stage.y - exact.all[0].y) / stage.metre, before, 0.1f);
+        assertEquals(exact.all[0].y, before, 0.1f);
         assertFalse("then nothing has to be drawn", things.moving);
     }
 

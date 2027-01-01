@@ -240,6 +240,8 @@ final class Seats {
         AroundThing o = s.out;
         o.lane = t.lane;
         o.ownPossible = t.ownPossible;
+        o.openFront = t.openFront;
+        o.openRear = t.openRear;
         o.confirmed = t.confirmed;
         o.calm = t.calm;
         o.speed = t.speed;

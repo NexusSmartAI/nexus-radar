@@ -4,33 +4,25 @@
  */
 package com.hadesvault.radar.car;
 
-import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.DashPathEffect;
 import android.graphics.LightingColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.text.TextPaint;
 
-import com.hadesvault.radar.Symbols;
-
 /** Draws with a Canvas. One object for each thread. What needs new memory says so in {@link Pen}. */
 final class CanvasPen implements Pen {
     private static final int TONES = 32;
-
-    /** Dashes that were in use lately. */
-    private static final class Dashes {
-        float on, off;
-        DashPathEffect effect;
-    }
 
     private static final class Bits implements Picture {
         final Bitmap bitmap;
@@ -45,72 +37,39 @@ final class CanvasPen implements Pen {
         }
     }
 
-    private final Context context;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint calm = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint mask = new Paint();
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint copy = new Paint(Paint.FILTER_BITMAP_FLAG);
     /** For each brightness of a copied picture; steps that nobody can tell apart. */
     private final LightingColorFilter[] tones = new LightingColorFilter[TONES];
     private int toned;
-    private final Dashes[] dashes = {new Dashes(), new Dashes()};
-    /** Each is read when it is drawn for the first time. */
-    private final Path[] shapes = new Path[Shape.values().length];
     private final Path area = new Path();
-    private final DashPathEffect lane = new DashPathEffect(new float[]{56, 40}, 0);
-    /** Loaded when the first one is drawn: the still picture has none. */
-    private Symbols symbols;
+    private final Matrix matrix = new Matrix();
+    private final float[] nine = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    private final Typeface usual = Typeface.create("sans-serif-medium", Typeface.NORMAL), bold = Typeface.create("sans-serif", Typeface.BOLD);
     private Canvas canvas;
 
-    CanvasPen(Context c) {
-        context = c;
+    CanvasPen() {
         fill.setDither(true);
-        calm.setColorFilter(new ColorMatrixColorFilter(Palette.CALM));
+        mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        text.setTypeface(usual);
     }
 
-    /** Makes the pictures of the figures. For one thread, not the one that shows them. */
-    static Figures.Maker maker(Context c) {
-        CanvasPen pen = new CanvasPen(c);
+    /** Makes the pictures of the figures. For every thread, so each picture has a pen of its own. */
+    static Figures.Maker maker() {
         return (width, height, drawing) -> {
+            CanvasPen pen = new CanvasPen();
             Bitmap b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
             pen.on(new Canvas(b));
             drawing.draw(pen);
             b.prepareToDraw();
             return new Bits(b);
         };
-    }
-
-    private Path path(Shape s) {
-        Path known = shapes[s.ordinal()];
-        if (known != null) return known;
-        Path p = new Path();
-        Outline.read(s.path, new Outline() {
-            @Override
-            public void move(float x, float y) {
-                p.moveTo(x, y);
-            }
-
-            @Override
-            public void line(float x, float y) {
-                p.lineTo(x, y);
-            }
-
-            @Override
-            public void curve(float x1, float y1, float x2, float y2, float x, float y) {
-                p.cubicTo(x1, y1, x2, y2, x, y);
-            }
-
-            @Override
-            public void close() {
-                p.close();
-            }
-        });
-        return shapes[s.ordinal()] = p;
     }
 
     void on(Canvas c) {
@@ -131,36 +90,6 @@ final class CanvasPen implements Pen {
     }
 
     @Override
-    public void fill(Shape s, int color) {
-        fill.setColor(color);
-        canvas.drawPath(path(s), fill);
-    }
-
-    @Override
-    public void fill(Shape s, Fade f) {
-        faded(path(s), f, fill);
-    }
-
-    @Override
-    public void stroke(Shape s, int color, float width) {
-        canvas.drawPath(path(s), line(color, width, null));
-    }
-
-    @Override
-    public void soft(Shape s, int color, float width, float blur) {
-        Paint p = paint(color, width);
-        // Android makes 0.577 times the radius and a half more of it.
-        p.setMaskFilter(new BlurMaskFilter(Math.max(0.1f, (blur - 0.5f) / 0.57735f), BlurMaskFilter.Blur.NORMAL));
-        canvas.drawPath(path(s), p);
-        p.setMaskFilter(null);
-    }
-
-    @Override
-    public void dashes(Shape s, int color, float width, float on, float off) {
-        canvas.drawPath(path(s), line(color, width, new DashPathEffect(new float[]{on, off}, 0)));
-    }
-
-    @Override
     public void circle(float x, float y, float r, int color, float width) {
         canvas.drawCircle(x, y, r, paint(color, width));
     }
@@ -168,40 +97,6 @@ final class CanvasPen implements Pen {
     @Override
     public void oval(float x, float y, float rx, float ry, int color, float width) {
         canvas.drawOval(x - rx, y - ry, x + rx, y + ry, paint(color, width));
-    }
-
-    @Override
-    public void arc(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
-        canvas.drawArc(x - rx, y - ry, x + rx, y + ry, start, sweep, false, line(color, width, on > 0 ? effect(on, off) : null));
-    }
-
-    @Override
-    public void broken(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
-        line.setStrokeCap(Paint.Cap.BUTT);
-        arc(x, y, rx, ry, start, sweep, color, width, on, off);
-        line.setStrokeCap(Paint.Cap.ROUND);
-    }
-
-    private DashPathEffect effect(float on, float off) {
-        Dashes d = dashes[0];
-        if (d.on != on || d.off != off) {
-            d = dashes[1];
-            dashes[1] = dashes[0];
-            dashes[0] = d;
-        }
-        if (d.on != on || d.off != off) {
-            d.on = on;
-            d.off = off;
-            d.effect = new DashPathEffect(new float[]{on, off}, 0);
-        }
-        return d.effect;
-    }
-
-    @Override
-    public void arc(float x, float y, float rx, float ry, float start, float sweep, Fade f, float width) {
-        area.rewind();
-        area.addArc(x - rx, y - ry, x + rx, y + ry, start, sweep);
-        faded(area, f, line(Color.WHITE, width, null));
     }
 
     @Override
@@ -226,45 +121,29 @@ final class CanvasPen implements Pen {
         p.setShader(null);
     }
 
-    static Shader shader(Fade f) {
+    private static Shader shader(Fade f) {
         return f.radius > 0 ? new RadialGradient(f.x0, f.y0, f.radius, f.colors, f.at, Shader.TileMode.CLAMP)
                 : new LinearGradient(f.x0, f.y0, f.x1, f.y1, f.colors, f.at, Shader.TileMode.CLAMP);
     }
 
     @Override
-    public void glow(float[] corners, float x, float y, float radius, int near, int far) {
-        fill.setColor(0xFFFFFFFF);
-        fill.setShader(new RadialGradient(x, y, radius, new int[]{near, far}, new float[]{0.1f, 1}, Shader.TileMode.CLAMP));
-        canvas.drawPath(path(corners), fill);
-        fill.setShader(null);
+    public void dashes(float[] corners, int color, float width, float on, float off) {
+        canvas.drawPath(path(corners), line(color, width, new DashPathEffect(new float[]{on, off}, 0)));
     }
 
     @Override
-    public void hatch(float[] corners, float gap, int color, float width) {
-        float l = Float.MAX_VALUE;
-        float t = Float.MAX_VALUE;
-        float r = -Float.MAX_VALUE;
-        float b = -Float.MAX_VALUE;
-        for (int i = 0; i < corners.length; i += 2) {
-            l = Math.min(l, corners[i]);
-            r = Math.max(r, corners[i]);
-            t = Math.min(t, corners[i + 1]);
-            b = Math.max(b, corners[i + 1]);
-        }
-        canvas.save();
-        canvas.clipPath(path(corners));
-        line(color, width, null);
-        for (float x = l - (b - t); x < r; x += gap) canvas.drawLine(x, b, x + b - t, t, line);
+    public void masked(Fade f, Figures.Drawing drawing) {
+        canvas.saveLayer(null, null);
+        drawing.draw(this);
+        mask.setShader(shader(f));
+        canvas.drawPaint(mask);
+        mask.setShader(null);
         canvas.restore();
     }
 
     @Override
-    public void lane(float x, float top, float bottom, int color, float width) {
-        // Dashes with flat ends, as on the road.
-        Paint p = line(color, width, lane);
-        p.setStrokeCap(Paint.Cap.BUTT);
-        canvas.drawLine(x, top, x, bottom, p);
-        p.setStrokeCap(Paint.Cap.ROUND);
+    public void bold(boolean on) {
+        text.setTypeface(on ? bold : usual);
     }
 
     @Override
@@ -281,16 +160,19 @@ final class CanvasPen implements Pen {
     }
 
     @Override
-    public void symbol(int symbol, float left, float top, float size) {
-        if (symbols == null) symbols = new Symbols(context);
-        symbols.draw(canvas, symbol, left, top, size, calm);
-    }
-
-    @Override
     public void picture(Picture p, float left, float top, float tone, int ground, float strength) {
         copy.setAlpha(Math.round(255 * strength));
         copy.setColorFilter(tone(Math.round(tone * TONES), ground));
         canvas.drawBitmap(((Bits) p).bitmap, left, top, copy);
+    }
+
+    @Override
+    public void pulled(Picture p, float[] m, float tone, int ground, float strength) {
+        copy.setAlpha(Math.round(255 * strength));
+        copy.setColorFilter(tone(Math.round(tone * TONES), ground));
+        for (int i = 0; i < 6; i++) nine[i / 2 + i % 2 * 3] = m[i];
+        matrix.setValues(nine);
+        canvas.drawBitmap(((Bits) p).bitmap, matrix, copy);
     }
 
     /** Null for the picture as it is. The first drawing with a brightness makes its filter. */
@@ -301,7 +183,7 @@ final class CanvasPen implements Pen {
         if (tones[step] == null) {
             float part = (float) step / TONES;
             int times = Math.round(255 * part);
-            tones[step] = new LightingColorFilter(Color.rgb(times, times, times), Coat.mix(ground, Color.BLACK, part));
+            tones[step] = new LightingColorFilter(Color.rgb(times, times, times), Palette.mix(ground, Color.BLACK, part));
         }
         return tones[step];
     }

@@ -83,130 +83,145 @@ public class LookTest {
         File folder = new File("build/pictures");
         assertTrue(folder.isDirectory() || folder.mkdirs());
         Files.write(new File(folder, "radar-" + name + ".html").toPath(), page.getBytes(StandardCharsets.UTF_8));
-        figures.begin(Coat.of(theme), s.metre);
+        figures.begin(Palette.of(theme), s);
         System.out.println("LOOK " + name + ": " + things.count + " things, " + calls[0] + " orders, figures " + figures.bytes() / 1024 + " kB, ground "
                 + w * h * 4 / 1024 + " kB");
         assertTrue(name + " needs " + calls[0], calls[0] <= 90);
-        assertTrue(name + " takes " + figures.bytes(), figures.bytes() <= Figures.MOST_BYTES);
+        // What one surface may take of the small memory of a player, which has 128 MB for everything.
+        assertTrue(name + " takes " + figures.bytes(), figures.bytes() + w * h * 4 <= 12 << 20);
     }
 
-    private void jam() {
-        add(Kind.CAR, 0.05, 5.3, Lane.OWN);
-        moves(add(Kind.MOTORCYCLE, -1.75, 3, Lane.LEFT), 2.4);
-        add(Kind.BUS, -3.6, -0.9, Lane.LEFT);
-        add(Kind.THREE_WHEELER, 2.85, 2.75, Lane.RIGHT);
-        add(Kind.VAN, 3, -2, Lane.RIGHT);
-        add(Kind.THREE_WHEELER, -0.1, -4.45, Lane.OWN);
-        add(Kind.MOTORCYCLE, 1.62, -3.2, Lane.RIGHT);
-        add(Kind.PERSON, 5.9, 0.75, Lane.ROADSIDE);
-        AroundThing t = add(Kind.VEHICLE, 6.1, -3.3, Lane.FAR_RIGHT);
+    private void traffic() {
+        add(Kind.BUS, -3.5, 7.1, Lane.LEFT);
+        add(Kind.CAR, 0.05, 10.6, Lane.OWN);
+        add(Kind.THREE_WHEELER, 3.3, 8.6, Lane.RIGHT);
+        add(Kind.CAR, -0.1, -6.2, Lane.OWN);
+        add(Kind.OBJECT, 5.5, 5.2, Lane.ROADSIDE);
+        AroundThing t = add(Kind.VEHICLE, -3.3, -4, Lane.LEFT);
         t.state = AroundThing.State.CARRIED;
         t.ageMs = 300;
-        // Two more far ahead, for which there is no room.
-        add(Kind.CAR, 0, 11, Lane.OWN);
-        add(Kind.CAR, 0.2, 17, Lane.OWN);
-        ages[Place.RIGHT.ordinal()] = 1900;
     }
 
     @Test
-    public void jamInAllThemes() throws IOException {
-        jam();
-        for (Palette p : Palette.values()) picture("jam-" + p.name().toLowerCase(), 520, 392, p.name(), state(CarState.Say.NOTHING, JAM));
-        picture("jam-tall", 256, 487, "GRAPHITE", state(CarState.Say.NOTHING, JAM));
-        picture("jam-little", 240, 160, "GRAPHITE", state(CarState.Say.NOTHING, JAM));
+    public void calm() throws IOException {
+        traffic();
+        add(Kind.MOTORCYCLE, 2.9, -2.6, Lane.RIGHT);
+        everywhere("calm", state(CarState.Say.NOTHING, JAM));
+    }
+
+    /** In all themes on the home screen, and on all sizes. */
+    private void everywhere(String name, CarState state) throws IOException {
+        for (Palette p : Palette.values()) picture(name + "-" + p.name().toLowerCase(), 720, 488, p.name(), state);
+        for (int[] z : new int[][]{{1280, 720}, {520, 392}, {360, 240}, {240, 160}, {256, 487}}) picture(name + "-" + z[0], z[0], z[1], "GRAPHITE", state);
+    }
+
+    private void alert(String name, Kind k, double x, double y, Lane lane, Place side, AlertLevel level, CarState.Drive drive) throws IOException {
+        AroundThing t = add(k, x, y, lane);
+        m.mark(side, t, 5, level);
+        String what = k == Kind.PERSON ? "Person" : k == Kind.MOTORCYCLE ? "Motorcycle" : k == Kind.THREE_WHEELER ? "Three-wheeler" : "Car";
+        String brief = what + ", " + side.name().toLowerCase();
+        everywhere(name, state(Cars.alert(level, (level == AlertLevel.DANGER ? "Danger: " : "Careful: ") + brief, brief), drive));
     }
 
     @Test
-    public void road() throws IOException {
-        m.stands = false;
-        add(Kind.VAN, 0, 7.1, Lane.OWN);
-        moves(add(Kind.MOTORCYCLE, -2.4, 3.9, Lane.LEFT), 14);
-        moves(add(Kind.CAR, 3.6, 6.6, Lane.RIGHT), 14).way = Way.ONCOMING;
-        moves(add(Kind.TRUCK, 3.75, -2.45, Lane.RIGHT), 14).way = Way.ONCOMING;
-        moves(add(Kind.CAR, -3.5, -3, Lane.LEFT), 14);
-        rough(add(Kind.VEHICLE, 0.05, -4.95, Lane.OWN), 0.8, 0.35);
-        add(Kind.BICYCLE, -5.7, 3.2, Lane.ROADSIDE);
-        add(Kind.OBJECT, 6.8, 2.8, Lane.ROADSIDE);
-        ages[Place.LEFT.ordinal()] = 2300;
-        ages[Place.REAR.ordinal()] = 1400;
-        picture("road", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, ROAD));
+    public void carefulInFront() throws IOException {
+        traffic();
+        add(Kind.DOG, -5.2, 0.4, Lane.ROADSIDE);
+        add(Kind.MOTORCYCLE, 2.4, 5.2, Lane.RIGHT);
+        alert("careful-front", Kind.PERSON, 1.6, 4.6, Lane.OWN, Place.FRONT, AlertLevel.WARNING, JAM);
+    }
+
+    @Test
+    public void dangerInFront() throws IOException {
+        traffic();
+        alert("danger-front", Kind.PERSON, 0.2, 3.9, Lane.OWN, Place.FRONT, AlertLevel.DANGER, JAM);
+    }
+
+    @Test
+    public void dangerAtTheLeft() throws IOException {
+        add(Kind.CAR, 0.05, 7, Lane.OWN);
+        add(Kind.CAR, 3.3, 2, Lane.RIGHT);
+        alert("danger-left", Kind.THREE_WHEELER, -2.9, 0.6, Lane.LEFT, Place.LEFT, AlertLevel.DANGER, JAM);
+    }
+
+    @Test
+    public void dangerAtTheRight() throws IOException {
+        traffic();
+        add(Kind.PERSON, 5.4, 6.6, Lane.ROADSIDE);
+        alert("danger-right", Kind.MOTORCYCLE, 3, -0.9, Lane.RIGHT, Place.RIGHT, AlertLevel.DANGER, JAM);
+    }
+
+    @Test
+    public void dangerBehind() throws IOException {
+        add(Kind.BUS, -3.5, 7.1, Lane.LEFT);
+        add(Kind.CAR, 0.05, 10.6, Lane.OWN);
+        add(Kind.MOTORCYCLE, 2.9, -1, Lane.RIGHT);
+        alert("danger-rear", Kind.CAR, 0, -5.4, Lane.OWN, Place.REAR, AlertLevel.DANGER, JAM);
     }
 
     @Test
     public void reversing() throws IOException {
-        add(Kind.CAR, 3.1, -3.6, Lane.RIGHT);
-        add(Kind.THREE_WHEELER, -3.9, -2.2, Lane.LEFT);
-        add(Kind.MOTORCYCLE, 5.7, -0.6, Lane.FAR_RIGHT);
-        AroundThing dog = add(Kind.DOG, -2.1, -7.3, Lane.LEFT);
-        ages[Place.FRONT.ordinal()] = 1900;
-        picture("reverse", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, BACK));
+        add(Kind.CAR, 3.1, -5.6, Lane.RIGHT);
+        add(Kind.THREE_WHEELER, -3.9, -3.2, Lane.LEFT);
+        add(Kind.MOTORCYCLE, 4.9, 0.6, Lane.FAR_RIGHT);
+        AroundThing dog = add(Kind.DOG, -2.1, -8.3, Lane.LEFT);
+        everywhere("reverse", state(CarState.Say.NOTHING, BACK));
         m.all.remove(dog);
-        AroundThing t = add(Kind.PERSON, -0.75, -5.2, Lane.OWN);
-        m.mark(Place.REAR, t, 5, AlertLevel.WARNING);
-        picture("reverse-warning", 520, 392, "GRAPHITE", state(Cars.alert(AlertLevel.WARNING, "Careful: Person, rear", "Person, rear"), BACK));
-        watch[Place.FRONT.ordinal()] = Watch.NOT;
-        picture("reverse-front-off", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, BACK));
+        alert("reverse-careful", Kind.PERSON, -0.75, -5.2, Lane.OWN, Place.REAR, AlertLevel.WARNING, BACK);
     }
 
     @Test
-    public void warningAndDanger() throws IOException {
+    public void notWatched() throws IOException {
+        traffic();
+        AroundThing car = add(Kind.VEHICLE, 3.3, -4.2, Lane.RIGHT);
+        car.state = AroundThing.State.CARRIED;
+        watch[Place.REAR.ordinal()] = watch[Place.LEFT.ordinal()] = Watch.NOT;
+        everywhere("off", state(CarState.Say.NOTHING, JAM));
+        watch[Place.FRONT.ordinal()] = Watch.PARTLY;
+        watch[Place.RIGHT.ordinal()] = Watch.STARTING;
+        everywhere("off-more", state(CarState.Say.NOTHING, STANDS));
+    }
+
+    /** Close together, and much of it only roughly known. */
+    @Test
+    public void jam() throws IOException {
         add(Kind.CAR, 0.05, 5.3, Lane.OWN);
-        AroundThing t = moves(add(Kind.MOTORCYCLE, -2.75, -0.75, Lane.LEFT), 6);
-        add(Kind.CAR, 3.1, 1.3, Lane.RIGHT);
-        add(Kind.TRUCK, 6.3, 1.6, Lane.FAR_RIGHT);
-        add(Kind.VEHICLE_OR_CYCLE, 0, -4.1, Lane.OWN);
-        AroundThing old = add(Kind.VEHICLE, 3.3, -3.7, Lane.RIGHT);
-        old.state = AroundThing.State.CARRIED;
-        old.ageMs = 300;
-        m.mark(Place.LEFT, t, 5, AlertLevel.WARNING);
-        ages[Place.RIGHT.ordinal()] = 1400;
-        for (Palette p : Palette.values()) {
-            picture("warning-" + p.name().toLowerCase(), 520, 392, p.name(),
-                    state(Cars.alert(AlertLevel.WARNING, "Careful: Motorcycle, left", "Motorcycle, left"), JAM));
-        }
-        m.mark(Place.LEFT, t, 5, AlertLevel.DANGER);
-        picture("danger", 520, 392, "GRAPHITE", state(Cars.alert(AlertLevel.DANGER, "Danger: Motorcycle, left", "Motorcycle, left"), JAM));
-        picture("danger-tall", 256, 487, "GRAPHITE", state(Cars.alert(AlertLevel.DANGER, "Danger: Motorcycle, left", "Motorcycle, left"), JAM));
+        moves(add(Kind.MOTORCYCLE, -1.75, 3, Lane.LEFT), 2.4);
+        add(Kind.BUS, -3.6, -0.9, Lane.LEFT);
+        add(Kind.THREE_WHEELER, 2.85, 2.75, Lane.RIGHT);
+        rough(add(Kind.VAN, 3, -2, Lane.RIGHT), 0.8, 0.5);
+        add(Kind.THREE_WHEELER, -0.1, -4.45, Lane.OWN);
+        add(Kind.MOTORCYCLE, 1.62, -3.2, Lane.RIGHT);
+        add(Kind.PERSON, 5.9, 0.75, Lane.ROADSIDE);
+        add(Kind.CAR, 0, 11, Lane.OWN);
+        ages[Place.RIGHT.ordinal()] = 1900;
+        everywhere("jam", state(CarState.Say.NOTHING, JAM));
     }
 
+    /** Ends that nobody has seen, and two that are across. */
     @Test
-    public void unsureAtNight() throws IOException {
+    public void openAndAcross() throws IOException {
         m.stands = false;
-        rough(add(Kind.VEHICLE, 0.3, 5.2, Lane.OWN), 1.1, 0.7);
-        rough(add(Kind.OBJECT, 3.3, 3.6, Lane.RIGHT), 0.9, 0.9);
-        rough(add(Kind.PERSON, 5.6, -0.8, Lane.ROADSIDE), 0.8, 0.8);
-        add(Kind.VEHICLE, -0.15, -4.6, Lane.OWN).state = AroundThing.State.CARRIED;
-        watch[0] = watch[1] = watch[3] = Watch.PARTLY;
-        watch[2] = Watch.NOT;
-        ages[1] = 2700;
-        picture("unsure", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, new CarState.Drive(false, 24, CarState.Drive.NO_LINES)));
-        picture("unsure-little", 320, 180, "GRAPHITE", state(CarState.Say.NOTHING, new CarState.Drive(false, 24, CarState.Drive.NO_LINES)));
+        add(Kind.BUS, -3.5, 3, Lane.LEFT).openFront = true;
+        add(Kind.TRUCK, 3.5, -3, Lane.RIGHT).openRear = true;
+        AroundThing t = add(Kind.CAR, 0.6, 9, Lane.OWN);
+        t.across = true;
+        t.heading = 90;
+        t = add(Kind.MOTORCYCLE, 3.6, 6.5, Lane.RIGHT);
+        t.across = true;
+        t.heading = -90;
+        everywhere("open", state(CarState.Say.NOTHING, ROAD));
     }
 
     @Test
-    public void wholeScreen() throws IOException {
-        add(Kind.CAR, 0.05, 5.6, Lane.OWN);
-        add(Kind.MOTORCYCLE, -1.85, 3.1, Lane.LEFT);
-        add(Kind.TRUCK, -3.75, -2.65, Lane.LEFT);
-        add(Kind.THREE_WHEELER, 3.1, 3.2, Lane.RIGHT);
-        add(Kind.BUS, 7.2, 1.45, Lane.FAR_RIGHT);
-        rough(add(Kind.VEHICLE, 0, -4.95, Lane.OWN), 0.8, 0.4);
-        // Three more far ahead, for which there is no room.
-        for (int i = 0; i < 3; i++) add(Kind.CAR, 0, 11 + 6 * i, Lane.OWN);
-        add(Kind.MOTORCYCLE, 1.65, -3.6, Lane.RIGHT);
-        add(Kind.BICYCLE, -5.2, 2.9, Lane.FAR_LEFT);
-        AroundThing old = add(Kind.VEHICLE, 3.3, -2.2, Lane.RIGHT);
-        old.state = AroundThing.State.CARRIED;
-        old.ageMs = 300;
-        ages[Place.RIGHT.ordinal()] = 2000;
-        add(Kind.PERSON, -8.2, 3, Lane.ROADSIDE);
-        add(Kind.COW, -10.6, 4.6, Lane.ROADSIDE);
-        for (Palette p : Palette.values()) picture("full-" + p.name().toLowerCase(), 1280, 720, p.name(), state(CarState.Say.NOTHING, STANDS));
-        for (int[] z : new int[][]{{800, 480}, {1024, 600}, {1280, 800}}) {
-            picture("full-" + z[0], z[0], z[1], "GRAPHITE", state(CarState.Say.NOTHING, STANDS));
-        }
-        picture("message", 520, 392, "GRAPHITE", new CarState(Collections.singletonList(Cars.dark(Place.REAR)),
-                Cars.message("Radar has no pictures", "Check the camera of the recorder")));
+    public void wordsOfAllKinds() throws IOException {
+        m.levels[Place.REAR.ordinal()] = AlertLevel.WARNING;
+        everywhere("long", state(Cars.alert(AlertLevel.WARNING, "Careful: Something moved near the car, rear", "Something moved near the car, rear"), JAM));
+        m.levels[Place.REAR.ordinal()] = AlertLevel.DANGER;
+        everywhere("longer", state(Cars.alert(AlertLevel.DANGER, "Danger: Closing in fast on what is ahead, front", "Closing in fast on what is ahead, front"), JAM));
+        m.levels[Place.REAR.ordinal()] = AlertLevel.NOTICE;
+        everywhere("notice", state(Cars.alert(AlertLevel.NOTICE, "Seen: Three-wheeler, right", "Three-wheeler, right"), JAM));
+        everywhere("message", new CarState(Collections.singletonList(Cars.dark(Place.REAR)), Cars.message("Radar has no pictures", "Check the camera of the recorder")));
     }
 
     /** As many as Radar can hold: the dearest frame. */
@@ -219,7 +234,6 @@ public class LookTest {
             add(kinds[i % kinds.length], x, y, Math.abs(x) < 1.8 ? Lane.OWN : Math.abs(x) > 5 ? x < 0 ? Lane.FAR_LEFT : Lane.FAR_RIGHT : x < 0 ? Lane.LEFT
                     : Lane.RIGHT).exact = i % 3 > 0;
         }
-        picture("crowd", 520, 392, "GRAPHITE", state(CarState.Say.NOTHING, JAM));
-        picture("crowd-full", 1280, 720, "GRAPHITE", state(CarState.Say.NOTHING, JAM));
+        everywhere("crowd", state(CarState.Say.NOTHING, JAM));
     }
 }

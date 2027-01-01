@@ -9,9 +9,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 
 /**
- * The figures as pictures: each is made once for its scale and theme, on another thread, and then only copied. Until its picture is
- * there, which takes a few hundredths of a second, a figure is its plain form in one colour, so an alert never waits.
- * All but the making belongs to the thread that draws, and {@link #draw} needs no new memory. No Android classes.
+ * Keeps all parts of the drawing as pictures, because a canvas copies faster than it draws. Small parts, which are few, are made when
+ * they are needed first. Vehicles look different at each place, so there is one picture for each step of a metre aside and two along,
+ * and it is pulled exactly to the place and size of its vehicle. They are made on another thread: until the one of a step is ready the
+ * nearest ready one is pulled a little farther, and without any the vehicle is a plain form, so an alert never waits.
+ * All but the making belongs to the thread that draws, and a drawing needs no new memory. No Android classes.
  */
 final class Figures {
     interface Maker {
@@ -23,59 +25,70 @@ final class Figures {
         void draw(Pen p);
     }
 
-    /** Pictures for one scale and theme. */
-    private static final class Set {
-        final Coat coat;
-        final float metre;
-        final Made[] all = new Made[Figure.values().length * (LOOKS.length + TRAILS) * TURNS];
+    /** How a vehicle is known. */
+    static final int SEEN = 0, EXPECTED = 1, LOST = 2;
 
-        Set(Coat coat, float metre) {
-            this.coat = coat;
-            this.metre = metre;
-        }
-    }
-
-    private static final class Made {
-        final Set set;
-        final int at;
+    /** One kept picture. */
+    static final class Made {
+        final long key;
+        private final int set;
         /** Null while it is made, and when there was no memory for it. */
         volatile Picture picture;
-        float left, top;
-        /** Its memory is in the sum. */
-        boolean counted;
-        long used;
+        /** Its corner, and pixels of it for one of the surface. */
+        float left, top, sharp = 1;
+        /** Of a vehicle: the pixels of both rear feet and of the middle of its far edge. */
+        private final float[] feet = new float[6];
+        private boolean counted;
+        private long used;
 
-        Made(Set set, int at) {
+        private Made(long key, int set) {
+            this.key = key;
             this.set = set;
-            this.at = at;
         }
     }
 
-    /** More than one scale on the home screen needs; the full screen needs 2 MB. */
-    static final int MOST_BYTES = 4 << 20;
-    private static final int TURNS = 4;
-    private static final Figure.Look[] LOOKS = Figure.Look.values();
-    /** Jam, road and reversing: then nothing is made again when the scale changes. */
-    private static final int SETS = 3;
-    /** Of the trail behind what moves: seconds of its way and at most so many metres. It gets longer in four steps. */
-    static final float TRAIL_SECONDS = 0.5f, TRAIL_MOST = 2;
-    /** Trails have three colours: without an alert, amber and red. */
-    private static final int TRAILS = 3;
+    /** With the ground of the whole screen all pictures of one surface need less than 12 MB. */
+    static final int MOST_BYTES = 7 << 20;
+    private static final int MOST = 240;
+    /** Keys of vehicles are above this one, those of other parts below it. */
+    private static final long VEHICLE = 1L << 40;
+    /** Of a key: the steps of the place are its last bits, the looks of the vehicle the others. */
+    private static final int PLACE_BITS = 16, STEPS = 128;
+    /** So far away another step may stand for one that is not ready, in steps. */
+    private static final int FAR_STEPS = 5;
+    /** A two-wheeler is a little too big, so that nobody overlooks it, and never narrower than so many pixels. */
+    private static final float BIGGER = 1.28f, LEAST_WIDE = 24;
+    /** Room around a vehicle for its lines. */
+    private static final float ROOM = 10;
+    /** Kept a little bigger than shown, they stay crisp when they are pulled. Not on a big surface, for its memory. */
+    private static final float SHARP = 1.25f;
+    private static final int BIG_SURFACE = 600_000;
+    private static final float DASH = 8;
+    /** Half the side of a picture for {@link #lay}. */
+    static final int LAID = 48;
 
     private final Maker maker;
     private final Executor worker;
     private final Runnable ready;
-    /** The first one is in use. */
-    private final Set[] sets = new Set[SETS];
+    private final Made[] all = new Made[MOST];
+    private int count;
     private final Queue<Made> finished = new ConcurrentLinkedQueue<>();
     private final Shortage shortage;
     /** There is no memory, so none is made. The worker reads it too. */
     private volatile boolean paused;
+    /** Counts how often all were forgotten: what was ordered before does not matter any more. */
+    private volatile int set;
     private long frame;
     private int bytes;
+    private Palette look;
+    private Stage stage;
+    private float sharp;
+    private final float[] to = new float[6];
+    private final float[] pull = new float[6];
+    private final float[] corners = new float[8];
 
     /**
-     * @param worker makes the pictures one after the other
+     * @param worker makes the pictures of vehicles one after the other
      * @param ready  called on the worker when a picture is there: ask for a new frame
      */
     Figures(Maker maker, Executor worker, Runnable ready) {
@@ -91,10 +104,9 @@ final class Figures {
     }
 
     /**
-     * Before {@link #begin}, and again when memory was missing for something else. Without it a figure for which there was no memory
-     * stays plain.
+     * Before {@link #begin}, and again when memory was missing for something else.
      *
-     * @return true when memory was missing: all figures are forgotten, and the caller frees its own pictures
+     * @return true when memory was missing: all pictures are forgotten, and the caller frees its own ones
      */
     boolean time(long now) {
         boolean begins = shortage.begins(now);
@@ -103,115 +115,36 @@ final class Figures {
         return begins;
     }
 
-    /** Before the figures of a frame. @param metre pixels of one metre */
-    void begin(Coat coat, float metre) {
+    /** Before a frame. */
+    void begin(Palette look, Stage stage) {
         frame++;
-        use(coat, metre);
-        for (Made m = finished.poll(); m != null; m = finished.poll()) {
-            // Its scale can be forgotten by now.
-            for (Set s : sets) {
-                if (s != m.set) continue;
-                m.counted = true;
-                bytes += m.picture.bytes();
-            }
+        if (look != this.look || stage != this.stage) {
+            rest();
+            this.look = look;
+            this.stage = stage;
+            sharp = stage.width * stage.height > BIG_SURFACE ? 1 : SHARP;
         }
+        for (Made m = finished.poll(); m != null; m = finished.poll()) if (m.set == set) count(m);
         while (bytes > MOST_BYTES && forgetOldest()) continue;
     }
 
-    private void use(Coat coat, float metre) {
-        int at = 0;
-        while (at < SETS - 1 && sets[at] != null && (sets[at].coat != coat || sets[at].metre != metre)) at++;
-        Set s = sets[at];
-        if (s == null || s.coat != coat || s.metre != metre) {
-            if (s != null) for (Made m : s.all) if (m != null && m.counted) bytes -= m.picture.bytes();
-            s = new Set(coat, metre);
-        }
-        for (; at > 0; at--) sets[at] = sets[at - 1];
-        sets[0] = s;
+    private void count(Made m) {
+        m.counted = true;
+        bytes += m.picture.bytes();
     }
 
     /** What was not in the last frames. */
     private boolean forgetOldest() {
-        Made oldest = null;
-        for (Set s : sets) {
-            if (s == null) continue;
-            for (Made m : s.all) {
-                if (m != null && m.counted && m.used < frame - 1 && (oldest == null || m.used < oldest.used)) oldest = m;
-            }
+        int oldest = -1;
+        for (int i = 0; i < count; i++) {
+            Made m = all[i];
+            if (m.picture != null && m.counted && m.used < frame - 1 && (oldest < 0 || m.used < all[oldest].used)) oldest = i;
         }
-        if (oldest == null) return false;
-        oldest.set.all[oldest.at] = null;
-        bytes -= oldest.picture.bytes();
+        if (oldest < 0) return false;
+        bytes -= all[oldest].picture.bytes();
+        all[oldest] = all[--count];
+        all[count] = null;
         return true;
-    }
-
-    /** Has it made before it is needed. After {@link #begin}. */
-    void prepare(Figure f, Figure.Look look, int turn) {
-        made(f, look, f.upright() ? 0 : turn);
-    }
-
-    /**
-     * Draws a figure with its middle, or the place on which it stands, at x, y; one unit of the pen is a pixel.
-     *
-     * @param turn     0, 90, 180 or 270 degrees; without a meaning for who stands upright
-     * @param tone     1 as bright as usual, 0 like the ground
-     * @param strength 1 for what is seen at its place, 0.6 where the place is not sure, less for what is only expected
-     */
-    void draw(Pen p, Figure f, float x, float y, int turn, Figure.Look look, float tone, float strength) {
-        // An alert is never pale.
-        if (look.alert()) tone = 1;
-        Made m = made(f, look, f.upright() ? 0 : turn);
-        Picture picture = m == null ? null : m.picture;
-        if (picture != null) {
-            // Whole pixels, or its fine lines get lost.
-            p.picture(picture, Math.round(x) + m.left, Math.round(y) + m.top, tone, sets[0].coat.ground, strength);
-            return;
-        }
-        float scale = f.scale(sets[0].metre, look);
-        p.push(x, y, scale, f.upright() ? 0 : turn);
-        f.plain(p, sets[0].coat, look, tone, strength, scale);
-        p.pop();
-    }
-
-    /** @return null while there is no memory */
-    private Made made(Figure f, Figure.Look look, int turn) {
-        int quarter = turn / 90 & 3;
-        int at = (f.ordinal() * (LOOKS.length + TRAILS) + look.ordinal()) * TURNS + quarter;
-        Made m = sets[0].all[at];
-        if (m == null) {
-            if (paused) return null;
-            Made n = m = add(at);
-            float metre = sets[0].metre;
-            Coat coat = sets[0].coat;
-            worker.execute(() -> make(n, f.room(metre, quarter * 90, look), p -> f.paint(p, coat, metre, quarter * 90, look)));
-        }
-        m.used = frame;
-        return m;
-    }
-
-    private Made add(int at) {
-        return sets[0].all[at] = new Made(sets[0], at);
-    }
-
-    /** On the worker. @param drawing has its middle at 0, 0 */
-    private void make(Made m, float[] room, Drawing drawing) {
-        // Ordered before the memory was missing, and forgotten since.
-        if (paused) return;
-        int left = (int) Math.floor(room[0]);
-        int top = (int) Math.floor(room[1]);
-        Picture made = shortage.make(() -> maker.make((int) Math.ceil(room[2]) - left, (int) Math.ceil(room[3]) - top, p -> {
-            p.push(-left, -top, 1, 0);
-            drawing.draw(p);
-            p.pop();
-        }));
-        // Without memory it stays the plain form until the next try, see time().
-        if (made == null) return;
-        m.left = left;
-        m.top = top;
-        // Last, because the other thread reads the rest after it.
-        m.picture = made;
-        finished.add(m);
-        ready.run();
     }
 
     /** The memory that all pictures take, up to the last {@link #begin}. */
@@ -221,49 +154,279 @@ final class Figures {
 
     /** Forgets all of them, while something else is shown. */
     void rest() {
-        for (int i = 0; i < SETS; i++) sets[i] = null;
+        set++;
+        for (int i = 0; i < count; i++) all[i] = null;
+        count = 0;
         finished.clear();
         bytes = 0;
+        stage = null;
     }
 
-    // --- Below the figures
+    // --- Small parts
 
-    /** The ground on which something can be whose place is not sure. @param rx half its width in pixels */
-    static void patch(Pen p, Coat coat, float x, float y, float rx, float ry, float strength) {
-        // Several of them, so that it has no hard edge.
-        for (int i = 0; i < 5; i++) p.oval(x, y, rx * (1 - 0.035f * i), ry * (1 - 0.035f * i), Coat.part(coat.light, 0.022f * strength), 0);
+    /** @return the picture with this number, null when {@link #make} has to make it first */
+    Made find(int part) {
+        Made m = of(part);
+        if (m != null) m.used = frame;
+        return m;
+    }
+
+    private Made of(long key) {
+        for (int i = 0; i < count; i++) if (all[i].key == key) return all[i];
+        return null;
+    }
+
+    private Made add(long key) {
+        if (count == MOST && !forgetOldest()) return null;
+        Made m = new Made(key, set);
+        m.used = frame;
+        return all[count++] = m;
+    }
+
+    /** Makes it at once. @return one that draws nothing when there is no memory */
+    Made make(int part, float left, float top, float right, float bottom, Drawing drawing) {
+        Made m = add(part);
+        if (m == null) m = new Made(part, set);
+        if (paused) return m;
+        draw(m, left, top, right, bottom, 1, drawing);
+        if (m.picture != null) count(m);
+        return m;
+    }
+
+    private void draw(Made m, float left, float top, float right, float bottom, float sharp, Drawing drawing) {
+        int l = (int) Math.floor(left);
+        int t = (int) Math.floor(top);
+        int w = Math.max(1, (int) Math.ceil((right - l) * sharp));
+        int h = Math.max(1, (int) Math.ceil((bottom - t) * sharp));
+        Picture made = shortage.make(() -> maker.make(w, h, p -> {
+            p.push(-l * sharp, -t * sharp, sharp, 0);
+            drawing.draw(p);
+            p.pop();
+        }));
+        if (made == null) return;
+        m.left = l;
+        m.top = t;
+        m.sharp = sharp;
+        // Last, because the other thread reads the rest after it.
+        m.picture = made;
+    }
+
+    /** Where it was made, as it is. */
+    void put(Pen p, Made m, float strength) {
+        if (m.picture != null && strength > 0.004f) p.picture(m.picture, m.left, m.top, 1, 0, strength);
+    }
+
+    /** With its 0, 0 at this place, and bigger or smaller. */
+    void put(Pen p, Made m, float x, float y, float wide, float high, float tone, float strength) {
+        if (m.picture == null || strength <= 0.004f) return;
+        pull[0] = wide;
+        pull[1] = pull[2] = 0;
+        pull[3] = high;
+        pull[4] = x + m.left * wide;
+        pull[5] = y + m.top * high;
+        p.pulled(m.picture, pull, tone, look.road, strength);
+    }
+
+    /** Lays it on the road: its middle there, and its edges so many metres aside and ahead. */
+    void lay(Pen p, Made m, float x, float y, float halfX, float halfY, float strength) {
+        if (m.picture == null || strength <= 0.004f) return;
+        Eye e = stage.eye;
+        float top = e.y(y + halfY, 0);
+        float bottom = e.y(y - halfY, 0);
+        float wide = halfX * e.metre(y);
+        float lean = (e.x(x, y - halfY, 0) - e.x(x, y + halfY, 0)) / 2;
+        // The picture goes from -LAID to LAID in both ways.
+        pull[0] = wide / LAID;
+        pull[1] = 0;
+        pull[2] = lean / LAID;
+        pull[3] = (bottom - top) / 2 / LAID;
+        pull[4] = e.x(x, y + halfY, 0) - wide;
+        pull[5] = top;
+        p.pulled(m.picture, pull, 1, look.road, strength);
+    }
+
+    // --- Vehicles
+
+    /** How much bigger a two-wheeler is drawn than it is. */
+    static float bigger(Stage s, Form f, float y, float wide) {
+        return f == Form.TWO ? Math.max(BIGGER, LEAST_WIDE * s.size / (s.eye.metre(y) * wide)) : 1;
+    }
+
+    private static long key(Form f, float x, float y, float along, int turn, int level, int how, boolean openFront, boolean openRear, float far) {
+        long k = f.ordinal();
+        k = k << 2 | how;
+        k = k << 2 | level;
+        k = k << 2 | (turn / 90 & 3);
+        k = k << 2 | (openFront ? 2 : 0) | (openRear ? 1 : 0);
+        k = k << 2 | (level > 0 || how != SEEN ? 0 : Math.round(far * 3));
+        // Buses, lorries and trains.
+        k = k << 4 | (f == Form.LONG ? Math.max(0, Math.min(15, Math.round((along - 5) / 3))) : 0);
+        k = VEHICLE | k << PLACE_BITS;
+        return k | step(Math.round(x)) << 8 | step(Math.round(y / 2));
+    }
+
+    private static int step(int v) {
+        return Math.max(0, Math.min(255, v + STEPS));
+    }
+
+    /** Nearby things are bright, far ones a little quieter. 0 to 1. */
+    static float far(float x, float y, float wide, float along) {
+        float dx = Math.max(0, Math.abs(x) - wide / 2 - 0.9f);
+        float dy = Math.max(0, Math.abs(y) - along / 2 - Stage.CAR_LONG);
+        return Math.max(0, Math.min(1, ((float) Math.hypot(dx, dy) - 1.5f) / 8));
+    }
+
+    /** Has it made before it is needed. */
+    void prepare(Form f, float x, float y, float wide, float along, int turn, int level, int how, boolean openFront, boolean openRear) {
+        made(key(f, x, y, along, turn, level, how, openFront, openRear, far(x, y, wide, along)), f, wide, along);
     }
 
     /**
-     * Where something came from. Only for what is proved to move, and not for persons. Nothing until its picture is ready.
+     * Draws it at this place on the road, in metres, as big as it is.
      *
-     * @param speed in metres a second
+     * @param tone     1 as it is, 0 like the road
+     * @param strength 1 as it is, 0 not to be seen
      */
-    void trail(Pen p, Figure f, float x, float y, int turn, Figure.Look look, float speed) {
-        int step = Math.round(Math.min(TRAIL_MOST, speed * TRAIL_SECONDS) / TRAIL_MOST * TURNS) - 1;
-        if (step < 0) return;
-        int color = look == Figure.Look.DANGER ? 2 : look == Figure.Look.WARNING ? 1 : 0;
-        int at = (f.ordinal() * (LOOKS.length + TRAILS) + LOOKS.length + color) * TURNS + step;
-        Made m = sets[0].all[at];
+    void vehicle(Pen p, Form f, float x, float y, float wide, float along, int turn, int level, int how, boolean openFront, boolean openRear,
+            float tone, float strength) {
+        if (strength <= 0.004f) return;
+        long key = key(f, x, y, along, turn, level, how, openFront, openRear, far(x, y, wide, along));
+        Made m = made(key, f, wide, along);
+        if (m == null || m.picture == null) m = nearest(key);
+        float more = bigger(stage, f, y, wide);
+        float w = wide * more;
+        float l = along * Math.min(more, BIGGER);
+        boolean across = turn == 90 || turn == 270;
+        float halfX = (across ? l : w) / 2;
+        float halfY = (across ? w : l) / 2;
+        float high = how == EXPECTED ? 0 : f.high;
         if (m == null) {
-            if (paused) return;
-            Made n = m = add(at);
-            float metre = sets[0].metre;
-            int light = look.alert() ? look.color : sets[0].coat.light;
-            // Behind a narrow one a wide trail would look like a beam of light.
-            float strength = look.alert() ? 0.55f : f.narrow() ? 0.24f : 0.34f;
-            float scale = f.scale(metre, look);
-            float half = f.outline.bounds()[2] * (f.narrow() ? 0.5f : 0.84f) * metre / Figure.METRE;
-            float from = f.outline.bounds()[3] * 0.6f * scale;
-            float to = from + (step + 1) * TRAIL_MOST / TURNS * metre;
-            worker.execute(() -> make(n, new float[]{-half - 1, from - 1, half + 1, to + 1}, q -> q.area(
-                    new float[]{-half, from, half, from, half * 0.45f, to, -half * 0.45f, to},
-                    Fade.line(0, from, 0, to, new int[]{light & 0xFFFFFF, Coat.part(light, strength), light & 0xFFFFFF}, 0, 0.15f, 1), 0)));
+            plain(p, f, x, y, halfX, halfY, level, how, tone, strength);
+            return;
         }
         m.used = frame;
-        if (m.picture == null) return;
-        p.push(Math.round(x), Math.round(y), 1, turn);
-        p.picture(m.picture, m.left, m.top, 1, sets[0].coat.ground, 1);
-        p.pop();
+        feet(stage.eye, x, y, halfX, halfY, high, to);
+        float[] a = m.feet;
+        // The one picture of a plane that puts these three points where they belong.
+        float ux = a[2] - a[0];
+        float uy = a[3] - a[1];
+        float vx = a[4] - a[0];
+        float vy = a[5] - a[1];
+        float d = (ux * vy - vx * uy) * m.sharp;
+        float tx = to[2] - to[0];
+        float ty = to[3] - to[1];
+        float sx = to[4] - to[0];
+        float sy = to[5] - to[1];
+        pull[0] = (tx * vy - sx * uy) / d;
+        pull[1] = (ty * vy - sy * uy) / d;
+        pull[2] = (sx * ux - tx * vx) / d;
+        pull[3] = (sy * ux - ty * vx) / d;
+        float left = (m.left - a[0]) * m.sharp;
+        float top = (m.top - a[1]) * m.sharp;
+        pull[4] = to[0] + pull[0] * left + pull[2] * top;
+        pull[5] = to[1] + pull[1] * left + pull[3] * top;
+        p.pulled(m.picture, pull, tone, look.road, strength);
+    }
+
+    private static void feet(Eye e, float x, float y, float halfX, float halfY, float high, float[] to) {
+        to[0] = e.x(x - halfX, y - halfY, 0);
+        to[1] = to[3] = e.y(y - halfY, 0);
+        to[2] = e.x(x + halfX, y - halfY, 0);
+        to[4] = e.x(x, y + halfY, high);
+        to[5] = e.y(y + halfY, high);
+    }
+
+    private Made nearest(long key) {
+        Made best = null;
+        int least = FAR_STEPS + 1;
+        for (int i = 0; i < count; i++) {
+            Made m = all[i];
+            if (m.picture == null || m.key >> PLACE_BITS != key >> PLACE_BITS) continue;
+            int far = Math.abs((int) (m.key >> 8 & 255) - (int) (key >> 8 & 255)) + Math.abs((int) (m.key & 255) - (int) (key & 255));
+            if (far >= least) continue;
+            least = far;
+            best = m;
+        }
+        return best;
+    }
+
+    /** @return the picture of this step, which may still be made; null while there is no memory */
+    private Made made(long key, Form f, float wide, float along) {
+        Made known = of(key);
+        if (known != null) {
+            known.used = frame;
+            return known;
+        }
+        if (paused) return null;
+        Made m = add(key);
+        if (m == null) return null;
+        float x = (int) (key >> 8 & 255) - STEPS;
+        float y = ((int) (key & 255) - STEPS) * 2;
+        long k = key >> PLACE_BITS;
+        float l = f == Form.LONG ? 5 + 3 * (k & 15) : f.along;
+        float far = (k >> 4 & 3) / 3f;
+        boolean openFront = (k >> 7 & 1) > 0;
+        boolean openRear = (k >> 6 & 1) > 0;
+        int turn = (int) (k >> 8 & 3) * 90;
+        int level = (int) (k >> 10 & 3);
+        int how = (int) (k >> 12 & 3);
+        Palette look = this.look;
+        Stage s = stage;
+        float sharp = this.sharp;
+        worker.execute(() -> {
+            // Ordered before the memory was missing, and forgotten since.
+            if (paused || m.set != set) return;
+            float more = bigger(s, f, y, f.wide);
+            float w = f.wide * more;
+            float h = l * Math.min(more, BIGGER);
+            boolean across = turn == 90 || turn == 270;
+            float halfX = (across ? h : w) / 2;
+            float halfY = (across ? w : h) / 2;
+            float high = how == EXPECTED ? 0 : f.high;
+            Eye e = s.eye;
+            feet(e, x, y, halfX, halfY, high, m.feet);
+            // All its corners are between these; far ones are nearer to each other.
+            float room = (ROOM + (f == Form.TWO ? 0.2f * e.metre(y) : 0)) * Math.max(0.6f, s.size);
+            float top = e.y(y + halfY, high) - room;
+            float bottom = e.y(y - halfY, 0) + room;
+            float left = Math.min(e.x(x - halfX, y - halfY, high), e.x(x - halfX, y + halfY, 0)) - room;
+            float right = Math.max(e.x(x + halfX, y - halfY, high), e.x(x + halfX, y + halfY, 0)) + room;
+            draw(m, left, top, right, bottom, sharp, p -> {
+                Bodies b = new Bodies(p, e, look, s.size);
+                if (how == EXPECTED) b.expected(x, y, 2 * halfX, 2 * halfY, f == Form.TWO ? 0.75f * DASH : DASH);
+                else if (how == LOST) b.lost(f, x, y, w, h, turn, f == Form.TWO ? 0.75f * DASH : DASH);
+                else b.vehicle(f, x, y, w, h, turn, level, far, openFront, openRear);
+            });
+            // Without memory it stays the plain form until the next try, see time().
+            if (m.picture == null) return;
+            finished.add(m);
+            ready.run();
+        });
+        return m;
+    }
+
+    /** Its rear and its top in one colour each, for the moment until a picture is ready. */
+    private void plain(Pen p, Form f, float x, float y, float halfX, float halfY, int level, int how, float tone, float strength) {
+        Eye e = stage.eye;
+        int body = level == 0 ? look.bright : Palette.alert(level == 2 ? com.hadesvault.radar.core.feature.AlertLevel.DANGER
+                : com.hadesvault.radar.core.feature.AlertLevel.WARNING)[1];
+        body = Palette.mix(look.road, body, how == SEEN ? tone : 0.3f);
+        float in = 0.86f * halfX;
+        quad(e.x(x - halfX, y - halfY, 0), e.y(y - halfY, 0), e.x(x + halfX, y - halfY, 0), e.x(x + in, y + halfY, f.high), e.y(y + halfY, f.high),
+                e.x(x - in, y + halfY, f.high));
+        if (level > 0) p.area(corners, Palette.INK, 5 * stage.size);
+        p.area(corners, Palette.part(Palette.dull(body, 0.8f), strength), 0);
+        quad(e.x(x - in, y - halfY, f.high), e.y(y - halfY, f.high), e.x(x + in, y - halfY, f.high), e.x(x + in, y + halfY, f.high),
+                e.y(y + halfY, f.high), e.x(x - in, y + halfY, f.high));
+        p.area(corners, Palette.part(body, strength), 0);
+    }
+
+    private void quad(float l0, float y0, float r0, float r1, float y1, float l1) {
+        corners[0] = l0;
+        corners[1] = corners[3] = y0;
+        corners[2] = r0;
+        corners[4] = r1;
+        corners[5] = corners[7] = y1;
+        corners[6] = l1;
     }
 }
