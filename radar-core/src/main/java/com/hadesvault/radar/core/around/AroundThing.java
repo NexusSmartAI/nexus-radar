@@ -30,6 +30,8 @@ public final class AroundThing {
     public float heading;
     /** How fast it moves over the ground, in metres a second; NaN when nothing proves that it moves. */
     public float speed = Float.NaN;
+    /** How fast it moves against the own car, in metres a second to the right and ahead, as its place goes on until the next look. */
+    public float vx, vy;
     /** It drives across the own way while the own car stands; {@link #heading} says to which side. */
     public boolean across;
     public Lane lane;

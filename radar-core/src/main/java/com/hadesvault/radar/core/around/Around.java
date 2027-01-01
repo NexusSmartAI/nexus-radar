@@ -741,6 +741,8 @@ public final class Around implements Places {
         t.aside = (float) (at[0] - LaneRule.bend(at[1] - cameras.axle, own.speed(now), own.turning(now)));
         t.across = b.across;
         t.calm = b.held;
+        t.vx = (float) b.vx;
+        t.vy = (float) (b.vy - (b.ground ? own.speed(now) : 0));
         t.wide = b.wide();
         t.along = b.along();
         System.arraycopy(b.marks, 0, t.marks, 0, t.marks.length);
