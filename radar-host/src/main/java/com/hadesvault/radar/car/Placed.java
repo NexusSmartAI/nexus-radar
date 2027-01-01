@@ -504,6 +504,7 @@ final class Placed extends Things {
             }
             if (Math.abs(t.offX) + Math.abs(t.offY) < NOTHING && Math.abs(t.offVx) + Math.abs(t.offVy) < STILL) t.offX = t.offY = t.offVx = t.offVy = 0;
             else moving = true;
+            around(t);
         }
         t.wasX = t.toX;
         t.wasY = t.toY;
@@ -511,6 +512,23 @@ final class Placed extends Things {
         t.seatY = t.nowY;
         t.x = t.toX + t.offX;
         t.y = t.toY + t.offY;
+    }
+
+    /** On its way a figure goes around the own car, never over it: until it is past the corner it stays on the side where it was. */
+    private static void around(Thing t) {
+        float w = Stage.CAR_WIDE + t.halfW;
+        float l = END + t.halfL;
+        if (Math.abs(t.toX + t.offX) >= w || Math.abs(t.toY + t.offY) >= l) return;
+        boolean beside = w - Math.abs(t.x) < l - Math.abs(t.y);
+        // To the other side of the car there is no such way.
+        if (beside ? Math.abs(t.toY) < l && t.toX * t.x <= 0 : Math.abs(t.toX) < w && t.toY * t.y <= 0) return;
+        if (beside) {
+            t.offX = Math.copySign(w, t.x) - t.toX;
+            t.offVx = 0;
+        } else {
+            t.offY = Math.copySign(l, t.y) - t.toY;
+            t.offVy = 0;
+        }
     }
 
     /** The part of a step that its seat does not explain. */

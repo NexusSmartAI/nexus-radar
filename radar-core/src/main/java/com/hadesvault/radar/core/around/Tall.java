@@ -36,7 +36,7 @@ final class Tall {
         switch (place) {
             case FRONT: return bus(d, 0.68, -22, 34);
             case REAR: return bus(d, 1.2, -16, 42);
-            case LEFT: case RIGHT: return bus(d, SIDE_LENS, SIDE_FROM, SIDE_TO);
+            case LEFT: case RIGHT: return bus(d, SIDE_LENS, SIDE_FROM, SIDE_TO) || goesOver(d) && wide(d, SIDE_LENS, SIDE_FROM, SIDE_TO) >= WIDE;
             default: return false;
         }
     }
@@ -45,8 +45,17 @@ final class Tall {
     private static boolean bus(Detection d, double lens, double from, double to) {
         double low = from + d.bottom * (to - from);
         if (low < FROM || d.top * (to - from) <= CUT) return false;
-        double wide = lens * (d.right - d.left) * Math.toRadians(ACROSS) / Math.tan(Math.toRadians(low));
-        return high(d, lens, from, to) >= HIGH && wide >= WIDE;
+        return high(d, lens, from, to) >= HIGH && wide(d, lens, from, to) >= WIDE;
+    }
+
+    /** It is cut off by the upper edge of a side view, and what is seen of it is already higher than a car. */
+    private static boolean goesOver(Detection d) {
+        return SIDE_FROM + d.bottom * (SIDE_TO - SIDE_FROM) >= FROM && d.top * (SIDE_TO - SIDE_FROM) <= CUT
+                && high(d, SIDE_LENS, SIDE_FROM, SIDE_TO) >= HANGS;
+    }
+
+    private static double wide(Detection d, double lens, double from, double to) {
+        return lens * (d.right - d.left) * Math.toRadians(ACROSS) / Math.tan(Math.toRadians(from + d.bottom * (to - from)));
     }
 
     /** Above the road, when its lower edge stands on the road. */
@@ -66,7 +75,6 @@ final class Tall {
     static double nearest(Place place, Detection d, Kind k, double low, double height) {
         if (place != Place.LEFT && place != Place.RIGHT || k.group != Kind.Group.VEHICLE || k == Kind.THREE_WHEELER
                 || k == Kind.VEHICLE_OR_CYCLE) return Double.NaN;
-        if (low < FROM || SIDE_FROM + d.bottom * (SIDE_TO - SIDE_FROM) < FROM || d.top * (SIDE_TO - SIDE_FROM) > CUT) return Double.NaN;
-        return high(d, SIDE_LENS, SIDE_FROM, SIDE_TO) < HANGS ? Double.NaN : (height - SKIRT) / Math.tan(Math.toRadians(low));
+        return low < FROM || !goesOver(d) ? Double.NaN : (height - SKIRT) / Math.tan(Math.toRadians(low));
     }
 }

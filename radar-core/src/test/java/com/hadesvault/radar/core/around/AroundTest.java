@@ -299,6 +299,21 @@ public class AroundTest {
         assertFalse(Tall.nearest(Place.FRONT, PostProcessTest.d(0, 0.9f, tail[0], tail[1], tail[2], tail[3]), Kind.BUS, 20, 0.7) > 0);
     }
 
+    /** What the strip cuts off above is at least as high as what is seen of it, so it proves a bus too. Never a car right beside us. */
+    @Test
+    public void whatGoesOnOverASideViewAndIsHigherThanACarIsABus() {
+        assertTrue(tall(Place.LEFT, Kind.VEHICLE, 0.27f, 0, 0.88f, 0.73f));
+        assertTrue(tall(Place.RIGHT, Kind.VEHICLE, 0.17f, 0, 0.97f, 0.76f));
+        assertFalse("a car that fills the view", tall(Place.LEFT, Kind.VEHICLE, 0.1f, 0, 0.9f, 0.95f));
+        assertFalse("too narrow", tall(Place.LEFT, Kind.VEHICLE, 0.5f, 0, 0.6f, 0.73f));
+        assertFalse(tall(Place.LEFT, Kind.THREE_WHEELER, 0.27f, 0, 0.88f, 0.73f));
+        assertFalse("only beside the car", tall(Place.REAR, Kind.VEHICLE, 0.27f, 0, 0.88f, 0.73f));
+    }
+
+    private static boolean tall(Place p, Kind k, float left, float top, float right, float bottom) {
+        return Tall.bus(p, PostProcessTest.d(0, 0.9f, left, top, right, bottom), k);
+    }
+
     /** What the alerts get to know about this box after three looks. */
     private Track measured(Place p, Kind k, float[] box) {
         around.clear();
