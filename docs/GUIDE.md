@@ -106,7 +106,7 @@ Vehicle and Animal warn just like an exact name. A plain word is no fault: more 
 
 **Boxes, names and symbols.** Each person, vehicle or animal that Radar finds has **one** mark. Which one depends on the place:
 
-- In the car from above it is a figure seen from above. In a very small window it is a small symbol instead, in calm blue-grey.
+- In the car from above it is a grey body on the road for a vehicle, and a round sign above its place for a person or an animal.
 - On the large live picture it is a box with the name above it.
 - On the small camera pictures it is a box with a symbol: walking person, bicycle, motorcycle, car, bus, lorry, dog, cat, cow or horse. The plain words have symbols of their own.
   The symbol stands on the thing, or beside it when it is small.
@@ -165,45 +165,45 @@ Radar does not stitch single cameras into a top view, does not show distances in
 
 ## The car from above
 
-The normal display of panel, widget and floating window: your car in the middle, front up, and blue light for each side that is watched, with an arc at its end. While you reverse the drawing gives most of its room to what is behind the car.
+The normal display of panel, widget and floating window: the road as if you looked at it from behind and above your car. Yours is the white one, and everything around it is grey. Words stand at the right side, in a small window below. While you reverse, most of the room is for what is behind the car.
 
 | You see | It means |
 |---|---|
-| blue light and a blue arc | Radar has just looked there. It does **not** mean that nothing is there |
-| an arc that gets shorter | the last look there was more than a second ago; without an arc it was more than 3 seconds ago |
-| an arc of dots | only a part of this side is watched |
-| dark with hatching, grey dashes, a crossed-out camera and "Not watched" | Radar does not look there now. **Cameras** says why |
-| a figure: person, two-wheeler, car, bus, lorry, animal, box | something was recognised, which is experimental. One figure for each thing |
-| a smooth form without windows | a vehicle, and Radar is not sure which kind |
-| a question mark between two waves | something moved there, and Radar does not know what |
-| amber or red light, and the same colour around a figure | "Careful" or "Danger" at this side, because of that figure; the plate below says it in words |
+| a blue line on the road at a side of your car | Radar has just looked there. It does **not** mean that nothing is there |
+| a blue line that gets paler | the last look there was more than a second ago; without blue it was more than 3 seconds ago |
+| a blue line in pieces | only a part of this side is watched |
+| stripes on the road, grey dots, and "Not watched" beside a crossed-out camera | Radar does not look there now. **Cameras** says why |
+| a grey body | a vehicle, in one of four sizes: two-wheeler, three-wheeler, car or van, and bus or lorry. Radar is often not sure of the exact kind |
+| a round sign with a person or a paw, above a ring on the road | a person or an animal. The ring is the place |
+| a star with many points above a ring | an object on the road |
+| a question mark on a round sign | something moved there, and Radar does not know what |
+| amber or red: the line at a side of your car swells, and one thing has the same colour | "Careful" or "Danger" at this side, because of that thing. The plate says the same in words, and its arrow points to the side |
 | a crossed-out camera | Radar has no pictures at all |
 
-**With the picture of a 360 recorder** the drawing also shows the road, seen from above:
+**With the picture of a 360 recorder** the things stand in their lanes:
 
 | You see | It means |
 |---|---|
-| dashed lines ahead of your car | the lines of your lane, only while Radar surely sees both |
-| a brighter figure | in your lane. Darker figures beside it are in other lanes or beside the road |
-| a figure on a wide pale patch | Radar is not sure whether it is in your lane. Take it as if it were |
-| a vehicle with its front towards you | it comes towards you. It is drawn only while your car stands, because on recorded drives this was wrong too often while it drove. Many oncoming vehicles are not turned, so a figure that is not turned says nothing. While your car drives, a vehicle that may come towards you is a plain form without a front. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
-| a pale figure on a pale patch | its place is only rough |
-| a figure across the road | it was seen to cross while your car stood. Most crossing vehicles are still drawn lengthwise |
-| a dashed outline | no camera sees it now, but it is expected there |
-| a short trail | it was seen to move |
-| dark behind a bus or lorry | Radar cannot see there |
-| "+2" in a corner | two more were recognised at this side |
+| the dashes beside your car get clearer | Radar surely sees both lines of your lane |
+| a brighter body | in your lane. Those in other lanes or beside the road, and those far away, are a little darker |
+| a body on a wide pale patch | Radar is not sure whether it is in your lane. Take it as if it were |
+| a vehicle with white lamps towards you | it comes towards you. It is drawn only while your car stands, because on recorded drives this was wrong too often while it drove. Many oncoming vehicles are not recognised as such, so dark lamps say nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
+| a pale body or sign on a pale patch | its place is only rough |
+| a body across the road | it was seen to cross while your car stood. Most crossing vehicles are still drawn lengthwise |
+| a dashed outline | no camera sees it now, but it is expected there. On a side that is not watched a dark body stands in it |
+| a long vehicle whose end fades away | Radar has not seen that end, so nobody knows how long it is |
+| "+2" | two more were recognised at this side |
 
-Close to your car the figures stand where they are; farther away the road is pressed together, so that 20 m have room. Vehicles are sometimes drawn in a wrong lane or not at all.
+Close to your car everything stands where it is; at the end of the road the distance is pressed together, so that 20 m have room. Two vehicles that would lie on each other are pushed apart a little. Vehicles are sometimes drawn in a wrong lane or not at all.
 
-**The places are rough.** Radar guesses them from the picture; they are no distances. Without a 360 recorder the places are rougher still, so all figures are pale.
+**The places are rough.** Radar guesses them from the picture; they are no distances. Without a 360 recorder the places are rougher still, so everything is pale.
 
 **Settings**, **Display** changes panel, widget and floating window to the camera pictures. On **Live**, tap **Show car** to see the car, and **Show pictures** to go back.
 
 ## Widget, floating window and panel
 
 - **Widget:** add "Radar status" on any home screen that supports Android widgets. It shows the state, the last alert, Start or Stop and, when it is
-  large enough, a small car from above or picture, and the symbol of the last alert.
+  large enough, the small car on its road or a picture, and the symbol of the last alert.
 - **Floating window:** for launchers without widgets. Switch it on in Settings; Android asks for its permission.
 - **Start with the car** (Settings) also allows the launchers that you approved to start Radar. Radar first asks you whether you have tested the reversing camera. After you add
   a camera, test it again. On Android 11 and later you must tap a notification.

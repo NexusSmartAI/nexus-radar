@@ -21,18 +21,18 @@ NexusRadar is a free, open source app for Android car players that looks at the 
 which people, vehicles and animals it has noticed around you.
 
 <p align="center">
-  <img src="docs/pictures/car-view.png" alt="The Live page: your car from above in the middle of a queue, with cars ahead, a bus on the left, vehicles on the right, motorcycles between the lanes and a person beside the road. Around it are four blue arcs; the right one is shorter, because the last look there is longer ago. A dashed outline stands where a vehicle is expected. Below: Radar can miss things. Always look yourself" />
-  <br /><sub><b>The road from above</b>, while your car waits in traffic. All of it is an example: nothing here was seen by a real camera. Drawn on a PC
+  <img src="docs/pictures/car-view.png" alt="The Live page: the road from behind and above, with your white car in the middle of a queue. Grey cars stand ahead and behind, a bus on the left, cars on the right, motorcycles between the lanes, and a person beside the road is a round sign. Around your car lie four blue lines; the right one is paler, because the last look there is longer ago. A dashed outline stands where a vehicle is expected. At the right side: Radar can miss things. Always look yourself" />
+  <br /><sub><b>Your car on the road</b>, while it waits in traffic. All of it is an example: nothing here was seen by a real camera. Drawn on a PC
   with the drawing code, words and colours of the app.</sub>
 </p>
 
 | In the picture | It means |
 |---|---|
-| bright band, bright figure | your own lane, and what is in it |
-| paler figure | in another lane or beside the road |
-| **?** on a pale patch | Radar is not sure of the lane. Take it as if it were yours |
-| white arrow | it comes towards you. Only while your own car stands, and most oncoming vehicles get none |
-| plain block with one window | a vehicle, and Radar is not sure which kind |
+| grey body | a vehicle: two-wheeler, three-wheeler, car or van, bus or lorry. In your own lane it is a little brighter |
+| round sign above a ring | a person or an animal. The ring is the place |
+| wide pale patch | Radar is not sure of the lane. Take it as if it were yours |
+| white lamps | it comes towards you. Only while your own car stands, and most oncoming vehicles do not get them |
+| blue line around your car | Radar has just looked at this side. It does **not** mean that nothing is there |
 
 **The lanes are off at first.** They are right only in a car whose cameras sit like those of the one car that was measured, and Radar cannot find that out by itself. If yours do, say so under **Settings**, **Lanes and places in metres**.
 Without them each thing is drawn at its side of your car, only roughly near or far.
@@ -65,7 +65,7 @@ No person judged these: the reference came from the same detection model and our
 
 ## What it does
 
-- **Shows the road from above** with one figure for each thing, also when two cameras see it. It shows your lane and one strip on each side, and farther away only what has an alert. The places are guessed from the picture; they are no distances. The lanes need the recorder that Radar knows and
+- **Shows the road around your car**, seen from behind and above, with one figure for each thing, also when two cameras see it. It shows your lane and one strip on each side, and farther away only what has an alert. The places are guessed from the picture; they are no distances. The lanes need the recorder that Radar knows and
   your word that the cameras sit as in the measured car. Else Radar shows only the side and a rough near or far.
 - **Says what it does not know.** A side that is not watched is hatched and says so. A thing of an unsure kind is a Vehicle, an Animal or an Object.
 - **Shows the camera pictures**, one large or all side by side, with a box and a name for each thing.
@@ -81,11 +81,11 @@ Each hint works only at certain speeds: [table of all features](docs/GUIDE.md#fe
 <table align="center">
   <tr>
     <td align="center" width="50%">
-      <img src="docs/pictures/car-reversing.png" alt="The same page while reversing: a red cone behind the car with a person in it, and the words Danger: Person, rear. Parked vehicles left and right" />
+      <img src="docs/pictures/car-reversing.png" alt="The same page while reversing: most of the road is behind the car. The line behind it swells red towards the red sign of a person, and a red plate says Danger, Person, rear. Vehicles stand left and right" />
       <br /><sub>Reversing: a person behind the car</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/pictures/car-alert.png" alt="The same page with an amber cone in front, the words Careful: Person, front, and a hatched right side that says Not watched" />
+      <img src="docs/pictures/car-alert.png" alt="The same page with an amber line in front of the car, an amber sign of a person, the plate Careful, Person, front, and stripes on the right side that is not watched" />
       <br /><sub>A hint in front, and a side that is not watched</sub>
     </td>
   </tr>

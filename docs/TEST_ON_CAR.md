@@ -87,7 +87,7 @@ The model is a general one, so notes about what it misses are the most useful re
 3. Look at what else is there: parked cars, motorcycles, three-wheelers, dogs, cattle. Note the name for each. Which exact names are wrong ("Vehicle" and "Animal" are right for all of them), which come where nothing is?
    Put a box or a cone 2 m behind the standing car: does "Object" come?
 4. The same at dusk and at night.
-5. Car from above: can you tell person, two-wheeler, car, bus, lorry and animal apart from your seat, by day and at night, also in the launcher card and in the floating window?
+5. Car from above: can you tell person, animal, two-wheeler, three-wheeler, car and bus or lorry apart from your seat, by day and at night, also in the launcher card and in the floating window?
 6. With all cameras on: does a side say "not watched"? Tap it to read why, and note with how many cameras it comes and with how many it goes away.
 7. Start Radar while the factory app holds the cameras, switch the ignition off after a minute and start again: "Detection is off" must **not** come.
 8. Does one side change between "not watched" and watched again and again while you drive? Note which one, and save the report: `unwatched_s`, `gap_ms`, `answer_ms` and `grey_gap_ms` in it tell why.
@@ -104,13 +104,13 @@ The model is a general one, so notes about what it misses are the most useful re
 ## 8. Widget, window, panel
 In all of them: can you read every text from your seat? Note a text that is cut off.
 The car from above, in the launcher and on **Live**:
-- Cover or unplug one camera: its view must go dark and hatched, with "Not watched", within about two seconds, also while the others glow.
+- Cover or unplug one camera: its side must get stripes, with "Not watched", within about two seconds, also while the others are blue.
 - A helper stands at the front corner on the left, then at each other corner. Is the figure drawn on the right side of the car, and nearer when the helper comes nearer? The places are rough; left and right, or front and rear, must
   not be swapped. If they are, look at the picture of that camera in its set-up.
 - With a 360 recorder, standing: a helper stands 1 m, 3 m and 8 m before the car, then 1 m beside each door. Is the figure at the right place, and does it stay **one** figure when two cameras see the helper?
-- Does the player stay as quick as with Radar stopped? Compare also with **Settings**, **Display**, "Camera pictures".
-- Nothing near the car: all views must have the same calm blue, and nothing may be amber or red.
-- Stop Radar: no view may be lit any more.
+- Do the vehicles glide, or do they jump? Does anything blink? Does the player stay as quick as with Radar stopped? Compare also with **Settings**, **Display**, "Camera pictures".
+- Nothing near the car: all four parts around the car must have the same calm blue, and nothing may be amber or red.
+- Stop Radar: no part may be blue any more.
 
 1. Add the widget "Radar status", small and large. Start and stop with it. The picture shows its time.
 2. Floating window: drag it, tap it, hide it.
@@ -126,8 +126,8 @@ The car from above, in the launcher and on **Live**:
 1. Is the speed state sensible under open sky, and unknown in a tunnel or garage? While driving, the camera set-up must not open.
 2. Switch **Leaving the lane** on under **Features**. On a road with clear lines over 60 km/h: does "Leaving the lane" change from waiting to working? Count right and false warnings, and warnings with the turn signal on.
    Let a passenger watch the large front picture: do the thin lines lie on the paint? Look at `road_ms` in the numbers.
-   With a 360 recorder a passenger looks at the car from above, never the driver. The bright band is there only when **Settings**, **Lanes and places in metres** is on, and that is right only in the measured car. Count for ten minutes: vehicles of other lanes in the bright band, vehicles really ahead of you beside it, one vehicle drawn twice, the vehicle that follows you at a wrong distance, any arrow while you drive (there must be none), wrong arrows while you stand. Is the band clearly brighter than the rest in the sun and at night? Is the "?" understood without the guide?
-   **Settings**, **Side of the road**: in NexusDrive it says the side by itself once the map has found the country, also while Radar is stopped. Set it to "Not known" in the separate app: no arrow may come.
+   With a 360 recorder a passenger looks at the car from above, never the driver. Lanes are right only when **Settings**, **Lanes and places in metres** is on, in the measured car. Count for ten minutes: vehicles of other lanes in your lane, vehicles really ahead of you beside it, one vehicle drawn twice, the vehicle that follows you at a wrong distance, any vehicle that shows white lamps while you drive (there must be none), wrong ones while you stand. Can you tell lanes, bodies and signs apart in the sun and at night?
+   **Settings**, **Side of the road**: in NexusDrive it says the side by itself once the map has found the country, also while Radar is stopped. Set it to "Not known" in the separate app: no vehicle may show white lamps.
 3. After 30 and 60 minutes: is the player still quick? Is it hot? Does Radar still run?
 4. Switch the ignition off and on, also after a short stop: what does Radar do?
 
