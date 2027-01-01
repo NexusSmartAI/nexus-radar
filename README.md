@@ -42,7 +42,7 @@ Without them each thing is drawn at its side of your car, only roughly near or f
 
 ## State
 
-**Experimental. Do not rely on it.** This page describes version 0.5.1.
+**Experimental. Do not rely on it.** This page describes version 0.5.2.
 
 - **One car.** Versions before 0.5.0 were tried in one car, on one player with Android 9, on several days. What is new from 0.5.0 on (the lanes, the set-up of other recorders and
   much of the detection) was tested on a PC only, with recordings of that car.
@@ -65,7 +65,7 @@ No person judged these: the reference came from the same detection model and our
 
 ## What it does
 
-- **Shows the road from above** with one figure for each thing, also when two cameras see it. The places are guessed from the picture; they are no distances. The lanes need the recorder that Radar knows and
+- **Shows the road from above** with one figure for each thing, also when two cameras see it. It shows your lane and one strip on each side, and farther away only what has an alert. The places are guessed from the picture; they are no distances. The lanes need the recorder that Radar knows and
   your word that the cameras sit as in the measured car. Else Radar shows only the side and a rough near or far.
 - **Says what it does not know.** A side that is not watched is hatched and says so. A thing of an unsure kind is a Vehicle, an Animal or an Object.
 - **Shows the camera pictures**, one large or all side by side, with a box and a name for each thing.
@@ -141,7 +141,7 @@ left out for long. Elsewhere a slow player leaves out the sides that matter leas
 
 Only while parked.
 
-1. Look on the [releases page](https://github.com/NexusSmartAI/nexus-radar/releases) for version 0.5.1 (about 30 MB). If only older ones are there, [build it yourself](#build): this page does not describe them.
+1. Look on the [releases page](https://github.com/NexusSmartAI/nexus-radar/releases) for version 0.5.2 (about 30 MB). If only older ones are there, [build it yourself](#build): this page does not describe them.
    Copy the APK to a USB stick.
 2. Open it with the file manager of the player, and allow that app to install others if Android asks.
 3. Play Protect may warn, because the app does not come from the Play Store. Go on only if the file is from the page above and you trust it.

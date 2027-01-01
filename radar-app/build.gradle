@@ -14,8 +14,8 @@ android {
     defaultConfig {
         applicationId "com.hadesvault.radar"
         targetSdk 35
-        versionCode 8
-        versionName "0.5.1"
+        versionCode 9
+        versionName "0.5.2"
         resourceConfigurations += ["en"]
         ndk {
             // Car players. Other processors would only make the app bigger.
