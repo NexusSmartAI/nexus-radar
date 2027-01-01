@@ -33,6 +33,8 @@ final class Twins {
     private static final double INSIDE = 0.6;
     /** A rider stands on his machine: so much common width, and so little air between them. */
     private static final double ON_TOP = 0.7, AIR = 0.1;
+    /** Two boxes of one two-wheeler lie so well over each other, and a rider sits so near to its middle, as a share of the wider box. */
+    private static final double ONE_MACHINE = 0.9, MIDDLE = 0.25;
     /** A long shape explains more by chance, so it must fit so much better. */
     private static final double RARE = 3;
     /** Degrees: an end is where the side of a box is, and two ends are seen in different directions. */
@@ -149,12 +151,22 @@ final class Twins {
         // Of two boxes around one person the detector keeps only the better one, so two that are left are two people side by side.
         boolean rider = small && small(t.kind) && !persons && wide >= ON_TOP * Math.min(s.boxRight - s.boxLeft, t.boxRight - t.boxLeft)
                 && high > -AIR * Math.min(s.boxBottom - s.boxTop, t.boxBottom - t.boxTop);
-        if (small == small(t.kind) && !persons && (inside || rider)) {
+        if (small == small(t.kind) && !persons && (inside || rider) && !beside(s, t, wide)) {
             together[i] = ms;
         } else {
             apart[i] = ms;
             votes[i] = 0;
         }
+    }
+
+    /** Two machines next to each other, or somebody who stands at one, also when their boxes share much. */
+    private static boolean beside(Spot s, Spot t, double common) {
+        double a = s.boxRight - s.boxLeft;
+        double b = t.boxRight - t.boxLeft;
+        if (s.kind.group == Kind.Group.CYCLE && t.kind.group == Kind.Group.CYCLE) return common < ONE_MACHINE * Math.min(a, b);
+        if (kept(s.kind) == kept(t.kind)) return false;
+        boolean animal = s.kind.group == Kind.Group.ANIMAL || t.kind.group == Kind.Group.ANIMAL;
+        return animal || Math.abs(s.boxLeft + s.boxRight - t.boxLeft - t.boxRight) / 2 > MIDDLE * Math.max(a, b);
     }
 
     /** From now on that number is a part of this one: what was known to be beside it is still beside it. */
@@ -175,6 +187,10 @@ final class Twins {
     /** A box around two things is common, so having been two counts more than being one after it. */
     private boolean apart(int i, long ms) {
         return i >= 0 && ms - apart[i] < APART_MS;
+    }
+
+    boolean areApart(int a, int b, long ms) {
+        return apart(pair(a, b), ms);
     }
 
     /** What is beside a rider is beside his machine too, although they are two records. */

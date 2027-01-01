@@ -458,7 +458,8 @@ public final class Around implements Places {
         Body young = first ? a : b;
         if (young.hits > 1 || Twins.small(young.kind) || Twins.small(young.spots[young.view].kind)) return;
         young.twin = (first ? b : a).id;
-        young.twinMs = ms;
+        // Once in its life: a doubt that comes back does not begin the time again.
+        if (young.twinMs == Spot.NEVER) young.twinMs = ms;
     }
 
     /** The number of the older one stays, and the place of the surer one. */
@@ -563,6 +564,11 @@ public final class Around implements Places {
                 if (i == count) i = k;
             }
         }
+    }
+
+    /** Two records that a look has found as two. */
+    boolean apart(int a, int b, long ms) {
+        return twins.areApart(a, b, ms);
     }
 
     private static Track find(Tracker tracker, int id) {
