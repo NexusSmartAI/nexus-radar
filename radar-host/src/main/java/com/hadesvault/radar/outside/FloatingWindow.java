@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import com.hadesvault.radar.RadarHost;
+import com.hadesvault.radar.car.Pace;
 import com.hadesvault.radar.core.Base;
 import com.hadesvault.radar.core.Radar;
 import com.hadesvault.radar.core.RadarSettings;
@@ -41,7 +42,8 @@ import java.util.function.Supplier;
  * it does not cover the factory reversing view. Main thread.
  */
 final class FloatingWindow {
-    private static final long FRAME_MS = 125;
+    /** It stands over a map that needs the processor too. */
+    private static final long CAMERAS_MS = 125, CAR_MS = 66;
     private static final long RETRY_MS = 3000;
 
     private final Context context;
@@ -72,7 +74,7 @@ final class FloatingWindow {
         wantedX = saved.getInt("x", Integer.MAX_VALUE);
         wantedY = saved.getInt("y", Integer.MAX_VALUE);
         content = new Content(context);
-        pictures = new Pictures(FRAME_MS, SystemClock::elapsedRealtime, content::postInvalidate);
+        pictures = new Pictures(CAMERAS_MS, SystemClock::elapsedRealtime, content::postInvalidate);
         frame = new FrameLayout(context);
         frame.addView(content);
         ImageView close = new ImageView(context);
@@ -219,6 +221,7 @@ final class FloatingWindow {
 
     private final class Content extends View {
         private final Painter painter;
+        private final Pace pace = new Pace(CAR_MS);
 
         Content(Context c) {
             super(c);
@@ -229,7 +232,11 @@ final class FloatingWindow {
         @Override
         protected void onDraw(Canvas canvas) {
             if (shown == null || getWidth() == 0 || getHeight() == 0) return;
-            if (painter.draw(canvas, getWidth(), getHeight(), shown, pictures)) postInvalidateDelayed(FRAME_MS);
+            long now = SystemClock.elapsedRealtime();
+            boolean moving = painter.draw(canvas, getWidth(), getHeight(), shown, pictures);
+            long took = SystemClock.elapsedRealtime() - now;
+            pace.took(took);
+            if (moving) postInvalidateDelayed(Math.max(1, pace.next(4) - took));
         }
     }
 }

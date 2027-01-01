@@ -17,6 +17,7 @@ import android.view.Surface;
 
 import com.hadesvault.radar.KeptTheme;
 import com.hadesvault.radar.Names;
+import com.hadesvault.radar.car.Pace;
 import com.hadesvault.radar.client.IRadarPanel;
 import com.hadesvault.radar.client.IRadarPanelEvents;
 import com.hadesvault.radar.client.RadarContract;
@@ -40,14 +41,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * launcher it is not exported, and serves only the home screen of that launcher, which runs in another process.
  */
 public final class PanelService extends Service {
-    private static final long FRAME_MS = 100;
+    /** For pictures of the cameras; the car on its road is drawn faster while something moves, see {@link PanelTarget#pauseMs}. */
+    private static final long CAMERAS_MS = 100;
     private static final long CLOSE_WAIT_MS = 400;
 
     /** The panel of one app. It stays in the map until its thread has ended, so a hanging one cannot be multiplied. */
     private final class Session {
         final String app;
-        final DrawLoop loop = new DrawLoop(FRAME_MS, SystemClock::elapsedRealtime, () -> onEnded(this));
-        final Pictures pictures = new Pictures(FRAME_MS, SystemClock::elapsedRealtime, loop::dirty);
+        final DrawLoop loop = new DrawLoop(Pace.QUICK_MS, SystemClock::elapsedRealtime, () -> onEnded(this));
+        final Pictures pictures = new Pictures(CAMERAS_MS, SystemClock::elapsedRealtime, loop::dirty);
         final AtomicBoolean closing = new AtomicBoolean();
         /** The newest one; the loop may still draw an older one. */
         volatile PanelTarget target;
@@ -278,7 +280,7 @@ public final class PanelService extends Service {
             if (fresh) s = new Session(app);
             Session mine = s;
             PanelTarget[] self = new PanelTarget[1];
-            PanelTarget t = new PanelTarget(this, surface, width, height, events, s.pictures, () -> {
+            PanelTarget t = new PanelTarget(this, surface, width, height, app.equals(getPackageName()), events, s.pictures, () -> {
                 // An older surface of the same app does not matter any more.
                 if (mine.target == self[0]) mine.loop.shut();
             }, s.loop::dirty);

@@ -15,15 +15,15 @@ import com.hadesvault.radar.Watched;
 import com.hadesvault.radar.car.CarPainter;
 import com.hadesvault.radar.car.CarReading;
 import com.hadesvault.radar.car.CarState;
+import com.hadesvault.radar.car.Pace;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.host.R;
 
-/** The car from above on the live page, drawn from the state of Radar. The strip below it has the words. */
+/** The car on its road on the live page, drawn from the state of Radar. The strip below it has the words. */
 @SuppressLint("ViewConstructor")
 final class CarView extends View {
-    private static final long FRAME_MS = 50;
-
+    private final Pace pace = new Pace();
     private final CarPainter painter;
     private CarState state;
 
@@ -44,6 +44,10 @@ final class CarView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (state == null || getWidth() == 0 || getHeight() == 0) return;
-        if (painter.draw(canvas, getWidth(), getHeight(), state, SystemClock.elapsedRealtime())) postInvalidateDelayed(FRAME_MS);
+        long now = SystemClock.elapsedRealtime();
+        boolean moving = painter.draw(canvas, getWidth(), getHeight(), state, now);
+        long took = SystemClock.elapsedRealtime() - now;
+        pace.took(took);
+        if (moving) postInvalidateDelayed(Math.max(1, pace.next(4) - took));
     }
 }
