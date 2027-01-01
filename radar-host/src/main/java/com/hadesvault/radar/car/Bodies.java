@@ -413,7 +413,9 @@ final class Bodies {
         broken(c, on);
     }
 
+    /** With a dark edge, because it can lie over a light vehicle. */
     private void broken(float[] c, float on) {
+        p.area(c, Palette.part(look.night, 0.9f), 5 * size);
         p.dashes(c, Palette.mix(look.dim, look.text, 0.2f), 2.5f * size, on * size, 0.76f * on * size);
     }
 

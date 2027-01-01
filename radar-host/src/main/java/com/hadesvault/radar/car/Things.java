@@ -25,8 +25,11 @@ class Things {
     /** Where the sign of "something moved" may stand, in metres to the right and ahead of the middle of the car, the best first. */
     private static final float[][] FRONT = {{0, 5.6f}, {-1.2f, 6}, {1.2f, 6}, {0, 8}}, REAR = {{0, -4.9f}, {-1.2f, -5}, {1.2f, -5}, {0, -6.5f}};
     private static final float[][] ASIDE = {{3, 0}, {3, 1.6f}, {3, -1.6f}, {4.2f, 0}};
-    /** And that of the sign that says how many more there are. */
-    private static final float[] MORE = {2.2f, 9, 2.2f, -6.5f, -4.4f, 0, 4.4f, 0};
+    /** And that of the sign that says how many more there are, by the order of Place. */
+    private static final float[][] MORE = {{2.2f, 9, -2.2f, 9, 4.4f, 9, -4.4f, 9}, {2.2f, -6.5f, -2.2f, -6.5f, 4.4f, -6.5f, -4.4f, -6.5f},
+            {-4.4f, 0, -4.4f, 4, -4.4f, -4}, {4.4f, 0, 4.4f, 4, 4.4f, -4}};
+    /** So far aside, and from so far behind it to so far ahead, a two-wheeler or a sign reaches over the road in the drawing, in metres. */
+    private static final float REACH = 1.3f, BEHIND = 1.6f, AHEAD = 4;
 
     /** One object, as it is drawn. All places and sizes are in metres: x to the right of the middle of the own car, y ahead of it. */
     static final class Thing {
@@ -95,6 +98,7 @@ class Things {
     final int[] more = new int[Place.values().length];
     final float[] moreX = new float[more.length];
     final float[] moreY = new float[more.length];
+    private final int[] moreSpot = new int[more.length];
     /** Something is still on its way to where it belongs. */
     boolean moving;
     /** The place of the sign that something moved. */
@@ -118,10 +122,33 @@ class Things {
         moved = state.moved();
         for (Place p : CarState.SIDES) {
             if (state.side(p).moved) movedSpot(p == Place.FRONT ? FRONT : p == Place.REAR ? REAR : ASIDE, p == Place.LEFT ? -1 : 1);
-            moreX[p.ordinal()] = MORE[2 * p.ordinal()];
-            moreY[p.ordinal()] = MORE[2 * p.ordinal() + 1];
+            moreSpot(p.ordinal());
         }
         if (state.around.moved) movedSpot(FRONT, 1);
+    }
+
+    /** It stays where it is until somebody without metal around him comes there. */
+    private void moreSpot(int side) {
+        float[] spots = MORE[side];
+        if (more[side] == 0) moreSpot[side] = 0;
+        int at = moreSpot[side];
+        for (int i = 0; i < spots.length / 2; i++) {
+            int spot = (at + i) % (spots.length / 2);
+            if (!open(spots[2 * spot], spots[2 * spot + 1])) continue;
+            moreSpot[side] = spot;
+            break;
+        }
+        moreX[side] = spots[2 * moreSpot[side]];
+        moreY[side] = spots[2 * moreSpot[side] + 1];
+    }
+
+    private boolean open(float x, float y) {
+        for (int i = 0; i < count; i++) {
+            Thing t = all[i];
+            if (!t.form.sign() && t.form != Form.TWO) continue;
+            if (Math.abs(t.x - x) < REACH && y - t.y > -BEHIND && y - t.y < AHEAD) return false;
+        }
+        return true;
     }
 
     /** The first place where nothing else stands. */

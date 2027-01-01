@@ -68,6 +68,10 @@ public class CarDrawingTest {
         final List<Float> lights = new ArrayList<>();
         /** The own car and signs of an alert, in the order of the drawing. */
         final List<String> order = new ArrayList<>();
+        /** What was pulled to its place on the road, in the order of the drawing: true for the broken outline of an expected one. */
+        final List<Boolean> pulled = new ArrayList<>();
+        /** So many of them were drawn before the first text. */
+        int beforeTexts = -1;
         final Set<Integer> colors = new HashSet<>();
         private final float[] offsets = new float[8];
         private final float[] scales = {1, 0, 0, 0, 0, 0, 0, 0};
@@ -158,8 +162,15 @@ public class CarDrawingTest {
         }
 
         @Override
+        public void pulled(Picture p, float[] m, float tone, int ground, float strength) {
+            super.pulled(p, m, tone, ground, strength);
+            pulled.add(((Part) p).notes.dashes > 0);
+        }
+
+        @Override
         public void text(String s, float left, float mid, float size, int color) {
             texts.add(s);
+            if (beforeTexts < 0) beforeTexts = pulled.size();
             colors.add(color);
             float unit = scales[depth];
             least = Math.min(least, size * unit);
@@ -537,5 +548,50 @@ public class CarDrawingTest {
             }
         }, s, m.state(), things, new Ring());
         assertTrue("its rear and its top", red.size() >= 2);
+    }
+
+    // --- Nobody without metal around him is hidden
+
+    /** A two-wheeler that is only expected now lies behind a bus, and another one behind a van. */
+    @Test
+    public void anExpectedTwoWheelerIsNotHiddenByAVehicle() {
+        for (int[] z : new int[][]{{720, 488}, {1280, 720}, {360, 240}}) {
+            for (int side = -1; side <= 1; side += 2) {
+                Metres m = new Metres();
+                m.add(side < 0 ? Kind.BUS : Kind.VAN, side * 3.4, side < 0 ? 5.5 : 1.2, side < 0 ? Lane.LEFT : Lane.RIGHT);
+                AroundThing t = m.add(Kind.MOTORCYCLE, side * 3.2, side < 0 ? 12.6 : 4.8, side < 0 ? Lane.LEFT : Lane.RIGHT);
+                t.state = AroundThing.State.CARRIED;
+                t.ageMs = 300;
+                Notes n = draw(z[0], z[1], m.state());
+                assertTrue(z[0] + " " + side + ": its outline lies over the vehicle", n.pulled.get(n.pulled.size() - 1));
+            }
+        }
+        Metres m = new Metres();
+        m.add(Kind.CAR, -3.4, -6, Lane.LEFT);
+        m.add(Kind.MOTORCYCLE, 3.2, 6, Lane.RIGHT).state = AroundThing.State.CARRIED;
+        assertEquals("one that nothing covers is drawn once", 1, Collections.frequency(draw(720, 488, m.state()).pulled, true));
+    }
+
+    /** The sign that says how many more there are. */
+    @Test
+    public void theNumberOfTheOthersLiesBelowTwoWheelersAndSigns() {
+        Metres m = new Metres();
+        for (int i = 0; i < 9; i++) m.add(Kind.CAR, 3.4, i * 0.5, Lane.RIGHT);
+        m.add(Kind.MOTORCYCLE, 4.4, 0.4, Lane.RIGHT);
+        m.add(Kind.PERSON, 4.6, -0.6, Lane.RIGHT);
+        Placed things = new Placed();
+        Stage stage = new Stage(720, 488, 18, true, Stage.Scale.DRIVE);
+        things.update(m.state(), stage, 0);
+        int right = Place.RIGHT.ordinal();
+        assertTrue(things.more[right] > 0);
+        for (int i = 0; i < things.count; i++) {
+            Things.Thing t = things.all[i];
+            if (t.form != Form.TWO && !t.form.sign()) continue;
+            assertTrue("it stands beside them", Math.abs(t.y - things.moreY[right]) > 1.5f);
+        }
+        Notes n = draw(720, 488, m.state());
+        assertTrue(n.texts.get(0), n.texts.get(0).startsWith("+"));
+        // The rider with the shadow, and the sign.
+        assertTrue(n.beforeTexts + " of " + n.pulled.size(), n.pulled.size() - n.beforeTexts >= 3);
     }
 }

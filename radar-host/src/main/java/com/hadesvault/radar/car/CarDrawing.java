@@ -226,9 +226,21 @@ final class CarDrawing {
         for (; nearer < ordered && order[nearer].y - order[nearer].halfL >= -Stage.CAR_LONG; nearer++) solid(p, order[nearer], light);
         own(p, s, state.drive.back);
         for (; nearer < ordered; nearer++) solid(p, order[nearer], light);
-        for (int i = 0; i < ordered; i++) if (order[i].form.sign()) post(p, s, order[i], light);
-        // Nothing bigger covers a two-wheeler, and nothing at all what the alert is about.
+        // Who is not protected by metal lies over the number, never below it.
         boolean again = false;
+        for (Place side : CarState.SIDES) {
+            int more = things.more[side.ordinal()];
+            if (more == 0) continue;
+            more(p, s, more, things.moreX[side.ordinal()], things.moreY[side.ordinal()]);
+            again = true;
+        }
+        for (int i = 0; i < ordered; i++) if (order[i].form.sign()) post(p, s, order[i], light);
+        // Nothing bigger covers a two-wheeler, not even one that is only expected, and nothing at all what the alert is about.
+        for (int i = 0; i < ordered; i++) {
+            if (!order[i].carried || order[i].form != Form.TWO || !again && !covered(s, i)) continue;
+            body(p, order[i], light, false);
+            again = true;
+        }
         for (int i = 0; i < ordered; i++) {
             if (order[i] != urgent || urgent.form.sign() || urgent.form == Form.TWO || !covered(s, i)) continue;
             solid(p, urgent, light);
@@ -246,10 +258,6 @@ final class CarDrawing {
             float y = s.eye.y(things.movedY, 0);
             post(p, s, x, y, x, y - 1.5f * s.sign, s.sign, level(light), 1);
             disc(p, s, Form.MOVED, level(light), false, x, y - 1.5f * s.sign, s.sign * (1 + light.bigger), 1, 1);
-        }
-        for (Place side : CarState.SIDES) {
-            int more = things.more[side.ordinal()];
-            if (more > 0) more(p, s, more, things.moreX[side.ordinal()], things.moreY[side.ordinal()]);
         }
         if (s.column) column(p, s, state, light);
         else small(p, s, state, light);
@@ -271,7 +279,7 @@ final class CarDrawing {
         for (int i = ordered; i < order.length && order[i] != null; i++) order[i] = null;
     }
 
-    /** Whether something that is drawn later reaches over it. */
+    /** Whether something that is drawn later reaches over it. What is only expected lies on the road, below all others. */
     private boolean covered(Stage s, int at) {
         Things.Thing t = order[at];
         Eye e = s.eye;
@@ -281,7 +289,7 @@ final class CarDrawing {
         float top = e.y(t.y + t.halfL, t.form.high);
         float bottom = e.y(t.y - t.halfL, 0);
         if (over(e, l, top, r, bottom, 0, 0, Stage.CAR_WIDE, Stage.CAR_LONG, 1.42f) && t.y > -Stage.CAR_LONG) return true;
-        for (int i = at + 1; i < ordered; i++) {
+        for (int i = t.carried ? 0 : at + 1; i < ordered; i++) {
             Things.Thing o = order[i];
             if (!o.form.sign() && !o.carried && over(e, l, top, r, bottom, o.x, o.y, o.halfW, o.halfL, o.form.high)) return true;
         }
@@ -530,7 +538,7 @@ final class CarDrawing {
             m = figures.make(part, -room, -room, room, room, q -> Signs.foot(q, look, level, thin, rx, ry, s.size));
         }
         float near = e.metre(y) / e.metre(4);
-        figures.put(p, m, e.x(x, y, 0), e.y(y, 0), near, near, 1, strength);
+        figures.put(p, m, e.x(x, y, 0), e.y(y, 0), near, 1, strength);
     }
 
     private void post(Pen p, Stage s, Things.Thing t, Light light) {
@@ -568,7 +576,7 @@ final class CarDrawing {
             float room = made * Signs.ROOM;
             m = figures.make(part, -room, -room, room, room, q -> Signs.sign(q, look, f, level, broken, made));
         }
-        figures.put(p, m, x, y, r / made, r / made, tone, strength);
+        figures.put(p, m, x, y, r / made, tone, strength);
     }
 
     /** What reaches over the upper edge, or into the band with the words, leaves softly. */
@@ -804,8 +812,11 @@ final class CarDrawing {
         float plate = says(state, light);
         if (state.say.alert.isEmpty() && !state.still && !state.silent()) {
             float rest = clamp(1 - 3 * light.any(), 0, 1);
-            words.fit(p, texts.aid, texts.aidBrief, s.width - s.least, Math.max(s.least, 18 * s.size), s.least, s.height - s.bottom >= 2.3f * s.least ? 2 : 1);
-            if (rest > 0) words.draw(p, s.width / 2f, (s.bottom + s.height) / 2, part(look.dim, rest));
+            // The words of an alert that goes use the same object, and fitting both in each frame would need memory.
+            if (rest > 0) {
+                words.fit(p, texts.aid, texts.aidBrief, s.width - s.least, Math.max(s.least, 18 * s.size), s.least, s.height - s.bottom >= 2.3f * s.least ? 2 : 1);
+                words.draw(p, s.width / 2f, (s.bottom + s.height) / 2, part(look.dim, rest));
+            }
         }
         if (plate > 0.004f) strip(p, s, state.moved(), plate);
     }

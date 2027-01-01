@@ -12,7 +12,8 @@ import java.util.concurrent.Executor;
  * Keeps all parts of the drawing as pictures, because a canvas copies faster than it draws. Small parts, which are few, are made when
  * they are needed first. Vehicles look different at each place, so there is one picture for each step of a metre aside and two along,
  * and it is pulled exactly to the place and size of its vehicle. They are made on another thread: until the one of a step is ready the
- * nearest ready one is pulled a little farther, and without any the vehicle is a plain form, so an alert never waits.
+ * nearest ready one is pulled a little farther, and without any the vehicle is a plain form, so an alert never waits. While there is no
+ * memory for pictures the small parts are drawn without them.
  * All but the making belongs to the thread that draws, and a drawing needs no new memory. No Android classes.
  */
 final class Figures {
@@ -40,6 +41,8 @@ final class Figures {
         private final float[] feet = new float[6];
         private boolean counted;
         private long used;
+        /** Of a small part without a picture: how it is drawn. */
+        private Drawing plain;
 
         private Made(long key, int set) {
             this.key = key;
@@ -56,6 +59,8 @@ final class Figures {
     private static final int PLACE_BITS = 16, STEPS = 128;
     /** So far away another step may stand for one that is not ready, in steps. */
     private static final int FAR_STEPS = 5;
+    /** One that is made before it is needed is good enough for so many steps around. */
+    private static final int PREPARED_STEPS = 2;
     /** A two-wheeler is a little too big, so that nobody overlooks it, and never narrower than so many pixels. */
     private static final float BIGGER = 1.28f, LEAST_WIDE = 24;
     /** Room around a vehicle for its lines. */
@@ -183,13 +188,19 @@ final class Figures {
         return all[count++] = m;
     }
 
-    /** Makes it at once. @return one that draws nothing when there is no memory */
+    /** Makes it at once. @return one without a picture when there is no memory: it is not kept, so it is made when there is some again */
     Made make(int part, float left, float top, float right, float bottom, Drawing drawing) {
-        Made m = add(part);
-        if (m == null) m = new Made(part, set);
-        if (paused) return m;
-        draw(m, left, top, right, bottom, 1, drawing);
-        if (m.picture != null) count(m);
+        Made m = new Made(part, set);
+        m.used = frame;
+        if (!paused) draw(m, left, top, right, bottom, 1, drawing);
+        if (m.picture == null) {
+            // No try for each of the other parts of this frame. The next one asks the shortage again.
+            paused = true;
+            m.plain = drawing;
+        } else if (count < MOST || forgetOldest()) {
+            all[count++] = m;
+            count(m);
+        }
         return m;
     }
 
@@ -213,21 +224,33 @@ final class Figures {
 
     /** Where it was made, as it is. */
     void put(Pen p, Made m, float strength) {
-        if (m.picture != null && strength > 0.004f) p.picture(m.picture, m.left, m.top, 1, 0, strength);
+        if (strength <= 0.004f) return;
+        if (m.picture == null) plain(p, m, 0, 0, 1, strength);
+        else p.picture(m.picture, m.left, m.top, 1, 0, strength);
     }
 
     /** With its 0, 0 at this place, and bigger or smaller. */
-    void put(Pen p, Made m, float x, float y, float wide, float high, float tone, float strength) {
-        if (m.picture == null || strength <= 0.004f) return;
-        pull[0] = wide;
+    void put(Pen p, Made m, float x, float y, float scale, float tone, float strength) {
+        if (strength <= 0.004f) return;
+        if (m.picture == null) {
+            plain(p, m, x, y, scale, strength);
+            return;
+        }
+        pull[0] = pull[3] = scale;
         pull[1] = pull[2] = 0;
-        pull[3] = high;
-        pull[4] = x + m.left * wide;
-        pull[5] = y + m.top * high;
+        pull[4] = x + m.left * scale;
+        pull[5] = y + m.top * scale;
         p.pulled(m.picture, pull, tone, look.road, strength);
     }
 
-    /** Lays it on the road: its middle there, and its edges so many metres aside and ahead. */
+    /** Slow, but a person or the words of an alert must not vanish because memory is missing. */
+    private static void plain(Pen p, Made m, float x, float y, float scale, float strength) {
+        p.push(x, y, scale, 0);
+        m.plain.draw(strength < 1 ? new Faint(p, strength) : p);
+        p.pop();
+    }
+
+    /** Lays it on the road: its middle there, and its edges so many metres aside and ahead. Only soft grounds, so nothing without a picture. */
     void lay(Pen p, Made m, float x, float y, float halfX, float halfY, float strength) {
         if (m.picture == null || strength <= 0.004f) return;
         Eye e = stage.eye;
@@ -276,9 +299,19 @@ final class Figures {
         return Math.max(0, Math.min(1, ((float) Math.hypot(dx, dy) - 1.5f) / 8));
     }
 
-    /** Has it made before it is needed. */
+    /** Has it made before it is needed, unless there is one close by. */
     void prepare(Form f, float x, float y, float wide, float along, int turn, int level, int how, boolean openFront, boolean openRear) {
-        made(key(f, x, y, along, turn, level, how, openFront, openRear, far(x, y, wide, along)), f, wide, along);
+        long key = key(f, x, y, along, turn, level, how, openFront, openRear, far(x, y, wide, along));
+        for (int i = 0; i < count; i++) {
+            if (all[i].key >> PLACE_BITS != key >> PLACE_BITS || steps(all[i].key, key) > PREPARED_STEPS) continue;
+            all[i].used = frame;
+            return;
+        }
+        made(key, f, wide, along);
+    }
+
+    private static int steps(long a, long b) {
+        return Math.abs((int) (a >> 8 & 255) - (int) (b >> 8 & 255)) + Math.abs((int) (a & 255) - (int) (b & 255));
     }
 
     /**
@@ -342,7 +375,7 @@ final class Figures {
         for (int i = 0; i < count; i++) {
             Made m = all[i];
             if (m.picture == null || m.key >> PLACE_BITS != key >> PLACE_BITS) continue;
-            int far = Math.abs((int) (m.key >> 8 & 255) - (int) (key >> 8 & 255)) + Math.abs((int) (m.key & 255) - (int) (key & 255));
+            int far = steps(m.key, key);
             if (far >= least) continue;
             least = far;
             best = m;

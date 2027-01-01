@@ -188,4 +188,26 @@ public class FiguresTest {
         }
         assertEquals("all others are true to size", 1, Figures.bigger(HOME, Form.CAR, 14, 1.8f), 0);
     }
+
+    /** Amber and red wait ready beside each near vehicle, but not for every step of it. */
+    @Test
+    public void whatIsPreparedServesTheStepsAroundItToo() {
+        for (float y = -8; y <= 12; y += 0.1f) {
+            figures.begin(Palette.GRAPHITE, HOME);
+            for (int level = 1; level <= 2; level++) figures.prepare(Form.CAR, 3, y, 1.8f, 4.4f, 0, level, Figures.SEEN, false, false);
+            work();
+        }
+        assertTrue("" + made, made <= 2 * 5);
+        int before = made;
+        for (float y = 12; y >= 0; y -= 0.1f) {
+            Count p = draw(Palette.GRAPHITE, HOME, Form.CAR, 3, y, 0, 2, Figures.SEEN);
+            assertTrue("an alert begins with a picture, not with the plain form", p.plain.isEmpty() && p.copies.size() == 1);
+            work.clear();
+            figures.rest();
+            figures.begin(Palette.GRAPHITE, HOME);
+            figures.prepare(Form.CAR, 3, y, 1.8f, 4.4f, 0, 2, Figures.SEEN, false, false);
+            work();
+        }
+        assertTrue(made > before);
+    }
 }
