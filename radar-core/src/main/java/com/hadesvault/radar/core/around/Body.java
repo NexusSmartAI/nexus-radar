@@ -125,9 +125,12 @@ final class Body {
     /** It may be the thing with this number, so a drawing waits until then, see {@link Twins#PERHAPS}. */
     int twin;
     long twinMs;
-    /** The place, speed and size of the record that was joined to this one last, at that moment. */
+    /** When another record was joined to this one last, and its place, speed and size. */
     long joinedMs;
     double otherX, otherY, otherVx, otherVy, otherErrorX, otherErrorY, otherWide, otherAlong;
+    /** Its place is of this moment, and its speed is the one over the ground. */
+    long otherMs;
+    boolean otherGround;
 
     void begin(int id, Spot s, int view, long ms, OwnWay own) {
         this.id = id;
@@ -476,6 +479,7 @@ final class Body {
     void carry(long ms, OwnWay own, CarCameras car) {
         double dt = (ms - atMs) / 1000.0;
         if (dt <= 0) return;
+        if (both(ms)) carryOther(ms, own, car.axle);
         if (held) {
             // Also its error stays: nothing has nodded or driven on.
             atMs = ms;
@@ -512,6 +516,28 @@ final class Body {
         p[5] += away;
         if (turn != 0) rotate(Math.cos(turn), Math.sin(turn), car.axle);
         atMs = ms;
+    }
+
+    /** The same for the record that was joined to it, as long as that counts. */
+    private void carryOther(long ms, OwnWay own, double axle) {
+        double dt = (ms - otherMs) / 1000.0;
+        if (dt <= 0) return;
+        double turn = own.turned(ms) - own.turned(otherMs);
+        double c = Math.cos(turn);
+        double s = Math.sin(turn);
+        double ox = otherX + otherVx * dt;
+        double oy = otherY + otherVy * dt - (otherGround ? own.way(ms) - own.way(otherMs) : 0) - axle;
+        otherX = c * ox - s * oy;
+        otherY = s * ox + c * oy + axle;
+        boolean known = own.known(ms);
+        if (known != otherGround) {
+            otherVy += known ? own.speed(ms) : -taken;
+            otherGround = known;
+        }
+        ox = otherVx;
+        otherVx = c * ox - s * otherVy;
+        otherVy = s * ox + c * otherVy;
+        otherMs = ms;
     }
 
     /** What is before or behind the own car in its way is not on the other side of it a moment later. @return where it is at most */
@@ -738,6 +764,8 @@ final class Body {
     /** See {@link #BOTH_MS}. */
     void both(Body o) {
         joinedMs = o.fits && !o.lost && !o.missed ? o.atMs : Spot.NEVER;
+        otherMs = o.atMs;
+        otherGround = o.ground;
         otherX = o.x;
         otherY = o.y;
         otherVx = o.vx;

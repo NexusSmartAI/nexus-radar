@@ -678,7 +678,7 @@ public final class Around implements Places {
         where(b, ms);
         double sure = b.moves && b.kind.vulnerable ? PROVED : 1;
         t.unprotected = b.kind.vulnerable;
-        measure(b, t, at[0], at[1], b.across ? b.along() : b.wide(), b.across ? b.wide() : b.along(), b.vx, b.vy,
+        measure(b, t, at[0], at[1], b.across ? b.along() : b.wide(), b.across ? b.wide() : b.along(), b.vx, b.vy, b.ground,
                 sure * Math.sqrt(b.p[10]), sure * Math.sqrt(b.p[15]), ms);
         if (!b.both(ms)) return;
         // Two records have just become one. Until the next looks, the nearer of both places counts.
@@ -686,10 +686,10 @@ public final class Around implements Places {
         float reach = t.reach;
         float brake = t.brake;
         boolean inWay = t.inWay;
-        goesTo(b.otherX, b.otherY, b.otherVx, b.otherVy, b.ground, b.joinedMs, ms);
-        turned(b.joinedMs, ms);
-        measure(b, t, at[0], at[1], b.otherWide, b.otherAlong, b.otherVx, b.otherVy, sure * b.otherErrorX,
-                sure * b.otherErrorY, ms);
+        goesTo(b.otherX, b.otherY, b.otherVx, b.otherVy, b.otherGround, b.otherMs, ms);
+        turned(b.otherMs, ms);
+        measure(b, t, at[0], at[1], b.otherWide, b.otherAlong, b.otherVx, b.otherVy, b.otherGround,
+                sure * b.otherErrorX, sure * b.otherErrorY, ms);
         t.gap = Math.min(t.gap, gap);
         t.inWay |= inWay;
         // Infinite is "it does not come", and that only when both say so.
@@ -701,8 +701,8 @@ public final class Around implements Places {
         if (unknown && t.reach == Float.POSITIVE_INFINITY) t.reach = Float.NaN;
     }
 
-    private void measure(Body b, Track t, double x, double y, double wide, double along, double vx, double vy, double errorX,
-                         double errorY, long ms) {
+    private void measure(Body b, Track t, double x, double y, double wide, double along, double vx, double vy, boolean ground,
+                         double errorX, double errorY, long ms) {
         double gx = Math.max(0, Math.abs(x) - cameras.halfWide - wide / 2);
         double gy = Math.max(0, Math.abs(y) - cameras.halfLong - along / 2);
         t.gap = (float) Math.sqrt(gx * gx + gy * gy);
@@ -712,7 +712,7 @@ public final class Around implements Places {
         // Only what is sure of the speeds counts. What is proved to move has begun with a big error, which must not make a person or
         // a two-wheeler late. For a car it would only be a warning about a speed that nobody knows.
         double cx = -Math.signum(x) * vx - errorX;
-        double cy = -Math.signum(y) * (vy - (b.ground ? own.speed(ms) : 0)) - errorY;
+        double cy = -Math.signum(y) * (vy - (ground ? own.speed(ms) : 0)) - errorY;
         double tx = gx <= TOUCH ? 0 : cx > 0 ? gx / cx : Double.POSITIVE_INFINITY;
         double ty = gy <= TOUCH ? 0 : cy > 0 ? gy / cy : Double.POSITIVE_INFINITY;
         double reach = Math.max(tx, ty);
@@ -754,7 +754,8 @@ public final class Around implements Places {
         Place from = null;
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
-            if (!b.shown || !b.kind.moves() || gone(b, now)) continue;
+            // Without the longer time of the drawing: a place that is only calculated does not choose a view.
+            if (!b.shown || !b.kind.moves() || gone(b, now, limit(b))) continue;
             where(b, now);
             if (Math.abs(at[0]) < BESIDE || at[1] > AHEAD || at[1] < BEHIND) continue;
             double dx = -at[0];
