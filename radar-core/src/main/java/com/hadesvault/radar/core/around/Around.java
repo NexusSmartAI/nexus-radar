@@ -99,6 +99,7 @@ public final class Around implements Places {
     private final Spot[] spots = new Spot[PostProcess.MAX];
     private final Spot moved = new Spot();
     private final boolean[] used = new boolean[PostProcess.MAX];
+    private final double[] costs = new double[MAX * PostProcess.MAX];
     final Body[] bodies = new Body[MAX];
     int count;
     private int nextId = 1;
@@ -328,6 +329,8 @@ public final class Around implements Places {
 
     /** Takes the best pair first, until no pair fits. */
     private void match(int n, int view, long ms) {
+        // A pair that was taken changes no other one, so each cost is counted once.
+        for (int i = 0; i < count; i++) for (int k = 0; k < n; k++) costs[i * PostProcess.MAX + k] = cost(bodies[i], spots[k], view, ms);
         while (true) {
             double best = Double.MAX_VALUE;
             int body = -1;
@@ -336,7 +339,7 @@ public final class Around implements Places {
                 if (bodies[i].matched) continue;
                 for (int k = 0; k < n; k++) {
                     if (used[k]) continue;
-                    double cost = cost(bodies[i], spots[k], view, ms);
+                    double cost = costs[i * PostProcess.MAX + k];
                     if (cost >= best) continue;
                     best = cost;
                     body = i;
@@ -347,20 +350,22 @@ public final class Around implements Places {
             used[spot] = true;
             Body b = bodies[body];
             Spot s = spots[spot];
+            // Before the name: what this look says about the form moves the middle already.
+            where(b, Math.max(ms, b.atMs));
+            double x = at[0];
+            double y = at[1];
+            int form = b.form;
+            if (s.fits) s.use(s.can(form) ? form : s.best);
             name(b, s, view);
             if (stands && !b.moves && b.comes(s, view, ms)) {
                 b.carry(newestMs, own, cameras);
                 b.since(ms, own, cameras.axle);
             }
-            long now = Math.max(ms, b.atMs);
-            where(b, now);
-            double x = at[0];
-            double y = at[1];
-            int form = b.form;
             b.aim(s);
             b.look(s, view, ms, stands);
             if (b.form != form || b.goesOn()) {
                 // Another form has another middle, and each end of a bus another place. The figure only slides there.
+                long now = Math.max(ms, b.atMs);
                 where(b, now);
                 b.outline.moved(at[0] - x, at[1] - y, now);
             }
