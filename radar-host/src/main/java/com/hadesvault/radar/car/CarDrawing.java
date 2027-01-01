@@ -441,10 +441,10 @@ final class CarDrawing {
             return;
         }
         Figure.Look how = Figure.Look.of(t.level);
-        if (t.soft || t.doubt) Figures.patch(p, coat, t.x, t.y, t.patchX, t.patchY, 1);
-        if (t.speed > 0) figures.trail(p, t.figure, t.x, t.y, t.turn, how, t.speed);
+        if (t.patchPart > 0) Figures.patch(p, coat, t.x, t.y, t.patchX, t.patchY, t.there * t.patchPart);
+        if (t.speed > 0 && t.there == 1) figures.trail(p, t.figure, t.x, t.y, t.turn, how, t.speed);
         // Less sure is always paler, but never an alert.
-        figures.draw(p, t.figure, t.x, t.y, t.turn, how, t.tone, t.soft && !how.alert() ? SOFT : 1);
+        figures.draw(p, t.figure, t.x, t.y, t.turn, how, t.tone, how.alert() ? 1 : t.there * (1 - (1 - SOFT) * t.softPart));
     }
 
     private void lens(Pen p, Stage s, CarState state, Place place) {

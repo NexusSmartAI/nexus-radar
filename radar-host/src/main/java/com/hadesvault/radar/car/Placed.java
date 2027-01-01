@@ -35,6 +35,8 @@ final class Placed extends Things {
     private static final float ORDER = 0.5f;
     /** So slowly a figure follows its thing. One that stands only seems to move, because the next look puts it a little elsewhere. */
     private static final float FOLLOW_MS = 120, CALM_MS = 700;
+    /** How fast an offset gets less, per second: usually, and with an alert. */
+    private static final float GLIDE = 5, GLIDE_ALERT = 14;
     /** So slowly it gets brighter or paler: a jam of figures that blink says nothing. */
     private static final float FADE_MS = 500;
     /** An unclear lane is worth to be shown after so long, and only while the car drives: in a queue it helps nobody. */
@@ -64,10 +66,20 @@ final class Placed extends Things {
     private final AroundThing rough = new AroundThing();
     /** Of the way that is left: how much a figure goes in this drawing, one that stands, and its brightness. */
     private float part, calmPart, fadePart;
+    /** Since the last drawing, in seconds. */
+    private float glideS;
     private boolean drives, fades, alarm;
 
+    /** Calms the places, or null: then each is drawn where it is known to be. */
+    private final Seats seats;
+
     Placed() {
+        this(null);
+    }
+
+    Placed(Seats seats) {
         super(MOST);
+        this.seats = seats;
         for (int i = 0; i < found.length; i++) found[i] = new AroundThing();
     }
 
@@ -76,6 +88,7 @@ final class Placed extends Things {
         part = part(now, FOLLOW_MS);
         calmPart = part(now, CALM_MS);
         fadePart = part(now, FADE_MS);
+        glideS = Math.max(0, now - lastMs) / 1000f;
         drives = state.places != null && !state.places.stands(now);
         alarm = state.level().compareTo(AlertLevel.WARNING) >= 0;
         lastMs = now;
@@ -101,15 +114,25 @@ final class Placed extends Things {
                 int at = k * 4;
                 if (camera.place == Place.TOP && scene.levels[k] == AlertLevel.NONE && Scene.ownCar(scene.kinds[k], scene.boxes[at],
                         scene.boxes[at + 1], scene.boxes[at + 2], scene.boxes[at + 3])) continue;
+                // Nearly all of these get a place with the next look, so without an alert they would only blink.
+                if (seats != null && camera.measured && scene.levels[k] == AlertLevel.NONE) continue;
                 guess(camera.place, scene, k);
-                kept = put(kept, camera.id, scene.ids[k], rough, scene.levels[k], s, false, camera.place);
+                kept = put(kept, camera.id, scene.ids[k], rough, scene.levels[k], s, false, camera.place, 1);
             }
         }
-        for (int i = 0; i < n; i++) kept = put(kept, "", found[i].id, found[i], levels[i], s, ways, null);
+        if (seats == null) {
+            for (int i = 0; i < n; i++) kept = put(kept, "", found[i].id, found[i], levels[i], s, ways, null, 1);
+        } else {
+            seats.update(found, levels, n, s.scale == Stage.Scale.BACK, now);
+            for (int i = 0; i < seats.count(); i++) {
+                AroundThing t = seats.thing(i);
+                kept = put(kept, "", t.id, t, seats.level(i), s, ways, null, seats.part(i));
+            }
+        }
         dropUnseen(count);
         nearestFirst();
         settle(s);
-        moving = fades;
+        moving = fades || seats != null && seats.moving;
         for (int i = 0; i < count; i++) follow(all[i], anew);
         signs(state, s);
     }
@@ -163,10 +186,11 @@ final class Placed extends Things {
     }
 
     /**
+     * @param there 0 to 1, while it comes or goes
      * @param place of the camera whose mark this is, null for a thing with a place in metres
      * @return how many of the list from before are still at its begin
      */
-    private int put(int kept, String source, int id, AroundThing o, AlertLevel level, Stage s, boolean ways, Place place) {
+    private int put(int kept, String source, int id, AroundThing o, AlertLevel level, Stage s, boolean ways, Place place, float there) {
         Thing t = find(kept, source, id);
         Place side = place == null || place == Place.TOP ? side(o.aside, o.y) : place;
         if (t == null) {
@@ -184,15 +208,20 @@ final class Placed extends Things {
             t.tone = Float.NaN;
             t.unclearMs = Thing.NEVER;
             t.patched = false;
+            t.patchPart = Float.NaN;
+            t.offX = t.offY = t.offVx = t.offVy = 0;
         }
         t.seen = true;
+        t.nowX = o.aside;
+        t.nowY = o.y;
         t.kind = o.kind;
         t.level = level;
         t.place = side;
         // A long van can be a small bus: only its length is known then.
         t.lane = lane(o);
         t.carried = o.state == AroundThing.State.CARRIED && level == AlertLevel.NONE;
-        t.strength = o.strength();
+        t.strength = o.strength() * there;
+        t.there = there;
         t.soft = !o.exact && !t.carried;
         t.calm = o.calm && level == AlertLevel.NONE;
         // While the own car drives, who comes towards us is wrong more often than right, so nobody is told so.
@@ -209,6 +238,9 @@ final class Placed extends Things {
         if (t.lane != Lane.UNCLEAR || o.y <= END || !drives) t.unclearMs = Thing.NEVER;
         else if (t.unclearMs == Thing.NEVER) t.unclearMs = lastMs;
         t.doubt = t.unclearMs != Thing.NEVER && lastMs - t.unclearMs >= DOUBT_MS;
+        boolean fresh = Float.isNaN(t.patchPart);
+        t.patchPart = fresh || seats == null ? t.soft || t.doubt ? 1 : 0 : slowly(t.patchPart, t.soft || t.doubt ? 1 : 0);
+        t.softPart = fresh || seats == null ? t.soft ? 1 : 0 : slowly(t.softPart, t.soft ? 1 : 0);
         float gapX = Math.max(0, Math.abs(o.aside) - SIDE - o.wide / 2);
         float gapY = Math.max(0, Math.abs(o.y) - END - o.along / 2);
         t.away = (float) Math.sqrt(gapX * gapX + gapY * gapY);
@@ -221,6 +253,12 @@ final class Placed extends Things {
     private void fade(Thing t, float to) {
         t.tone = t.level != AlertLevel.NONE || Float.isNaN(t.tone) || Math.abs(to - t.tone) < 0.02f ? to : t.tone + (to - t.tone) * fadePart;
         fades |= t.tone != to;
+    }
+
+    private float slowly(float from, float to) {
+        if (Math.abs(to - from) < 0.03f) return to;
+        fades = true;
+        return from + (to - from) * fadePart;
     }
 
     /** Before the car it is worse to show something wrongly beside the own lane than to say that it is not sure. */
@@ -351,7 +389,11 @@ final class Placed extends Things {
         for (int i = 0; i < count; i++) {
             Thing t = all[i];
             // An alert is never only a number.
-            if (!settle(t, n, s) && t.level == AlertLevel.NONE) {
+            boolean room = settle(t, n, s);
+            // It is never gone from one drawing to the next.
+            if (!room && seats != null && t.source.isEmpty()) {
+                if (t.level == AlertLevel.NONE) seats.crowded(t.id, lastMs);
+            } else if (!room && t.level == AlertLevel.NONE) {
                 more[t.place.ordinal()]++;
                 continue;
             }
@@ -404,6 +446,10 @@ final class Placed extends Things {
     private void follow(Thing t, boolean anew) {
         float x = t.toX;
         float y = t.toY;
+        if (seats != null && t.source.isEmpty()) {
+            glide(t, anew || Float.isNaN(t.x));
+            return;
+        }
         if (!anew && !Float.isNaN(t.x) && Math.hypot(x - t.x, y - t.y) >= 1) {
             float on = t.calm ? calmPart : part;
             x = t.x + (x - t.x) * on;
@@ -412,5 +458,43 @@ final class Placed extends Things {
         }
         t.x = x;
         t.y = y;
+    }
+
+    /**
+     * Its seat moves calmly, but the lane, the own car and the other figures can put it elsewhere from one moment to the next. What
+     * the seat does not explain is only an offset, and that gets less smoothly.
+     */
+    private void glide(Thing t, boolean anew) {
+        if (anew) {
+            t.offX = t.offY = t.offVx = t.offVy = 0;
+        } else {
+            float metre = last.metre;
+            // The way of the seat is never more than that on the drawing, because far away is pressed together.
+            t.offX -= beyond(t.toX - t.wasX, (t.nowX - t.seatX) * metre);
+            t.offY -= beyond(t.toY - t.wasY, (t.seatY - t.nowY) * metre);
+            float pull = t.level.compareTo(AlertLevel.WARNING) >= 0 ? GLIDE_ALERT : GLIDE;
+            for (float left = Math.min(0.5f, glideS); left > 0; left -= 0.02f) {
+                float d = Math.min(0.02f, left);
+                t.offVx -= (pull * pull * t.offX + 2 * pull * t.offVx) * d;
+                t.offVy -= (pull * pull * t.offY + 2 * pull * t.offVy) * d;
+                t.offX += t.offVx * d;
+                t.offY += t.offVy * d;
+            }
+            if (Math.abs(t.offX) + Math.abs(t.offY) < 0.5f && Math.abs(t.offVx) + Math.abs(t.offVy) < 2) t.offX = t.offY = t.offVx = t.offVy = 0;
+            else moving = true;
+        }
+        t.wasX = t.toX;
+        t.wasY = t.toY;
+        t.seatX = t.nowX;
+        t.seatY = t.nowY;
+        t.x = t.toX + t.offX;
+        t.y = t.toY + t.offY;
+    }
+
+    /** The part of a step that its seat does not explain. */
+    private static float beyond(float step, float seat) {
+        float least = Math.min(0, seat);
+        float most = Math.max(0, seat);
+        return step < least ? step - least : step > most ? step - most : 0;
     }
 }

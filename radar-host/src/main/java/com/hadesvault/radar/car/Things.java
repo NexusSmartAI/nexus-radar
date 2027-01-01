@@ -47,6 +47,14 @@ class Things {
         Lane lane;
         /** 1 bright, 0 like the ground. */
         float tone = 1;
+        /** Less than 1 while it comes or goes. */
+        float there = 1;
+        /** How much of the patch of a rough place is drawn, and how much paler it makes the figure: both change slowly. */
+        float patchPart, softPart;
+        /** Of a figure with a seat: how far it still is from where it belongs, in pixels, and how fast this gets less. */
+        float offX, offY, offVx, offVy;
+        /** Where it belonged in the last drawing, and its seat then, in metres. */
+        float wasX, wasY, seatX, seatY, nowX, nowY;
         /** Nobody sees it at this moment, so only an outline says where it is expected. */
         boolean carried;
         /** Of that outline, less the longer nobody has seen it. */

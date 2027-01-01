@@ -49,7 +49,7 @@ public final class CarPainter {
     private final AtomicInteger waiting = new AtomicInteger();
     /** How many have been made. */
     private final AtomicInteger made = new AtomicInteger();
-    private final Placed things = new Placed();
+    private final Placed things = new Placed(new Seats());
     private Ring ring = new Ring();
     private final Stage.Choice choice = new Stage.Choice();
     private final Paint copy = new Paint();
