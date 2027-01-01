@@ -142,7 +142,7 @@ Tap **Show why** or the line of text on **Live**: **Cameras** then says the reas
 - **Close behind the left rear corner of your car.** The rear camera sees your own tail lamp there, and the detection takes it for a person, so Radar leaves out what it finds in that small corner. A child of less than about 1.2 m there can be hidden by this. Look yourself.
 
 **Lanes and places in metres.** The car from above can show the road with its lanes and each thing at its rough place. That needs to know where the cameras sit, and only one car was measured. Other cars can have the same 360 app with cameras at other places; things would then stand in a wrong lane.
-So it is off until you say under **Settings**, **Lanes and places in metres** that the cameras of your car sit like those: above the road about 70 cm in front, 125 cm at the rear and 120 cm under both mirrors. Without it, things are drawn at their side of the car. All alerts work without it.
+So it is off until you say under **Settings**, **Lanes and places in metres** that the cameras of your car sit like those: above the road about 70 cm in front, 125 cm at the rear and 120 cm under both mirrors. Without it, things are drawn at their side of the car. All alerts but **Too close** work without it; that one needs it with the picture of a 360 recorder, and the features page says so.
 
 Radar does not stitch single cameras into a top view, does not show distances in metres, and controls nothing in the car.
 
@@ -221,7 +221,8 @@ All of them share one engine, so Radar never opens a camera twice.
   tap. Your cameras go on. End the recorder first, then tap **Allow screen**.
 - Many players can open only one or two cameras at once. The cameras then take turns, and a resting camera sees nothing.
 - In a queue a vehicle that stands close to you gives no alert as long as the picture does not show it coming nearer. This needs the picture of a 360 recorder and **Lanes and places in metres**. No alert never means that there is room.
-- **Too close** also needs that picture and **Lanes and places in metres**. Amber means that you are less than about one second behind the vehicle before you, red less than about half a second, each for 1.5 seconds. Amber makes no sound; red makes one, and the next one only after you were farther away for some seconds.
+- Without **Lanes and places in metres**, and with every other camera, Radar cannot tell the next lane from your own way well. Then, up to 22 km/h, it also warns about vehicles that only pass beside you, so amber comes more often in slow traffic.
+- **Too close** also needs that picture and **Lanes and places in metres**. Amber means that you are less than about one second behind the vehicle before you, red less than about half a second, each for 1.5 seconds. Amber makes no sound. Red makes one; the next one comes only after there was neither amber nor red for some seconds, or when it gets red again after half a minute or more without red.
   Radar knows places well enough only up to about 10 metres. So amber can come only up to about 35 km/h in time, red up to about 70 km/h; faster than that you are already much too close when it comes. Nothing is said below 20 km/h. No alert never means that the distance is enough.
 - All thresholds are first estimates. On the one player that was measured, with the version before 0.5.0, each of four views was looked at about every 2 seconds, one look at a picture took 0.2 to 0.3 seconds,
   and Radar needed about one of eight processor cores and up to 170 MB of memory. Since version 0.5.0 it looks more often and may use up to a quarter of the processor; that was not measured in the car yet. Heat was not measured. Other players are unknown.
