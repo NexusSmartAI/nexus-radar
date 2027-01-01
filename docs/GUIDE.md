@@ -80,13 +80,13 @@ not made for car cameras, so all of them are **experimental**: they miss things,
 | Leaving the lane | front | over 60 km/h | plain | experimental: **off** until you switch it on under **Features**; never tried at this speed |
 | Lens dirty, covered, dazzled or too dark | all | any | plain | tested with drawn pictures only |
 | Picture frozen or camera lost | all | any | plain | tested with drawn pictures only |
-| People, animals, vehicles close to the car | any outside | up to 15 km/h | model | experimental, not tried in a car in this version |
+| People, animals, vehicles close to the car | any outside | up to 22 km/h | model | experimental, not tried in a car in this version |
 | Crossing traffic while reversing | rear | up to 10 km/h | model | experimental, not tried in a car in this version |
 | Vehicle beside you | left, right | over 20 km/h | model | experimental, not tried in a car in this version |
 | Traffic from behind before opening a door | left, right, rear | standing | model | experimental, not tried in a car in this version |
 | Car ahead has driven off | front | standing | model | experimental, not tried in a car in this version |
-| Closing in fast on what is ahead | front | over 20 km/h | model | experimental, not tried in a car in this version |
-| Too close behind the vehicle ahead | front | over 40 km/h | model | experimental, not tried in a car in this version |
+| Closing in fast on what is ahead | front | over 18 km/h | model | experimental, not tried in a car in this version |
+| Too close behind the vehicle ahead | front | over 20 km/h; another straight camera over 40 km/h, with the two lines drawn | model | experimental, tried with recordings only |
 | Low obstacle such as a pole or kerb | any outside | up to 10 km/h | model | not in this version; the model does not know them |
 | Tired driver | inside | over 20 km/h | own face model | not in this version |
 
@@ -221,6 +221,8 @@ All of them share one engine, so Radar never opens a camera twice.
   tap. Your cameras go on. End the recorder first, then tap **Allow screen**.
 - Many players can open only one or two cameras at once. The cameras then take turns, and a resting camera sees nothing.
 - In a queue a vehicle that stands close to you gives no alert as long as the picture does not show it coming nearer. This needs the picture of a 360 recorder and **Lanes and places in metres**. No alert never means that there is room.
+- **Too close** also needs that picture and **Lanes and places in metres**. Amber means that you are less than about one second behind the vehicle before you, red less than about half a second, each for 1.5 seconds. Amber makes no sound; red makes one, and the next one only after you were farther away for some seconds.
+  Radar knows places well enough only up to about 10 metres. So amber can come only up to about 35 km/h in time, red up to about 70 km/h; faster than that you are already much too close when it comes. Nothing is said below 20 km/h. No alert never means that the distance is enough.
 - All thresholds are first estimates. On the one player that was measured, with the version before 0.5.0, each of four views was looked at about every 2 seconds, one look at a picture took 0.2 to 0.3 seconds,
   and Radar needed about one of eight processor cores and up to 170 MB of memory. Since version 0.5.0 it looks more often and may use up to a quarter of the processor; that was not measured in the car yet. Heat was not measured. Other players are unknown.
 - A picture that stands completely still is treated as stopped.
