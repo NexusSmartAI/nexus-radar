@@ -70,8 +70,10 @@ public class TooCloseTest {
         Track t = put(Kind.CAR, 0.5f);
         last(t, 4.5f, 5);
         for (int i = 0; i < 20; i++) assertEquals(AlertLevel.DANGER, look(t, i % 2 == 0 ? 4.8f : 5.5f));
+        assertEquals("one look can be wrong", AlertLevel.DANGER, look(t, 6.5f));
         assertEquals(AlertLevel.WARNING, look(t, 6.5f));
         for (int i = 0; i < 20; i++) assertEquals(AlertLevel.WARNING, look(t, i % 2 == 0 ? 9.5f : 11));
+        assertEquals(AlertLevel.WARNING, look(t, 11.6f));
         assertEquals(AlertLevel.NONE, look(t, 11.6f));
         assertEquals("one look is not enough to begin again", AlertLevel.NONE, look(t, 9));
     }
@@ -123,12 +125,85 @@ public class TooCloseTest {
         assertEquals("gone", AlertLevel.NONE, l.level);
     }
 
-    /** The tracker gives the same vehicle a new number now and then. */
+    @Test
+    public void onePlaceThatJumpsChangesNothing() {
+        Track t = put(Kind.CAR, 0.5f);
+        last(t, 9, 5);
+        for (int i = 0; i < 60; i++) assertEquals(AlertLevel.WARNING, look(t, i % 6 == 5 ? 14.5f : 9));
+        l.tracker.clear();
+        l.feature.reset(l.sight.source.id);
+        t = put(Kind.CAR, 0.5f);
+        look(t, 4);
+        look(t, 4);
+        assertEquals("nor does it begin with it", AlertLevel.NONE, look(t, 9));
+        look(t, 4);
+        assertEquals(AlertLevel.DANGER, look(t, 4));
+        l.now += 2000;
+        l.sight.keepMs = 4000;
+        assertEquals("after a long time one look is enough", AlertLevel.NONE, look(t, 14.5f));
+    }
+
+    /** The growth shakes a bit also behind one who keeps his distance. */
+    @Test
+    public void aLookThatSeemsToDriveAwayOnlyStopsTheTime() {
+        Track t = put(Kind.MOTORCYCLE, 0.5f);
+        int alerts = 0;
+        for (int i = 0; i < 30; i++) {
+            t.growth = i % 3 == 2 ? -0.11f : 0;
+            if (look(t, 4) == AlertLevel.DANGER) alerts++;
+        }
+        assertTrue("" + alerts, alerts >= 24);
+    }
+
+    /** The tracker gives the same vehicle a new number now and then, and is not sure of it at the first look. */
     @Test
     public void aNewNumberDoesNotBeginAgain() {
-        last(put(Kind.CAR, 0.5f), 8, 5);
+        l.sight.keepMs = 900;
+        for (int every = 2; every <= 4; every++) {
+            l.tracker.clear();
+            l.feature.reset(l.sight.source.id);
+            Track t = null;
+            for (int i = 0; i < 24; i++) {
+                if (i % every == 0) {
+                    l.tracker.clear();
+                    // The place is never quite the same.
+                    t = put(i % 2 == 0 ? Kind.VAN : Kind.VEHICLE, i % 2 == 0 ? 0.5f : 0.54f);
+                }
+                t.confirmed = i % every != 0;
+                t.calm();
+                t.gap = i % 2 == 0 ? 4 : 4.6f;
+                t.lastMs = l.now + 600;
+                AlertLevel a = l.objects(600);
+                if (i == 0) assertEquals(AlertLevel.NONE, a);
+                if (i >= 5) assertEquals("new after " + every + ", look " + i, AlertLevel.DANGER, a);
+                if (!t.confirmed) assertEquals("nothing is said about it", AlertLevel.NONE, t.level);
+            }
+        }
+    }
+
+    @Test
+    public void whoComesInBetweenHasHisOwnTime() {
+        last(put(Kind.CAR, 0.5f), 9, 3);
         l.tracker.clear();
-        assertEquals(AlertLevel.WARNING, look(put(Kind.VEHICLE, 0.5f), 8));
+        Track in = put(Kind.MOTORCYCLE, 0.5f);
+        in.confirmed = false;
+        assertEquals("not sure, and somebody else", AlertLevel.NONE, look(in, 4));
+        in.confirmed = true;
+        assertEquals(AlertLevel.NONE, last(in, 4, 3));
+        assertEquals(AlertLevel.DANGER, look(in, 4));
+    }
+
+    @Test
+    public void besideTheMiddleALittleMoreIsAllowedToWhoWasThere() {
+        // 4.25 m * tan(0.084 * 3.5) is 1.29 m.
+        assertEquals(AlertLevel.NONE, last(put(Kind.CAR, 0.584f), 4, 10));
+        l.tracker.clear();
+        Track t = put(Kind.CAR, 0.55f);
+        look(t, 4);
+        t.left += 0.034f;
+        t.right += 0.034f;
+        assertEquals(AlertLevel.NONE, last(t, 4, 2));
+        assertEquals("the time went on", AlertLevel.DANGER, last(t, 4, 2));
     }
 
     @Test

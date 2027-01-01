@@ -88,6 +88,8 @@ public final class Thresholds {
     public static final float GAP_FAR_M = 10, GAP_FAR_END_M = 11.5f;
     /** Metres from the middle of the own way to its middle: with more it drives in the next lane, or is passed. */
     public static final float GAP_ASIDE_M = 1.1f, GAP_ASIDE_END_M = 1.4f;
+    /** Metres along and aside: a new number so near to the place of the last look is the same vehicle. */
+    public static final float GAP_SAME_M = 1.5f, GAP_SAME_ASIDE_M = 0.7f;
 
     // Crossing traffic: CrossTraffic. Sideways speed in picture widths per second, without the turning of the own car.
     public static final float CROSS_MIN_SPEED = 0.08f;
