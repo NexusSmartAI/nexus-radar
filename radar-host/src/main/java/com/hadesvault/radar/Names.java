@@ -76,6 +76,7 @@ public final class Names {
             case NO_VIEW: return R.string.reason_no_view;
             case VIEW_NOT_CHECKED: return R.string.reason_not_checked;
             case LINES_MISSING: return R.string.reason_lines;
+            case PLACES_OFF: return R.string.reason_places;
             case SWITCHED_OFF: return R.string.reason_off;
             case NOT_RUNNING: return R.string.reason_not_running;
             case STARTING: return R.string.reason_starting;

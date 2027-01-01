@@ -6,6 +6,8 @@ package com.hadesvault.radar.core.feature;
 
 import static org.junit.Assert.assertEquals;
 
+import com.hadesvault.radar.core.detect.Kind;
+import com.hadesvault.radar.core.detect.Track;
 import com.hadesvault.radar.core.source.Place;
 import com.hadesvault.radar.core.source.SourceConfig;
 
@@ -178,6 +180,39 @@ public class FeatureGateTest {
         assertEquals(true, FeatureId.CLOSE_OBJECTS.uses(Place.FRONT) && FeatureId.CLOSING_IN.uses(Place.FRONT));
     }
 
+    /** The same with what really is said about a thing in the own way, which the car reaches in less than a second. */
+    @Test
+    public void noSpeedIsSilentAboutWhatIsInTheWay() {
+        for (Kind k : new Kind[]{Kind.PERSON, Kind.MOTORCYCLE, Kind.VEHICLE, Kind.CAR}) {
+            for (float kmh = 10; kmh <= 30; kmh += 0.5f) {
+                AlertLevel near = inTheWay(new CloseObjects(), k, kmh, 1.3f);
+                AlertLevel closing = inTheWay(new ClosingIn(), k, kmh, 1.3f);
+                assertEquals(k + " at " + kmh, true, near.compareTo(AlertLevel.WARNING) >= 0 || closing.compareTo(AlertLevel.WARNING) >= 0);
+                if (kmh > Thresholds.CLOSE_MAX) continue;
+                near = inTheWay(new CloseObjects(), k, kmh, 0.3f);
+                assertEquals("slowly nearer, " + k + " at " + kmh, true, near.compareTo(AlertLevel.WARNING) >= 0);
+            }
+        }
+    }
+
+    private static AlertLevel inTheWay(Feature feature, Kind k, float kmh, float growth) {
+        Look l = new Look(feature, Place.FRONT, kmh);
+        if (FeatureGate.speed(feature.id(), l.sight.motion) != Reason.NONE) return AlertLevel.NONE;
+        l.sight.source = SourceConfig.recorder(Place.FRONT);
+        Track t = l.put(1, k, 0.4f, 0.35f, 0.6f, 0.85f);
+        t.grows = t.inWay = true;
+        for (int i = 0; i < 4; i++) {
+            t.calm();
+            t.growth = growth;
+            t.gap = kmh / 3.6f / growth;
+            t.reach = 1 / growth;
+            t.brake = kmh / 3.6f * growth / 2;
+            t.lastMs = l.now + 400;
+            l.objects(400);
+        }
+        return l.level;
+    }
+
     @Test
     public void tooCloseWorksSlowerWithPlacesInMetres() {
         SourceConfig straight = at("cam:0", Place.FRONT);
@@ -187,6 +222,8 @@ public class FeatureGateTest {
         SourceConfig recorder = SourceConfig.recorder(Place.FRONT);
         assertEquals("WORKING/WAITS_FOR_SPEED", tooClose(straight, 30));
         assertEquals("WORKING/NONE", tooClose(straight, 40));
+        assertEquals("places in metres are off", "NEEDS_SETUP/PLACES_OFF", tooClose(recorder, 50));
+        f.places = true;
         assertEquals("WORKING/NONE", tooClose(recorder, 20));
         assertEquals("WORKING/WAITS_FOR_SPEED", tooClose(recorder, 19));
         recorder.laid = true;

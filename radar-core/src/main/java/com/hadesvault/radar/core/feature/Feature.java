@@ -33,6 +33,11 @@ public interface Feature {
         return true;
     }
 
+    /** Whether it can do nothing with this source while places in metres are off. Must depend on s only. Any thread. */
+    default boolean needsPlaces(SourceConfig s) {
+        return false;
+    }
+
     /** Whether it can do anything with this source at this speed. Only for one whose sources differ; else FeatureId says it. Any thread. */
     default boolean worksAt(SourceConfig s, float kmh) {
         return true;

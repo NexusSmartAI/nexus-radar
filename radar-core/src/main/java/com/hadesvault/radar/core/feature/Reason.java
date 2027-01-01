@@ -23,6 +23,8 @@ public enum Reason {
     VIEW_NOT_CHECKED,
     /** Horizon or other lines of the view are missing. */
     LINES_MISSING,
+    /** The user has not said that the cameras sit where the measured ones do, so there are no places in metres. */
+    PLACES_OFF,
     SWITCHED_OFF,
     NOT_RUNNING,
     STARTING,

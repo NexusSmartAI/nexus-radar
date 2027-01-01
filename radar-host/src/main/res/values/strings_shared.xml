@@ -141,6 +141,7 @@
     <string name="reason_no_view">no camera for this side is chosen</string>
     <string name="reason_not_checked">confirm the place of the camera</string>
     <string name="reason_lines">draw the lines on the picture</string>
+    <string name="reason_places">switch on \"Lanes and places in metres\" in the settings, if it fits your car</string>
     <string name="reason_off">switched off</string>
     <string name="reason_not_running">Radar is not started</string>
     <string name="reason_starting">detection is starting</string>

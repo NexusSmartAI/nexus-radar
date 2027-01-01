@@ -99,6 +99,11 @@ final class TooClose implements Feature {
     }
 
     @Override
+    public boolean needsPlaces(SourceConfig s) {
+        return s.measured();
+    }
+
+    @Override
     public void look(Sight s, Hints out) {
         if (s.objects == null || !s.motion.known()) return;
         if (!worksAt(s.source, s.motion.kmh)) {
