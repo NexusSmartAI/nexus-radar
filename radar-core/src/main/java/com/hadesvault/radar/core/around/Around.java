@@ -300,6 +300,7 @@ public final class Around implements Places {
             outline(b, b.atMs);
             Outline o = b.outline;
             if (o.toAlong >= Body.LONG) b.ends(twins.ends(s, v, b.x + o.toX, b.y + o.toY, o.toWide / 2, o.toAlong / 2));
+            else if (b.along() >= Body.LONG) b.ends(twins.ends(s, v, b.x, b.y, b.wide() / 2, b.along() / 2));
         }
         forget(ms);
     }
@@ -470,17 +471,14 @@ public final class Around implements Places {
         int id = Math.min(a.id, b.id);
         twins.joined(id, Math.max(a.id, b.id));
         stays.both(goes);
-        Body figure = goes.id == id ? goes : stays;
-        figure.outline.at(figure.atMs);
-        double x = figure.x + figure.outline.x;
-        double y = figure.y + figure.outline.y;
+        double wasX = stays.x;
+        double wasY = stays.y;
+        if (goes.id == id && goes.shown) stays.figure(goes);
         stays.id = id;
         stays.twin = 0;
         stays.join(goes);
+        stays.outline.moved(stays.x - wasX, stays.y - wasY, stays.atMs);
         if (twins.isLong) stays.goesOn(twins.y > stays.y);
-        // The figure goes on from where it was.
-        stays.outline.at(stays.atMs);
-        stays.outline.moved(stays.x + stays.outline.x - x, stays.y + stays.outline.y - y, stays.atMs);
         remove(first ? k : i);
     }
 
@@ -551,8 +549,15 @@ public final class Around implements Places {
                 // The number has gone from a two-wheeler to the car beside it, or back. Both stay. What the number says about the speed
                 // still counts, so that no alert comes later than it did.
                 if (!twins.sameSort(o, b, v, own)) continue;
+                twins.joined(Math.min(b.id, o.id), Math.max(b.id, o.id));
+                double x = b.x;
+                double y = b.y;
+                if (o.id < b.id && o.shown) b.figure(o);
                 b.id = Math.min(b.id, o.id);
+                // What was known for longer does not wait.
+                b.twin = 0;
                 b.join(o);
+                b.outline.moved(b.x - x, b.y - y, b.atMs);
                 remove(k);
                 // The last one has moved to the free place; it may be this one.
                 if (i == count) i = k;

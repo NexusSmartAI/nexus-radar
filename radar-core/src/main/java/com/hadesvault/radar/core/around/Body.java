@@ -171,8 +171,11 @@ final class Body {
         tallLooks = lowLooks = ends = twin = 0;
         goesOn = false;
         goesAhead = y > 0;
+        twinMs = Spot.NEVER;
         joinedMs = Spot.NEVER;
         outline.begin(wide(), along());
+        outline(Double.MAX_VALUE, ms);
+        outline.settle();
         for (int i = 0; i < marks.length; i++) marks[i] = 0;
         saw(s, view, ms);
         lane.clear();
@@ -206,6 +209,20 @@ final class Body {
         return tallLooks >= TALL_LOOKS;
     }
 
+    /** Its looks fit best to something long, but nothing has proved it: two cars behind each other look the same. */
+    private boolean onlyLooksLong() {
+        return form > 1 && !goesOn && !tall();
+    }
+
+    /** Its size as far as it is proved. Gaps and alerts use {@link #wide} and {@link #along}. */
+    float provedWide() {
+        return onlyLooksLong() ? Sizes.wide(kind) : wide();
+    }
+
+    float provedAlong() {
+        return onlyLooksLong() ? Sizes.along(kind) : along();
+    }
+
     /** A bus or a lorry, and its place is still that of something short. */
     boolean goesOn() {
         return (goesOn || tall()) && along() < LONG && Sizes.unsure(kind);
@@ -230,7 +247,8 @@ final class Body {
     }
 
     /**
-     * Its size in the drawing. What goes on grows away from its near end, which stays where it is.
+     * Its size in the drawing. What goes on grows away from its near end, which stays where it is. What only looks long is drawn
+     * short, at the part of it that is nearest to the own car.
      *
      * @param room so much is free in that direction from the near end on
      */
@@ -245,8 +263,25 @@ final class Body {
             dy = (goesAhead ? 1 : -1) * (along - l) / 2;
             w = wide;
             l = along;
+        } else if (onlyLooksLong()) {
+            double wide = provedWide();
+            double along = provedAlong();
+            dx = nearest(x, Math.abs(across ? l - along : w - wide) / 2);
+            dy = nearest(y, Math.abs(across ? w - wide : l - along) / 2);
+            w = wide;
+            l = along;
         }
         outline.to(w, l, dx, dy, ms);
+    }
+
+    /** From a middle there so far towards the middle of the own car, at most. */
+    private static double nearest(double from, double most) {
+        return -Math.signum(from) * Math.min(Math.abs(from), most);
+    }
+
+    /** It is drawn on from where the figure of that record is, which has the same moment. Before {@link #join}. */
+    void figure(Body o) {
+        outline.from(o.outline, o.x - x, o.y - y, atMs);
     }
 
     /** One look more shows these ends of it. */

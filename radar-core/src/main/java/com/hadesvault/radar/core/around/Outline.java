@@ -9,8 +9,10 @@ package com.hadesvault.radar.core.around;
  * figure does over a moment, so that it never jumps. Only for the eyes: gaps, lanes and alerts use the record.
  */
 final class Outline {
-    /** Metres in a second that the middle moves at most because of that, and twice as much for the length, so that one end rests. */
+    /** Metres in a second that the middle moves because of that, and twice as much for the length, so that one end rests. */
     static final double SLIDES = 2.5;
+    /** But it is there after so many milliseconds: a figure that is late shows a thing where it is not. */
+    static final double LONGEST_MS = 1500;
 
     // What it will be, and what it still is away from that at a moment, fading out over so many milliseconds.
     double toWide, toAlong, toX, toY;
@@ -24,6 +26,12 @@ final class Outline {
         toWide = wide;
         toAlong = along;
         toX = toY = offWide = offAlong = offX = offY = 0;
+        lasts = 0;
+    }
+
+    /** Nobody has seen it yet, so it is there at once. */
+    void settle() {
+        offWide = offAlong = offX = offY = 0;
         lasts = 0;
     }
 
@@ -55,12 +63,24 @@ final class Outline {
         fade(ms);
     }
 
+    /** It goes on with the figure of another record, whose place is so much farther to the right and ahead. */
+    void from(Outline o, double dx, double dy, long ms) {
+        o.at(ms);
+        at(ms);
+        wide = o.wide;
+        along = o.along;
+        x = o.x + dx;
+        y = o.y + dy;
+        fade(ms);
+    }
+
     private void fade(long ms) {
         offWide = wide - toWide;
         offAlong = along - toAlong;
         offX = x - toX;
         offY = y - toY;
         fromMs = ms;
-        lasts = 1000 / SLIDES * Math.max(Math.sqrt(offX * offX + offY * offY), Math.max(Math.abs(offAlong), Math.abs(offWide)) / 2);
+        double way = Math.max(Math.sqrt(offX * offX + offY * offY), Math.max(Math.abs(offAlong), Math.abs(offWide)) / 2);
+        lasts = Math.min(LONGEST_MS, 1000 / SLIDES * way);
     }
 }

@@ -362,7 +362,10 @@ public class AroundTest {
     public void whatOneCameraFollowedIsOneThing() {
         assertEquals(1, afterAJump(9, 1));
         assertEquals("with the number that it had", 1, out[0].id);
-        assertEquals("at the place that was seen last", 9, out[0].x, 1);
+        assertEquals("at the place that was seen last", 9, around.bodies[0].x, 1);
+        assertEquals("its figure does not jump", 4.5, out[0].x, 0.3);
+        assertEquals(1, around.read(300 + 1400, out));
+        assertEquals("but is there soon", 9, out[0].x, 1);
     }
 
     /** A tracker can change over to another thing. Then both stay. */

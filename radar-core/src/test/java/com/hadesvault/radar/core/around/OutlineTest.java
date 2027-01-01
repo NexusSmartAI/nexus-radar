@@ -62,4 +62,32 @@ public class OutlineTest {
         o.at(5000);
         assertEquals(4.2, o.along, 1e-6);
     }
+
+    /** A figure far from its thing would be a wrong place, so a long way is done faster. */
+    @Test
+    public void aLongWayDoesNotTakeLonger() {
+        o.begin(1.7, 4.2);
+        o.moved(0, -12, 0);
+        o.at(0);
+        assertEquals(12, o.y, 1e-6);
+        o.at((long) Outline.LONGEST_MS);
+        assertEquals(0, o.y, 1e-6);
+    }
+
+    /** Of two records that become one the older figure goes on. */
+    @Test
+    public void itGoesOnWithAnotherFigure() {
+        Outline other = new Outline();
+        other.begin(2.5, 11);
+        other.moved(0, 1, 0);
+        o.begin(1.7, 4.2);
+        o.from(other, 0.5, 2, 0);
+        o.at(0);
+        assertEquals(11, o.along, 1e-6);
+        assertEquals(0.5, o.x, 1e-6);
+        assertEquals(1, o.y, 1e-6);
+        o.at(5000);
+        assertEquals(4.2, o.along, 1e-6);
+        assertEquals(0, o.y, 1e-6);
+    }
 }

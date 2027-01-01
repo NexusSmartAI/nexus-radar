@@ -230,8 +230,10 @@ final class Twins {
             fit(a, b, Sizes.wide(k), Sizes.along(k));
             if (small(other.kind) && other.kind != k) fit(a, b, Sizes.wide(other.kind), Sizes.along(other.kind));
         } else {
-            fit(a, b, sure.wide(), sure.along());
-            if (other.wide() != sure.wide() || other.along() != sure.along()) fit(a, b, other.wide(), other.along());
+            float w = other.provedWide();
+            float l = other.provedAlong();
+            fit(a, b, sure.provedWide(), sure.provedAlong());
+            if (w != sure.provedWide() || l != sure.provedAlong()) fit(a, b, w, l);
             if (Sizes.unsure(a.kind) || Sizes.unsure(b.kind)) fitLong(a, b);
         }
         double miss = cost / (3 * looks - 2);
@@ -283,8 +285,12 @@ final class Twins {
         add(b, b.spots[b.newest()].ms, b, own, b.atMs);
         add(s, v, Math.min(ms, b.atMs), b, own, b.atMs);
         cost = Double.MAX_VALUE;
-        fit(b, b, b.wide(), b.along());
-        if (s.wide() != b.wide() || s.along() != b.along()) fit(b, b, s.wide(), s.along());
+        fit(b, b, b.provedWide(), b.provedAlong());
+        // What this one look takes for long is no proof either.
+        boolean shorter = s.form > 1;
+        float w = shorter ? Sizes.wide(s.kind) : s.wide();
+        float l = shorter ? Sizes.along(s.kind) : s.along();
+        if (w != b.provedWide() || l != b.provedAlong()) fit(b, b, w, l);
         if (Sizes.unsure(b.kind) || Sizes.unsure(s.kind)) fitLong(b, b);
         return cost / (3 * looks - 2) <= VEHICLES;
     }
