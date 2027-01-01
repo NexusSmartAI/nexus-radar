@@ -26,6 +26,8 @@ public final class AroundThing {
     public float aside;
     /** Sides of it in metres: the usual ones of its kind and form, not measured. */
     public float wide, along;
+    /** That end of a long vehicle has never been seen, so nobody knows how far it goes on there: a drawing lets it fade. */
+    public boolean openFront, openRear;
     /** Its front in degrees to the right of the front of the own car, NaN when not known. */
     public float heading;
     /** How fast it moves over the ground, in metres a second; NaN when nothing proves that it moves. */
