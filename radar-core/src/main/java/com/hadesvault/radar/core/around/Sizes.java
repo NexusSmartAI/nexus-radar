@@ -36,6 +36,8 @@ final class Sizes {
      * bus, and a bus.
      */
     static final int FORMS = 4;
+    /** The last one of them. */
+    static final int BUS = 3;
     private static final float[] FORM_WIDE = {0, 1.3f, 2.2f, 2.5f}, FORM_LONG = {0, 2.7f, 7, 11};
     /** So much better, in squared usual errors, a form must fit than another one: how rare it is. And when it is too high for a car. */
     private static final double[] RARE = {0, 2, 3, 4}, RARE_HIGH = {2, 3, 1, 1.5};

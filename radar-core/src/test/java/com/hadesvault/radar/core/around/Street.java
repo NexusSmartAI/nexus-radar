@@ -77,6 +77,46 @@ final class Street {
         return new float[]{(float) a, (float) Math.max(0, from - 0.3), (float) b, (float) from};
     }
 
+    /** The box of something of that size, cut off where the picture ends, or null when the camera does not see it. */
+    static float[] part(Place p, double wide, double along, double high, double x, double y) {
+        CameraNumbers c = CAR.of(p);
+        double turn = Math.toRadians(c.turn);
+        Ground g = ground(p);
+        double[] edge = new double[2];
+        g.look(0, 0.5, edge);
+        double one = edge[0];
+        g.look(1, 0.5, edge);
+        double from = Math.min(one, edge[0]), to = Math.max(one, edge[0]);
+        double left = 360, right = -360, near = 1e9;
+        // Points all around it; those beside the picture are not seen.
+        for (int i = 0; i < 400; i++) {
+            double k = i % 100 / 50.0 - 1;
+            double dx = x - c.x + wide / 2 * (i < 100 ? -1 : i < 200 ? 1 : k);
+            double dy = y - c.y + along / 2 * (i < 200 ? k : i < 300 ? -1 : 1);
+            double a = Math.toDegrees(Math.atan2(dx * Math.cos(turn) - dy * Math.sin(turn), dx * Math.sin(turn) + dy * Math.cos(turn)));
+            if (a < from || a > to) continue;
+            left = Math.min(left, a);
+            right = Math.max(right, a);
+            near = Math.min(near, Math.hypot(dx, dy));
+        }
+        if (left > right) return null;
+        boolean mirror = p == Place.REAR;
+        double a = column(g, mirror ? right : left, mirror);
+        double b = column(g, mirror ? left : right, mirror);
+        return new float[]{(float) a, (float) row(g, a, b, Math.toDegrees(Math.atan2(c.height - high, near))), (float) b,
+                (float) row(g, a, b, Math.toDegrees(Math.atan2(c.height, near)))};
+    }
+
+    private static double row(Ground g, double a, double b, double low) {
+        double from = 0, to = 1;
+        for (int i = 0; i < 40; i++) {
+            double m = (from + to) / 2;
+            if (lowest(g, a, b, m) < low) from = m;
+            else to = m;
+        }
+        return from;
+    }
+
     private static double column(Ground g, double turn, boolean mirror) {
         double from = 0, to = 1;
         double[] out = new double[2];

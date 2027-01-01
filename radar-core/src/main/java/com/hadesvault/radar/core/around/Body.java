@@ -35,6 +35,13 @@ final class Body {
     /** So many boxes of one view can belong to it: the one that is followed now, and others that still stand there. */
     static final int MARKS = 3;
 
+    /** So many looks at something as high and wide as only a bus or a lorry is prove that it is one. */
+    private static final int TALL_LOOKS = 2;
+    /** Shorter than this is no long vehicle. */
+    static final float LONG = 6;
+    /** After a join the place of the other record still counts for alerts for so long, so that none goes or comes later by it. */
+    private static final long BOTH_MS = 1000;
+
     /** So many votes for a two-wheeler make a person a rider: one good look. */
     private static final float RIDES = 0.4f;
     private static final Kind[] KINDS = Kind.values();
@@ -106,6 +113,24 @@ final class Body {
     final LaneRule lane = new LaneRule();
     final Votes places = new Votes(spots.length);
     final Proof proof = new Proof();
+    /** How it is drawn. */
+    final Outline outline = new Outline();
+    private int tallLooks, lowLooks;
+    /** The {@link Twins#ends ends} of it that were ever seen. */
+    private int ends;
+    /** Proved to be as long as a bus. Only the drawing grows with it; {@link #form} stays what fits best. */
+    private boolean goesOn;
+    /** It goes on ahead, or else behind, of what is known of it. */
+    private boolean goesAhead;
+    /** It may be the thing with this number, so a drawing waits until then, see {@link Twins#PERHAPS}. */
+    int twin;
+    long twinMs;
+    /** When another record was joined to this one last, and its place, speed and size. */
+    long joinedMs;
+    double otherX, otherY, otherVx, otherVy, otherErrorX, otherErrorY, otherWide, otherAlong;
+    /** Its place is of this moment, and its speed is the one over the ground. */
+    long otherMs;
+    boolean otherGround;
 
     void begin(int id, Spot s, int view, long ms, OwnWay own) {
         this.id = id;
@@ -142,18 +167,144 @@ final class Body {
         sawX = x;
         sawY = y;
         sawMs = ms;
-        for (int i = 0; i < tracks.length; i++) tracks[i] = 0;
+        for (int i = 0; i < tracks.length; i++) {
+            tracks[i] = 0;
+            spots[i].ms = Spot.NEVER;
+        }
+        tallLooks = lowLooks = ends = twin = 0;
+        goesOn = false;
+        goesAhead = y > 0;
+        twinMs = Spot.NEVER;
+        joinedMs = Spot.NEVER;
+        outline.begin(wide(), along());
+        outline(Double.MAX_VALUE, ms);
+        outline.settle();
         for (int i = 0; i < marks.length; i++) marks[i] = 0;
-        saw(s, view);
+        saw(s, view, ms);
         lane.clear();
     }
 
-    private void saw(Spot s, int view) {
+    private void saw(Spot s, int view, long ms) {
         this.view = view;
         spots[view].copy(s);
+        spots[view].ms = ms;
+        if (s.tall) {
+            tallLooks++;
+        } else if (s.notBig && !s.cutLeft && !s.cutRight && tallLooks > 0 && ++lowLooks > tallLooks + tallLooks / 2 + 1) {
+            // It has become another thing, or the height was an error.
+            tallLooks = lowLooks = ends = 0;
+            goesOn = false;
+        }
         matched = true;
         from = s.from;
         also = s.also;
+    }
+
+    /** The view with the newest look at it. */
+    int newest() {
+        int v = view;
+        for (int i = 0; i < spots.length; i++) if (spots[i].ms > spots[v].ms) v = i;
+        return v;
+    }
+
+    /** Its looks prove that it is no car. */
+    boolean tall() {
+        return tallLooks >= TALL_LOOKS;
+    }
+
+    /** Its looks fit best to something long, but nothing has proved it: two cars behind each other look the same. */
+    private boolean onlyLooksLong() {
+        return form > 1 && !goesOn && !tall();
+    }
+
+    /** Its size as far as it is proved. Gaps and alerts use {@link #wide} and {@link #along}. */
+    float provedWide() {
+        return onlyLooksLong() ? Sizes.wide(kind) : wide();
+    }
+
+    float provedAlong() {
+        return onlyLooksLong() ? Sizes.along(kind) : along();
+    }
+
+    /** A bus or a lorry, and its place is still that of something short. */
+    boolean goesOn() {
+        return (goesOn || tall()) && along() < LONG && Sizes.unsure(kind);
+    }
+
+    /** Nothing shorter than a bus explains it and the record that was joined to it. */
+    void goesOn(boolean ahead) {
+        goesOn = true;
+        goesAhead = ahead;
+    }
+
+    /** A box of it ends at only one end, and the picture cuts it off at the other side: it goes on there. */
+    void goesOnFrom(int end) {
+        if (end == Twins.FRONT || end == Twins.REAR) goesAhead = end == Twins.REAR;
+    }
+
+    /** What is far enough before or behind the own car is known by its near end. Beside it that stays as it was. */
+    boolean goesAhead(double half) {
+        if (y - along() / 2 > half) goesAhead = true;
+        else if (y + along() / 2 < -half) goesAhead = false;
+        return goesAhead;
+    }
+
+    /**
+     * Its size in the drawing. What goes on grows away from its near end, which stays where it is. What only looks long is drawn
+     * short, at the part of it that is nearest to the own car.
+     *
+     * @param room so much is free in that direction from the near end on
+     */
+    void outline(double room, long ms) {
+        double w = wide();
+        double l = along();
+        double dx = 0, dy = 0;
+        if (goesOn()) {
+            double wide = Sizes.wide(kind, Sizes.BUS);
+            double along = Math.max(l, Math.min(Sizes.along(kind, Sizes.BUS), room));
+            dx = Math.abs(x) > w / 2 ? Math.signum(x) * (wide - w) / 2 : 0;
+            dy = (goesAhead ? 1 : -1) * (along - l) / 2;
+            w = wide;
+            l = along;
+        } else if (onlyLooksLong()) {
+            double wide = provedWide();
+            double along = provedAlong();
+            dx = nearest(x, Math.abs(across ? l - along : w - wide) / 2);
+            dy = nearest(y, Math.abs(across ? w - wide : l - along) / 2);
+            w = wide;
+            l = along;
+        }
+        outline.to(w, l, dx, dy, ms);
+    }
+
+    /** From a middle there so far towards the middle of the own car, at most. */
+    private static double nearest(double from, double most) {
+        return -Math.signum(from) * Math.min(Math.abs(from), most);
+    }
+
+    /** It is drawn on from where the figure of that record is, which has the same moment. Before {@link #join}. */
+    void figure(Body o) {
+        outline.from(o.outline, o.x - x, o.y - y, atMs);
+    }
+
+    /** One look more shows these ends of it. */
+    void ends(int seen) {
+        ends |= seen;
+    }
+
+    /** That end of a long vehicle was never seen. @param end {@link Twins#FRONT} or {@link Twins#REAR} */
+    boolean open(int end) {
+        return outline.along >= LONG && (ends & end) == 0;
+    }
+
+    /** Whether all these boxes can be told as its own ones too. */
+    boolean hasRoom(int[] more) {
+        for (int first = 0; first < marks.length; first += MARKS) {
+            int n = 0;
+            for (int i = first; i < first + MARKS; i++) n += (marks[i] != 0 ? 1 : 0) + (more[i] != 0 ? 1 : 0);
+            if (n > MARKS) return false;
+        }
+        return true;
     }
 
     /** One more box of that view belongs to it. The oldest number is forgotten. */
@@ -328,6 +479,7 @@ final class Body {
     void carry(long ms, OwnWay own, CarCameras car) {
         double dt = (ms - atMs) / 1000.0;
         if (dt <= 0) return;
+        if (both(ms)) carryOther(ms, own, car.axle);
         if (held) {
             // Also its error stays: nothing has nodded or driven on.
             atMs = ms;
@@ -364,6 +516,28 @@ final class Body {
         p[5] += away;
         if (turn != 0) rotate(Math.cos(turn), Math.sin(turn), car.axle);
         atMs = ms;
+    }
+
+    /** The same for the record that was joined to it, as long as that counts. */
+    private void carryOther(long ms, OwnWay own, double axle) {
+        double dt = (ms - otherMs) / 1000.0;
+        if (dt <= 0) return;
+        double turn = own.turned(ms) - own.turned(otherMs);
+        double c = Math.cos(turn);
+        double s = Math.sin(turn);
+        double ox = otherX + otherVx * dt;
+        double oy = otherY + otherVy * dt - (otherGround ? own.way(ms) - own.way(otherMs) : 0) - axle;
+        otherX = c * ox - s * oy;
+        otherY = s * ox + c * oy + axle;
+        boolean known = own.known(ms);
+        if (known != otherGround) {
+            otherVy += known ? own.speed(ms) : -taken;
+            otherGround = known;
+        }
+        ox = otherVx;
+        otherVx = c * ox - s * otherVy;
+        otherVy = s * ox + c * otherVy;
+        otherMs = ms;
     }
 
     /** What is before or behind the own car in its way is not on the other side of it a moment later. @return where it is at most */
@@ -464,7 +638,7 @@ final class Body {
         sawX = s.x;
         sawY = s.y;
         sawMs = ms;
-        saw(s, view);
+        saw(s, view, ms);
     }
 
     /**
@@ -571,6 +745,12 @@ final class Body {
             spots[i].copy(o.spots[i]);
             foot(o, i);
         }
+        // Nothing follows these, they only tell what was seen.
+        for (int i = 0; i < tracks.length; i++) if (tracks[i] == 0 && o.spots[i].ms > spots[i].ms) spots[i].copy(o.spots[i]);
+        tallLooks += o.tallLooks;
+        lowLooks += o.lowLooks;
+        ends |= o.ends;
+        goesOn |= o.goesOn;
         for (int i = 0; i < tracks.length; i++) mark(i, tracks[i]);
         keptMs = Math.max(keptMs, o.keptMs);
         if (o.seenMs > seenMs) {
@@ -579,6 +759,25 @@ final class Body {
             lost = o.lost;
             missed = o.missed;
         }
+    }
+
+    /** See {@link #BOTH_MS}. */
+    void both(Body o) {
+        joinedMs = o.fits && !o.lost && !o.missed ? o.atMs : Spot.NEVER;
+        otherMs = o.atMs;
+        otherGround = o.ground;
+        otherX = o.x;
+        otherY = o.y;
+        otherVx = o.vx;
+        otherVy = o.vy;
+        otherErrorX = Math.sqrt(o.p[10]);
+        otherErrorY = Math.sqrt(o.p[15]);
+        otherWide = o.wide();
+        otherAlong = o.along();
+    }
+
+    boolean both(long ms) {
+        return joinedMs != Spot.NEVER && ms - joinedMs <= BOTH_MS;
     }
 
     private void foot(Body o, int view) {

@@ -22,20 +22,20 @@ final class Ground {
     /** A box that comes so near to a side of the strip is cut off there. */
     private static final float CUT = 0.03f;
     /** Usual error of a side and of the lower edge in degrees; the second one grows with the angle. */
-    private static final double SIDE_ERROR = 1.5, LOW_ERROR = 0.6, LOW_GROWS = 0.03;
+    static final double SIDE_ERROR = 1.5, LOW_ERROR = 0.6, LOW_GROWS = 0.03;
     /** A box over so many degrees is around something long that stands beside the camera. Its ends say less, and its length is not known. */
-    private static final double LONG = 110, LONG_ERROR = 20;
+    static final double LONG = 110, LONG_ERROR = 20;
     /** Error of what says nothing. */
-    private static final double NOTHING = 40;
+    static final double NOTHING = 40;
     /** Less below the horizon a lower edge gives no distance, in degrees. */
-    private static final double LEAST_LOW = 0.8;
+    static final double LEAST_LOW = 0.8;
     /** Above this sum of squared errors, in usual errors, the shape does not fit. */
     private static final double FITS = 12;
     /**
      * A vehicle whose name says little can be so much wider at each side than its form, in metres; lamps in the dark add to it.
      * That counts as an angle, at most so many degrees.
      */
-    private static final double SIZE_ERROR = 0.25, SIZE_MOST = 8;
+    static final double SIZE_ERROR = 0.25, SIZE_MOST = 8;
     /** The errors of one look are not independent of each other, and the size is only a usual one. */
     private static final double MORE_ERROR = 1.5;
     private static final double LEAST_X = 0.25 * 0.25, LEAST_Y = 0.35 * 0.35;
@@ -138,6 +138,10 @@ final class Ground {
             look(d.left + (d.right - d.left) * i / (EDGE - 1), d.bottom, out);
             s.low = Math.max(s.low, out[1]);
         }
+        s.boxLeft = d.left;
+        s.boxTop = d.top;
+        s.boxRight = d.right;
+        s.boxBottom = d.bottom;
         box.set(0, 0, d.left, d.top, d.right, d.bottom);
         view.toPicture(box);
         s.middleX = (box.left + box.right) / 2;

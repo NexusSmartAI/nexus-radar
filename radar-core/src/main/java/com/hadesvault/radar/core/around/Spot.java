@@ -9,6 +9,10 @@ import com.hadesvault.radar.core.detect.Kind;
 
 /** One box of one look, as a place on the ground. Reused. */
 final class Spot {
+    /** Before the first look. */
+    static final long NEVER = Long.MIN_VALUE;
+    /** When the picture was taken. */
+    long ms = NEVER;
     /** The box; it belongs to the caller and is only valid during one look. */
     Detection from;
     /** Another box of the same look around the same thing, or null. */
@@ -32,6 +36,10 @@ final class Spot {
     double left, right, low;
     /** That side is cut off by the edge of the picture. */
     boolean cutLeft, cutRight;
+    /** The box itself, as shares of the strip. */
+    double boxLeft, boxTop, boxRight, boxBottom;
+    /** See {@link Tall}. */
+    boolean tall;
     /** Middle of the box in the picture that the mover of the boxes sees, and of its lower edge there. */
     double middleX, middleY, footX, footY;
     /** Sides of the box there. */
@@ -62,6 +70,12 @@ final class Spot {
     }
 
     void copy(Spot o) {
+        ms = o.ms;
+        boxLeft = o.boxLeft;
+        boxTop = o.boxTop;
+        boxRight = o.boxRight;
+        boxBottom = o.boxBottom;
+        tall = o.tall;
         kind = o.kind;
         left = o.left;
         right = o.right;
