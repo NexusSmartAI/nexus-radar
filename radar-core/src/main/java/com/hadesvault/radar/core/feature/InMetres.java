@@ -44,6 +44,7 @@ final class InMetres {
     /** The picture shows that it is a vehicle which does not come nearer. */
     private static boolean calm(Track t, Sight s, TrackMemory memory, TrackMemory.Entry m) {
         if (t.kind.group != Kind.Group.VEHICLE || t.kind.vulnerable || t.unprotected) return false;
+        if (goesPast(t, s)) return !comesIn(t, s, m) && !(t.gap < Thresholds.NEW_M && narrow(t, s));
         if (!t.grows) return stands(t, s, memory);
         // The growth is smoothed, so what cuts in shows only a part of it at first.
         if (t.growth >= Thresholds.SOME_GROWTH && soonThere(t, s)) return false;
@@ -58,6 +59,14 @@ final class InMetres {
         if (t.gap < Thresholds.NEW_M || t.gap < Thresholds.NEW_NARROW_M && s.motion.moving() && narrow(t, s)) return false;
         if (soonThere(t, s)) return false;
         return !(memory.grown(s.source.id, t, s.objects) >= Thresholds.SLOW_GROWTH);
+    }
+
+    /**
+     * Faster than in a queue all that drives or stands in the next lane gets bigger and is beside the car a moment later. About that one
+     * would hear all the time, so only its place and its way count there. But one that is very near and narrow can be a two-wheeler.
+     */
+    private static boolean goesPast(Track t, Sight s) {
+        return s.motion.kmh > Thresholds.SLOW_MAX && !t.inWay;
     }
 
     /** By the form of its box it can be a two-wheeler. Cars seen from the front can too; they keep their alert for one look. */

@@ -113,6 +113,62 @@ public class AlertTest {
         assertEquals(3, tones);
     }
 
+    private AlertLevel quiet(AlertLevel level, AlertLevel person, long now) {
+        engine.begin(FeatureId.TOO_CLOSE, SOURCE.id, now, 1000);
+        if (level != AlertLevel.NONE) engine.quiet(level, null, 1);
+        engine.begin(FeatureId.CLOSE_OBJECTS, SOURCE.id, now, 1000);
+        if (person != AlertLevel.NONE) engine.add(person, Kind.PERSON, 7);
+        engine.update(now);
+        return engine.tone;
+    }
+
+    @Test
+    public void aQuietWarningIsSilentAndAQuietDangerSoundsOnce() {
+        int tones = 0;
+        for (long t = 5000; t < 60_000; t += 100) {
+            // Between careful and danger all the time, as in close traffic.
+            AlertLevel level = t / 4000 % 2 == 0 ? AlertLevel.WARNING : AlertLevel.DANGER;
+            AlertLevel tone = quiet(level, AlertLevel.NONE, t);
+            assertEquals(level == AlertLevel.DANGER ? level : engine.alert.level, engine.alert.level);
+            if (tone != AlertLevel.NONE) tones++;
+        }
+        assertEquals(1, tones);
+        for (long t = 60_000; t < 65_000; t += 100) assertEquals(AlertLevel.NONE, quiet(AlertLevel.NONE, AlertLevel.NONE, t));
+        assertEquals("after it was over", AlertLevel.DANGER, quiet(AlertLevel.DANGER, AlertLevel.NONE, 65_000));
+    }
+
+    @Test
+    public void aNewRedOneAfterALongAmberOneSoundsAgain() {
+        StringBuilder tones = new StringBuilder();
+        for (long t = 5000; t < 160_000; t += 100) {
+            boolean red = t < 8000 || t >= 30_000 && t < 33_000 || t >= 90_000;
+            if (quiet(red ? AlertLevel.DANGER : AlertLevel.WARNING, AlertLevel.NONE, t) != AlertLevel.NONE) tones.append(t).append(' ');
+        }
+        assertEquals("not after a short time, and not while it stays red", "5000 90000 ", tones.toString());
+    }
+
+    /** The tones of the others come at the same moments, whatever a quiet one does meanwhile. */
+    @Test
+    public void aQuietAlertTakesNoToneAway() {
+        for (AlertLevel quiet : new AlertLevel[]{AlertLevel.WARNING, AlertLevel.DANGER}) {
+            for (AlertLevel person : new AlertLevel[]{AlertLevel.WARNING, AlertLevel.DANGER}) {
+                assertEquals(quiet + " " + person, tones(AlertLevel.NONE, person), tones(quiet, person));
+            }
+        }
+    }
+
+    private static String tones(AlertLevel quiet, AlertLevel person) {
+        AlertTest t = new AlertTest();
+        StringBuilder out = new StringBuilder();
+        for (long now = 5000; now < 40_000; now += 100) {
+            boolean there = now >= 8000 && now % 15_000 < 6000;
+            AlertLevel tone = t.quiet(quiet, there ? person : AlertLevel.NONE, now);
+            if (there && tone != AlertLevel.NONE) out.append(now).append(tone).append(' ');
+            if (there && quiet == AlertLevel.WARNING) assertEquals("the loud one is shown", Kind.PERSON, t.engine.alert.kind);
+        }
+        return out.toString();
+    }
+
     @Test
     public void higherLevelSoundsAtOnce() {
         Track t = put(1, Kind.PERSON, 0.5f, 0.35f, 0);

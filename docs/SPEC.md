@@ -29,14 +29,14 @@ Only one or two cameras may open at a time on many players: measure, then take t
 Each is separate, can be switched off, and has written conditions. "Model" needs the trained detector, "plain" works with ordinary image processing.
 | Feature | Views | Speed | Needs |
 |---|---|---|---|
-| People, animals, vehicles close to the car | any outside | 0-15 km/h | model |
+| People, animals, vehicles close to the car | any outside | 0-22 km/h | model |
 | Something moved near the parked or just starting car | any outside | standing | plain |
 | Crossing traffic while reversing | rear | 0-10, moving back or chosen by the driver | model |
 | Vehicle beside you (blind spot) | left, right | over 20 | model |
 | Vehicle or bicycle coming from behind before opening a door | left, right, rear | standing | model |
 | Car ahead has driven off | front | standing | model |
-| Closing in fast on what is ahead | front | over 20 | model |
-| Too close behind the vehicle ahead, as a time gap estimate class (low, very low), only after set-up | front | over 40 | model |
+| Closing in fast on what is ahead | front | over 18, so that no speed is without one of the two | model |
+| Too close behind the vehicle ahead, as a time gap estimate class (low, very low): from the places in metres, amber without a tone and red with one; another straight camera only after set-up | front | over 20, with drawn lines over 40 | model |
 | Leaving the lane | front: the recorder's view without set-up, another camera only when straight | over 60 | plain, lane lines seen; off until switched on |
 | Low obstacle (cone, pole, kerb stone), experimental | any outside | 0-10 | model |
 | Tired driver, experimental | inside | over 20 | separate face model, not in version 1: show as not available |

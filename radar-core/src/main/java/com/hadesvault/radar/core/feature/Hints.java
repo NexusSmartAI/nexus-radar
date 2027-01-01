@@ -13,4 +13,9 @@ public interface Hints {
      * @param objectId Track.id, or any steady number for the same cause; keeps the tones from repeating
      */
     void add(AlertLevel level, Kind kind, int objectId);
+
+    /** The same for what is ordinary and lasts long: a warning without a tone, and a danger with only one until it is over. */
+    default void quiet(AlertLevel level, Kind kind, int objectId) {
+        add(level, kind, objectId);
+    }
 }

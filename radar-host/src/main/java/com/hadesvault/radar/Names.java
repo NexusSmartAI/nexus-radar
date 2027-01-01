@@ -35,7 +35,8 @@ public final class Names {
     /** "Person, rear"; empty without an alert. Only where the level is shown in another way. */
     public static String brief(Context c, Alert alert, RadarState state) {
         if (alert.level == AlertLevel.NONE) return "";
-        String what = c.getString(alert.kind == null ? of(alert.feature) : of(alert.kind));
+        String what = c.getString(alert.feature == FeatureId.TOO_CLOSE ? R.string.alert_too_close
+                : alert.kind == null ? of(alert.feature) : of(alert.kind));
         SourceView s = state.source(alert.sourceId);
         return s == null ? what : c.getString(R.string.alert_at, what, c.getString(of(s.config.place)));
     }
@@ -75,6 +76,7 @@ public final class Names {
             case NO_VIEW: return R.string.reason_no_view;
             case VIEW_NOT_CHECKED: return R.string.reason_not_checked;
             case LINES_MISSING: return R.string.reason_lines;
+            case PLACES_OFF: return R.string.reason_places;
             case SWITCHED_OFF: return R.string.reason_off;
             case NOT_RUNNING: return R.string.reason_not_running;
             case STARTING: return R.string.reason_starting;

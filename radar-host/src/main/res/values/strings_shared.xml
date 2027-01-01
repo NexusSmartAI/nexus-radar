@@ -33,6 +33,8 @@
     <string name="alert_warning">Careful: %1$s</string>
     <string name="alert_danger">Danger: %1$s</string>
     <string name="alert_at">%1$s, %2$s</string>
+    <!-- "Careful: Too close, front". The long name stands in the list of the features. -->
+    <string name="alert_too_close">Too close</string>
 
     <string name="place_front">front</string>
     <string name="place_rear">rear</string>
@@ -139,6 +141,7 @@
     <string name="reason_no_view">no camera for this side is chosen</string>
     <string name="reason_not_checked">confirm the place of the camera</string>
     <string name="reason_lines">draw the lines on the picture</string>
+    <string name="reason_places">switch on \"Lanes and places in metres\" in the settings, if it fits your car</string>
     <string name="reason_off">switched off</string>
     <string name="reason_not_running">Radar is not started</string>
     <string name="reason_starting">detection is starting</string>

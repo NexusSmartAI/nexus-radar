@@ -13,7 +13,7 @@ import com.hadesvault.radar.core.source.Place;
  * The names are saved in the settings, so do not rename them.
  */
 public enum FeatureId {
-    CLOSE_OBJECTS(true, false, 0, Thresholds.SLOW_MAX, Place.OUTSIDE),
+    CLOSE_OBJECTS(true, false, 0, Thresholds.CLOSE_MAX, Place.OUTSIDE),
     CROSS_TRAFFIC(true, false, 0, Thresholds.REVERSE_MAX, Place.REAR),
     CLOSING_IN(true, false, Thresholds.CLOSING_MIN, ANY, Place.FRONT),
     DOOR_OPENING(true, false, 0, Thresholds.STANDING_MAX, Place.LEFT, Place.RIGHT, Place.REAR),

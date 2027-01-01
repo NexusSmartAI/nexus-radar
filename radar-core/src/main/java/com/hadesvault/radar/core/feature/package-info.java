@@ -26,7 +26,10 @@
  *                                                                           only after 30 s without movement
  * LANE_LEAVING     was 2 s in the middle between two lines, now at a line   warning, once until in the middle again
  *                  recorder: 2 s well inside of one line, now over it       the same; silent with the turn signal
- * TOO_CLOSE        time gap class from the drawn lines for 1.5 s            low notice, very low warning
+ * TOO_CLOSE        recorder: time gap to the vehicle before the own car,    under 1 s warning without a tone; under 0.5 s
+ *                  from its place in metres, up to 10 m, for 1.5 s; not     danger with one tone until it is over
+ *                  one that drives away, crosses or is beside
+ *                  else: time gap class from the drawn lines for 1.5 s      low notice, very low warning
  * AHEAD_DROVE_OFF  stood 3 s ahead, now clearly smaller, way not taken by   notice for 5 s; never a tone, because it could
  *                  anything else                                            be taken for "go"
  * TIRED_DRIVER     not in this version

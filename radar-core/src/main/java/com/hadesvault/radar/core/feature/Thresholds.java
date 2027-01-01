@@ -16,9 +16,13 @@ public final class Thresholds {
     public static final int STANDING_MAX = 3;
     public static final int REVERSE_MAX = 10;
     public static final int SLOW_MAX = 15;
+    /** Things near the car are looked at up to this speed, and from CLOSING_MIN on also how fast one comes near: no speed without both. */
+    public static final int CLOSE_MAX = 22;
     public static final int BESIDE_MIN = 20;
-    public static final int CLOSING_MIN = 20;
-    public static final int GAP_MIN = 40;
+    public static final int CLOSING_MIN = 18;
+    /** With places in metres, and with the drawn lines. */
+    public static final int GAP_MIN = 20;
+    public static final int GAP_LINES_MIN = 40;
     public static final int LANE_MIN = 60;
     public static final int DRIVER_MIN = 20;
     public static final int ANY = 1000;
@@ -48,7 +52,7 @@ public final class Thresholds {
     public static final float TOUCH_NOW_S = 0.8f, TOUCH_BRAKE_NOW = 3;
     /** Metres between the moving car and a vehicle beside it. Less is not measured well enough. */
     public static final float TOUCHES_M = 0.3f;
-    /** The same for one that was seen only once, so that nobody knows how it moves. */
+    /** The same for one that was seen only once, so that nobody knows how it moves, and for a narrow one in the next lane. */
     public static final float NEW_M = 1.1f;
     /**
      * And while the own car drives for one that can be a two-wheeler, although it is called a vehicle: its box is at the most so many
@@ -77,6 +81,15 @@ public final class Thresholds {
     /** Nearer to the horizon one picture row means too many metres. */
     public static final float GAP_MIN_BELOW_HORIZON = 0.03f;
     public static final long GAP_HOLD_MS = 1500;
+    /** The same with places in metres, and where each of them ends again: between the two nothing changes. */
+    public static final float GAP_CAREFUL_S = 1f, GAP_CAREFUL_END_S = 1.15f;
+    public static final float GAP_DANGER_S = 0.5f, GAP_DANGER_END_S = 0.6f;
+    /** Metres: what is farther away is not measured well enough to begin, and to stay. */
+    public static final float GAP_FAR_M = 10, GAP_FAR_END_M = 11.5f;
+    /** Metres from the middle of the own way to its middle: with more it drives in the next lane, or is passed. */
+    public static final float GAP_ASIDE_M = 1.1f, GAP_ASIDE_END_M = 1.4f;
+    /** Metres along and aside: a new number so near to the place of the last look is the same vehicle. */
+    public static final float GAP_SAME_M = 1.5f, GAP_SAME_ASIDE_M = 0.7f;
 
     // Crossing traffic: CrossTraffic. Sideways speed in picture widths per second, without the turning of the own car.
     public static final float CROSS_MIN_SPEED = 0.08f;
@@ -190,6 +203,8 @@ public final class Thresholds {
     public static final int MAX_REPEATS = 2;
     /** A warning about the same thing sounds again only after a calm time, not when its level just flickers. */
     public static final long CALM_MS = 3000;
+    /** The tone of a quiet danger comes again after the calm time without any quiet alert, or after this time without a red one. */
+    public static final long QUIET_AGAIN_MS = 30_000;
 
     private Thresholds() {
     }
