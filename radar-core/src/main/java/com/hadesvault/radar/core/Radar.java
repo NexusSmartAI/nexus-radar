@@ -373,6 +373,7 @@ public final class Radar {
         f.modelOff = detector == Engine.State.SWITCHED_OFF;
         f.modelTooSlow = tooSlow;
         f.motion = motion;
+        f.places = settings.metres == RadarSettings.METRES_YES;
         f.sources = settings.sources();
         f.live = live;
         Map<FeatureId, FeatureStatus> out = new EnumMap<>(FeatureId.class);
