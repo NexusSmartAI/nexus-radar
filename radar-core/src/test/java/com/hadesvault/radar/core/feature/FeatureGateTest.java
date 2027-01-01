@@ -179,6 +179,28 @@ public class FeatureGateTest {
     }
 
     @Test
+    public void tooCloseWorksSlowerWithPlacesInMetres() {
+        SourceConfig straight = at("cam:0", Place.FRONT);
+        straight.straight = true;
+        straight.horizon = 40;
+        straight.markRow = 90;
+        SourceConfig recorder = SourceConfig.recorder(Place.FRONT);
+        assertEquals("WORKING/WAITS_FOR_SPEED", tooClose(straight, 30));
+        assertEquals("WORKING/NONE", tooClose(straight, 40));
+        assertEquals("WORKING/NONE", tooClose(recorder, 20));
+        assertEquals("WORKING/WAITS_FOR_SPEED", tooClose(recorder, 19));
+        recorder.laid = true;
+        assertEquals("a lens that nobody has measured", "NEEDS_SETUP/LINES_MISSING", tooClose(recorder, 50));
+    }
+
+    private String tooClose(SourceConfig s, float kmh) {
+        f.sources = Collections.singletonList(s);
+        f.live = Collections.singletonList(s.id);
+        f.motion = new Motion(kmh, Motion.Choice.NONE);
+        return FeatureGate.status(FeatureId.TOO_CLOSE, new TooClose(), true, false, f).toString();
+    }
+
+    @Test
     public void lowThingsNeedAModelThatKnowsThem() {
         f.noLowThings = true;
         assertEquals("NOT_POSSIBLE/NOT_BUILT", status(FeatureId.LOW_OBSTACLE));

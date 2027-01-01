@@ -47,6 +47,7 @@ public final class FeatureGate {
         if (!on) return stopped(Reason.SWITCHED_OFF);
         Reason setUp = Reason.NO_VIEW;
         boolean usable = false;
+        boolean atSpeed = false;
         EnumSet<Place> watched = EnumSet.noneOf(Place.class);
         EnumSet<Place> missing = EnumSet.noneOf(Place.class);
         for (SourceConfig s : f.sources) {
@@ -55,6 +56,7 @@ public final class FeatureGate {
             // Reporting a missing picture is just the work of this one.
             boolean now = r == Reason.NONE && (f.live.contains(s.id) || id == FeatureId.PICTURE_LOST);
             (now ? watched : missing).add(s.place);
+            atSpeed |= now && (!f.motion.known() || feature.worksAt(s, f.motion.kmh));
             if (r == Reason.NONE) {
                 usable = true;
             } else if (r.ordinal() > setUp.ordinal()) {
@@ -69,6 +71,7 @@ public final class FeatureGate {
         if (watched.isEmpty()) return stopped(Reason.NO_PICTURE);
         Reason speed = speed(id, f.motion);
         if (speed == Reason.NO_SPEED) return stopped(speed);
+        if (speed == Reason.NONE && !atSpeed) speed = Reason.WAITS_FOR_SPEED;
         Reason waits = speed != Reason.NONE ? speed : id.model && f.modelTooSlow ? Reason.TOO_SLOW : feature.waitsFor();
         return new FeatureStatus(FeatureStatus.State.WORKING, waits, watched, missing);
     }

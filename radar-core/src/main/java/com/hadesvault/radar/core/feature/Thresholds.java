@@ -20,7 +20,9 @@ public final class Thresholds {
     public static final int CLOSE_MAX = 22;
     public static final int BESIDE_MIN = 20;
     public static final int CLOSING_MIN = 18;
-    public static final int GAP_MIN = 40;
+    /** With places in metres, and with the drawn lines. */
+    public static final int GAP_MIN = 20;
+    public static final int GAP_LINES_MIN = 40;
     public static final int LANE_MIN = 60;
     public static final int DRIVER_MIN = 20;
     public static final int ANY = 1000;
@@ -79,6 +81,13 @@ public final class Thresholds {
     /** Nearer to the horizon one picture row means too many metres. */
     public static final float GAP_MIN_BELOW_HORIZON = 0.03f;
     public static final long GAP_HOLD_MS = 1500;
+    /** The same with places in metres, and where each of them ends again: between the two nothing changes. */
+    public static final float GAP_CAREFUL_S = 1f, GAP_CAREFUL_END_S = 1.15f;
+    public static final float GAP_DANGER_S = 0.5f, GAP_DANGER_END_S = 0.6f;
+    /** Metres: what is farther away is not measured well enough to begin, and to stay. */
+    public static final float GAP_FAR_M = 10, GAP_FAR_END_M = 11.5f;
+    /** Metres from the middle of the own way to its middle: with more it drives in the next lane, or is passed. */
+    public static final float GAP_ASIDE_M = 1.1f, GAP_ASIDE_END_M = 1.4f;
 
     // Crossing traffic: CrossTraffic. Sideways speed in picture widths per second, without the turning of the own car.
     public static final float CROSS_MIN_SPEED = 0.08f;
