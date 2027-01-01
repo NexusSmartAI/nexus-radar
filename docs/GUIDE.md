@@ -190,7 +190,7 @@ The normal display of panel, widget and floating window: the road as if you look
 | a vehicle with white lamps towards you | it comes towards you. It is drawn only while your car stands, because on recorded drives this was wrong too often while it drove. Many oncoming vehicles are not recognised as such, so dark lamps say nothing. It needs **Settings**, **Side of the road**; in NexusDrive that is found by itself |
 | a pale body or sign on a pale patch | its place is only rough |
 | a body across the road | it was seen to cross while your car stood. Most crossing vehicles are still drawn lengthwise |
-| a dashed outline | no camera sees it now, but it is expected there. On a side that is not watched a dark body stands in it |
+| a dashed outline | no camera sees it now, but it is expected there. It goes away after a moment. On a side that is not watched a dark body stands in it |
 | a long vehicle whose end fades away | Radar has not seen that end, so nobody knows how long it is |
 | "+2" | two more were recognised at this side |
 

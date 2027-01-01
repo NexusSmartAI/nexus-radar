@@ -13,7 +13,9 @@ Your car on the road, from behind and above, in 3D. Everything in the pictures o
 | ring with a person | a person |
 | ring with a paw | an animal |
 | star | an object |
-| dashed outline | no camera sees it now, but it is expected there |
+| white lamps on a vehicle | it comes towards you. Only while your own car stands, and most oncoming vehicles do not get them |
+| wide pale patch | Radar is not sure of the lane. Take it as if it were yours |
+| dashed outline | no camera sees it now, but it is expected there. It goes away after a moment |
 | blue light beside your car | Radar has just looked there. It does **not** mean that nothing is there |
 | dots beside your car, hatching, **Not watched** | Radar does not look at this side now |
 | amber, **Careful** | something matters on this side |
@@ -63,7 +65,8 @@ No person judged these: the reference came from the same detection model and our
 - **Shows itself in other places:** a home screen widget, a small floating window, and a panel inside launchers that support it.
   It is also **built into our launcher [NexusDrive](https://github.com/NexusSmartAI/nexus-drive)**. Then you do not need this app: remove it, because only one of the two can run.
 
-Each hint works only at certain speeds: [table of all features](GUIDE.md#features).
+Each hint works only at certain speeds: people, animals and vehicles close to the car up to 22 km/h, closing in fast from 18 km/h on, **Too close** from 20 km/h on. [Table of all features](GUIDE.md#features).
+**Too close** needs the picture of a 360 recorder that Radar knows and **Lanes and places in metres**, so it is not there at first. [How it works](GUIDE.md#limits).
 
 ### Where the pictures come from
 
