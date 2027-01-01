@@ -15,7 +15,7 @@ Your car on the road, from behind and above, in 3D. Everything in the pictures o
 | star | an object |
 | white lamps on a vehicle | it comes towards you. Only while your own car stands, and most oncoming vehicles do not get them |
 | wide pale patch | Radar is not sure of the lane. Take it as if it were yours |
-| dashed outline | no camera sees it now, but it is expected there. It goes away after a moment |
+| dashed outline | no camera has seen it for about two seconds, but it is expected there. It goes away after a moment |
 | blue light beside your car | Radar has just looked there. It does **not** mean that nothing is there |
 | dots beside your car, hatching, **Not watched** | Radar does not look at this side now |
 | amber, **Careful** | something matters on this side |
@@ -54,7 +54,7 @@ No person judged these: the reference came from the same detection model and our
 
 ## What it does
 
-- **Shows the road around your car in 3D** with one figure for each thing, also when two cameras see it. The places are guessed from the picture; they are no distances. The lanes need the recorder that Radar knows and
+- **Shows the road around your car in 3D** with one figure for each thing. When two cameras see the same thing, Radar tries to join them to one figure; that is a guess, and two can stay. The places are guessed from the picture; they are no distances. The lanes need the recorder that Radar knows and
   your word that the cameras sit as in the measured car. Else Radar shows only the side and a rough near or far.
 - **Says what it does not know.** A side that is not watched is hatched and says so. A thing of an unsure kind is a Vehicle, an Animal or an Object.
 - **Shows the camera pictures**, one large or all side by side, with a box and a name for each thing.
