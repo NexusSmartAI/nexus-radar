@@ -148,8 +148,9 @@ public class FeatureGateTest {
         Motion parking = Motion.UNKNOWN.withChoice(Motion.Choice.PARKING);
         Motion reversing = Motion.UNKNOWN.withChoice(Motion.Choice.REVERSING);
         assertEquals(Reason.NONE, FeatureGate.speed(FeatureId.CLOSE_OBJECTS, new Motion(15, Motion.Choice.NONE)));
+        assertEquals(Reason.NONE, FeatureGate.speed(FeatureId.CLOSE_OBJECTS, new Motion(16, Motion.Choice.PARKING)));
         assertEquals(Reason.WAITS_FOR_SPEED,
-                FeatureGate.speed(FeatureId.CLOSE_OBJECTS, new Motion(16, Motion.Choice.PARKING)));
+                FeatureGate.speed(FeatureId.CLOSE_OBJECTS, new Motion(23, Motion.Choice.PARKING)));
         assertEquals(Reason.WAITS_FOR_SPEED, FeatureGate.speed(FeatureId.BLIND_SPOT, new Motion(5, Motion.Choice.NONE)));
         assertEquals(Reason.NO_SPEED, FeatureGate.speed(FeatureId.CLOSE_OBJECTS, Motion.UNKNOWN));
         assertEquals(Reason.NONE, FeatureGate.speed(FeatureId.CLOSE_OBJECTS, parking));
@@ -160,6 +161,21 @@ public class FeatureGateTest {
         assertEquals("GPS does not know the direction", Reason.WAITS_FOR_REVERSING,
                 FeatureGate.speed(FeatureId.CROSS_TRAFFIC, new Motion(5, Motion.Choice.NONE)));
         assertEquals(Float.NaN, new Motion(-1, Motion.Choice.NONE).kmh, 0);
+    }
+
+    /** At every speed something looks at what is near ahead. */
+    @Test
+    public void noSpeedIsWithoutAnAlertForNearThings() {
+        int both = 0;
+        for (float kmh = 0; kmh <= 130; kmh += 0.1f) {
+            Motion m = new Motion(kmh, Motion.Choice.NONE);
+            boolean near = FeatureGate.speed(FeatureId.CLOSE_OBJECTS, m) == Reason.NONE;
+            boolean closing = FeatureGate.speed(FeatureId.CLOSING_IN, m) == Reason.NONE;
+            assertEquals("at " + kmh, true, near || closing);
+            if (near && closing) both++;
+        }
+        assertEquals("room for a speed that is a bit wrong", true, both >= 30);
+        assertEquals(true, FeatureId.CLOSE_OBJECTS.uses(Place.FRONT) && FeatureId.CLOSING_IN.uses(Place.FRONT));
     }
 
     @Test

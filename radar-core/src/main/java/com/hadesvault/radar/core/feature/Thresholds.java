@@ -16,8 +16,10 @@ public final class Thresholds {
     public static final int STANDING_MAX = 3;
     public static final int REVERSE_MAX = 10;
     public static final int SLOW_MAX = 15;
+    /** Things near the car are looked at up to this speed, and from CLOSING_MIN on also how fast one comes near: no speed without both. */
+    public static final int CLOSE_MAX = 22;
     public static final int BESIDE_MIN = 20;
-    public static final int CLOSING_MIN = 20;
+    public static final int CLOSING_MIN = 18;
     public static final int GAP_MIN = 40;
     public static final int LANE_MIN = 60;
     public static final int DRIVER_MIN = 20;

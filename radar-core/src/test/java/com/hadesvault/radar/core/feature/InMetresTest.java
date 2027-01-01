@@ -103,6 +103,33 @@ public class InMetresTest {
         }
     }
 
+    /** Beside the car a moment later. In a queue the same thing could come closer and stay. */
+    @Test
+    public void fasterThanInAQueueTheNextLaneGivesNoAlert() {
+        for (Place p : SourceConfig.RECORDER_PLACES) {
+            tracker.clear();
+            place(p);
+            drive(20);
+            Track t = near(Kind.CAR);
+            t.growth = 0.5f;
+            assertEquals(p.name(), AlertLevel.NONE, seen(t));
+            t.inWay = true;
+            assertEquals("in the own way", AlertLevel.WARNING, atLeast(seen(t)));
+            t.inWay = false;
+            metres(t, 0.2f, Float.POSITIVE_INFINITY, 0);
+            assertEquals("touches", AlertLevel.WARNING, atLeast(seen(t)));
+            metres(t, 2, 1.5f, 2);
+            assertEquals("will touch", AlertLevel.WARNING, seen(t));
+            tracker.clear();
+            t = near(Kind.MOTORCYCLE);
+            assertEquals("has no protection", AlertLevel.WARNING, atLeast(seen(t)));
+        }
+    }
+
+    private static AlertLevel atLeast(AlertLevel l) {
+        return l == AlertLevel.DANGER ? AlertLevel.WARNING : l;
+    }
+
     @Test
     public void onlyAPlaceInMetresLowers() {
         Track t = near(Kind.CAR);
@@ -242,6 +269,7 @@ public class InMetresTest {
         for (int side = -1; side <= 1; side += 2) {
             tracker.clear();
             float left = side < 0 ? 0.1f : 0.7f;
+            drive(side < 0 ? 8 : 20);
             Track t = put(Kind.VEHICLE, left, 0.5f);
             t.grows = true;
             seen(t);
