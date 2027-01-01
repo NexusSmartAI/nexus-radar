@@ -52,7 +52,7 @@ public final class Thresholds {
     public static final float TOUCH_NOW_S = 0.8f, TOUCH_BRAKE_NOW = 3;
     /** Metres between the moving car and a vehicle beside it. Less is not measured well enough. */
     public static final float TOUCHES_M = 0.3f;
-    /** The same for one that was seen only once, so that nobody knows how it moves. */
+    /** The same for one that was seen only once, so that nobody knows how it moves, and for a narrow one in the next lane. */
     public static final float NEW_M = 1.1f;
     /**
      * And while the own car drives for one that can be a two-wheeler, although it is called a vehicle: its box is at the most so many
@@ -203,6 +203,8 @@ public final class Thresholds {
     public static final int MAX_REPEATS = 2;
     /** A warning about the same thing sounds again only after a calm time, not when its level just flickers. */
     public static final long CALM_MS = 3000;
+    /** The tone of a quiet danger comes again after the calm time without any quiet alert, or after this time without a red one. */
+    public static final long QUIET_AGAIN_MS = 30_000;
 
     private Thresholds() {
     }

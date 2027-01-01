@@ -51,8 +51,8 @@ public final class Arbiter implements Hints {
     private int repeats;
     private long loudMs;
     private boolean calmed;
-    /** When there was a quiet hint at last, and whether it has had its tone. */
-    private long quietMs;
+    /** When there was a quiet hint at last, and a red one, and whether it has had its tone. */
+    private long quietMs, quietRedMs;
     private boolean quietToned;
 
     /** Starts one feature call: its old hints for this source go away. @param keepMs life of the new ones */
@@ -120,7 +120,13 @@ public final class Arbiter implements Hints {
             for (int i = 0; i < IDS.length; i++) {
                 Hint h = e.getValue()[i];
                 if (h.level == AlertLevel.NONE || now > h.untilMs || h.quiet && !withQuiet) continue;
-                if (h.quiet) quietMs = now;
+                if (h.quiet) {
+                    quietMs = now;
+                    if (h.level == AlertLevel.DANGER) {
+                        if (now - quietRedMs >= Thresholds.QUIET_AGAIN_MS) quietToned = false;
+                        quietRedMs = now;
+                    }
+                }
                 int more = h.level.compareTo(best);
                 if (more > 0 || more == 0 && (h.quiet == top.quiet ? first(s.alert, IDS[i], e.getKey(), feature, source) : top.quiet)) {
                     best = h.level;

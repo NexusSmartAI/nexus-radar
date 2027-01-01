@@ -137,6 +137,16 @@ public class AlertTest {
         assertEquals("after it was over", AlertLevel.DANGER, quiet(AlertLevel.DANGER, AlertLevel.NONE, 65_000));
     }
 
+    @Test
+    public void aNewRedOneAfterALongAmberOneSoundsAgain() {
+        StringBuilder tones = new StringBuilder();
+        for (long t = 5000; t < 160_000; t += 100) {
+            boolean red = t < 8000 || t >= 30_000 && t < 33_000 || t >= 90_000;
+            if (quiet(red ? AlertLevel.DANGER : AlertLevel.WARNING, AlertLevel.NONE, t) != AlertLevel.NONE) tones.append(t).append(' ');
+        }
+        assertEquals("not after a short time, and not while it stays red", "5000 90000 ", tones.toString());
+    }
+
     /** The tones of the others come at the same moments, whatever a quiet one does meanwhile. */
     @Test
     public void aQuietAlertTakesNoToneAway() {

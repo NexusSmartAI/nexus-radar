@@ -44,7 +44,7 @@ final class InMetres {
     /** The picture shows that it is a vehicle which does not come nearer. */
     private static boolean calm(Track t, Sight s, TrackMemory memory, TrackMemory.Entry m) {
         if (t.kind.group != Kind.Group.VEHICLE || t.kind.vulnerable || t.unprotected) return false;
-        if (goesPast(t, s)) return !comesIn(t, s, m);
+        if (goesPast(t, s)) return !comesIn(t, s, m) && !(t.gap < Thresholds.NEW_M && narrow(t, s));
         if (!t.grows) return stands(t, s, memory);
         // The growth is smoothed, so what cuts in shows only a part of it at first.
         if (t.growth >= Thresholds.SOME_GROWTH && soonThere(t, s)) return false;
@@ -63,7 +63,7 @@ final class InMetres {
 
     /**
      * Faster than in a queue all that drives or stands in the next lane gets bigger and is beside the car a moment later. About that one
-     * would hear all the time, so only its place and its way count there.
+     * would hear all the time, so only its place and its way count there. But one that is very near and narrow can be a two-wheeler.
      */
     private static boolean goesPast(Track t, Sight s) {
         return s.motion.kmh > Thresholds.SLOW_MAX && !t.inWay;

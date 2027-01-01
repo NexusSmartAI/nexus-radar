@@ -126,6 +126,27 @@ public class InMetresTest {
         }
     }
 
+    /** A two-wheeler is often called "vehicle" at first. */
+    @Test
+    public void aNarrowOneVeryNearCanBeATwoWheeler() {
+        for (Place p : new Place[]{Place.FRONT, Place.LEFT, Place.RIGHT}) {
+            for (float kmh : new float[]{14, 16, 21}) {
+                tracker.clear();
+                place(p);
+                drive(kmh);
+                Track t = put(Kind.VEHICLE, 0.4f, 0.7f);
+                t.grows = true;
+                t.growth = 0.5f;
+                metres(t, 0.8f, Float.POSITIVE_INFINITY, 0);
+                assertEquals(p + " at " + kmh, AlertLevel.WARNING, atLeast(seen(t)));
+                if (kmh < 15) continue;
+                t.left -= 0.3f;
+                t.right += 0.3f;
+                assertEquals("a car", AlertLevel.NONE, seen(t));
+            }
+        }
+    }
+
     private static AlertLevel atLeast(AlertLevel l) {
         return l == AlertLevel.DANGER ? AlertLevel.WARNING : l;
     }
