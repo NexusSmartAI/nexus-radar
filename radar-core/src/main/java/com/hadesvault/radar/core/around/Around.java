@@ -543,6 +543,9 @@ public final class Around implements Places {
                 // The place is the one that was just seen.
                 if (stands && o.moves && !b.moves) b.go();
                 if (!stands || b.moves) b.speed(o, own, cameras.axle);
+                // The number has gone from a two-wheeler to the car beside it, or back. Both stay. What the number says about the speed
+                // still counts, so that no alert comes later than it did.
+                if (!twins.sameSort(o, b, v, own)) continue;
                 b.id = Math.min(b.id, o.id);
                 b.join(o);
                 remove(k);

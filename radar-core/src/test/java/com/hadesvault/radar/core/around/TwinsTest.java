@@ -62,6 +62,29 @@ public class TwinsTest {
         assertEquals(2, around.read(2200, out));
     }
 
+    /** The number of a box can go over to the next thing in the same direction. It takes nobody with it. */
+    @Test
+    public void aNumberThatGoesOverEndsNoTwoWheeler() {
+        Kind[][] pairs = {{Kind.MOTORCYCLE, Kind.CAR}, {Kind.PERSON, Kind.CAR}, {Kind.CAR, Kind.MOTORCYCLE}, {Kind.CAR, Kind.CAR}};
+        for (Kind[] pair : pairs) {
+            around.clear();
+            Tracker tracker = new Tracker();
+            for (int i = 0; i < 5; i++) {
+                street.empty().with(Place.RIGHT, pair[0], 4.5, 0, 0.8f);
+                around.look(Place.RIGHT, street.look(), 0.4f, i * 300);
+                tracker.update(street.post, i * 300, 5000, 0.4f);
+                around.linked(Place.RIGHT, street.post, tracker);
+            }
+            street.empty().with(Place.RIGHT, pair[1], 9, 1, 0.8f);
+            around.look(Place.RIGHT, street.look(), 0.4f, 1500);
+            street.post.found[0].track = tracker.tracks[0].id;
+            around.linked(Place.RIGHT, street.post, tracker);
+            boolean one = pair[0] == pair[1];
+            assertEquals(pair[0] + " " + pair[1], one ? 1 : 2, around.count);
+            assertTrue(pair[0] + " " + pair[1], count(pair[0].group) > 0);
+        }
+    }
+
     @Test
     public void nobodyIsAPartOfAVehicle() {
         for (Kind who : new Kind[]{Kind.PERSON, Kind.COW, Kind.DOG, Kind.BICYCLE}) {

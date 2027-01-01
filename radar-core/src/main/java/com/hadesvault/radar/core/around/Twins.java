@@ -264,6 +264,18 @@ final class Twins {
         return cost / (3 * looks - 2) <= MISNAMED;
     }
 
+    /**
+     * The names of a record and of a newer one allow one thing. A number in a picture can go over from a two-wheeler to the car beside
+     * it, so a vehicle must be a new one whose boxes fit to a two-wheeler.
+     */
+    boolean sameSort(Body old, Body b, int v, OwnWay own) {
+        if (small(old.kind) == small(b.kind) || old.kind == Kind.VEHICLE_OR_CYCLE || b.kind == Kind.VEHICLE_OR_CYCLE
+                || old.kind.group == Kind.Group.THING || b.kind.group == Kind.Group.THING) return true;
+        Body little = small(b.kind) ? b : old;
+        Body big = little == b ? old : b;
+        return misnamed(little.kind, big.kind, big) && misnamed(old, b.spots[v], v, own, b.atMs);
+    }
+
     /** Whether one shape explains this box too, although its place does not fit to that of the record. Only for two vehicles. */
     boolean explains(Body b, Spot s, int v, OwnWay own, long ms) {
         if (b.kind.group != Kind.Group.VEHICLE || s.kind.group != Kind.Group.VEHICLE || small(b.kind) || small(s.kind)) return false;
