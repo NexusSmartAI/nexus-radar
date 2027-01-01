@@ -73,6 +73,17 @@ public class InMetresTest {
         t.brake = brake;
     }
 
+    /** So it is for the side of a bus that hangs above the road: it can be near, and then the picture counts. */
+    @Test
+    public void whatCanBeNearerThanItsPlaceKeepsItsAlert() {
+        place(Place.LEFT);
+        Track t = near(Kind.VEHICLE);
+        metres(t, 1.2f, Float.POSITIVE_INFINITY, 0);
+        assertEquals(AlertLevel.NONE, seen(t));
+        metres(t, 1.2f, Float.NaN, 0);
+        assertEquals(AlertLevel.WARNING, seen(t));
+    }
+
     /** One more look that sees it. */
     private AlertLevel seen(Track t) {
         now += STEP;

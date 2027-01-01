@@ -76,6 +76,8 @@ public final class Around implements Places {
     private static final double PROVED = 0.5;
     /** Not less than this between two things, in metres: then they touch. */
     private static final double TOUCH = 0.05;
+    /** Metres, the fewest possible ones, to the side of a bus whose lower edge hangs above the road; and seconds until something is near. */
+    private static final double HANGS = 1.5, SOON = 3;
     /** So near to a camera, in metres, the detector finds nearly everything; what leaves that part goes on a bit farther. */
     private static final double GOOD = 7, LEFT_IT = 10;
     /** So much of a thing must stand on road that a camera sees, see {@link CameraNumbers#sees(double, double, double, double)}. */
@@ -262,6 +264,7 @@ public final class Around implements Places {
             s.score = d.score;
             g.place(d, s);
             s.tall = Tall.bus(place, d, s.kind);
+            s.nearest = Tall.nearest(place, d, s.kind, s.low, cameras.of(place).height);
             // The boxes come with the best score first.
             boolean known = false;
             for (int k = 0; k < n && !known; k++) {
@@ -655,6 +658,21 @@ public final class Around implements Places {
                 // After a join a second box of it is not the one that is followed.
                 if (b.tracks[v] == t.id || Float.isNaN(t.gap) && b.both(ms) && b.marked(v, t.id)) measure(b, t, ms);
             }
+            hangs(t, v);
+        }
+    }
+
+    /**
+     * The side of a bus can be nearer than its lower edge says, and that edge jumps from its wheels to its tail and back. So the
+     * smaller gap counts, and nobody knows whether it comes nearer. The lens is at the side of the car.
+     */
+    private void hangs(Track t, int v) {
+        for (int i = 0; i < count && !Float.isNaN(t.gap); i++) {
+            Body b = bodies[i];
+            // NaN is never less.
+            if (b.tracks[v] != t.id || !(b.spots[v].nearest < HANGS)) continue;
+            t.gap = Math.min(t.gap, (float) b.spots[v].nearest);
+            if (t.reach > SOON) t.reach = Float.NaN;
         }
     }
 

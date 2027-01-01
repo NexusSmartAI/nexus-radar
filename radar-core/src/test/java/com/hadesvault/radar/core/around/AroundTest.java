@@ -14,6 +14,8 @@ import com.hadesvault.radar.core.detect.Detection;
 import com.hadesvault.radar.core.detect.Kind;
 import com.hadesvault.radar.core.detect.LensShape;
 import com.hadesvault.radar.core.detect.PostProcess;
+import com.hadesvault.radar.core.detect.PostProcessTest;
+import com.hadesvault.radar.core.detect.Track;
 import com.hadesvault.radar.core.detect.Tracker;
 import com.hadesvault.radar.core.detect.WideView;
 import com.hadesvault.radar.core.source.Place;
@@ -266,6 +268,53 @@ public class AroundTest {
         link(tracker, 4, 3, 0);
         assertEquals(1, around.read(Around.CARRY_MS, out));
         assertEquals(0, around.read(Around.CARRY_MS + 1, out));
+    }
+
+    /** Its lower edge hangs above the road, so the place of that edge is farther out than the side of the bus. */
+    @Test
+    public void theTailOfABusIsNearerThanItsLowerEdgeSays() {
+        for (Place p : new Place[]{Place.LEFT, Place.RIGHT}) {
+            // Over the upper edge of the strip, and where its lower edge would stand it would be as high as a bus.
+            float[] tail = p == Place.LEFT ? new float[]{0.27f, 0, 0.88f, 0.73f} : new float[]{0.17f, 0, 0.97f, 0.76f};
+            Track t = measured(p, Kind.VEHICLE, tail);
+            assertTrue(p + " gap " + t.gap, t.gap > 0.5 && t.gap < 1.5);
+            assertTrue("nobody knows how it moves: " + t.reach, Float.isNaN(t.reach));
+        }
+    }
+
+    /** All others keep the gap of their place: cars, what is cut off but not high, a bus two lanes away, and a three-wheeler. */
+    @Test
+    public void onlyTheSideOfABusIsMeasuredLikeThat() {
+        float[] car = Street.part(Place.LEFT, 1.7, 4.2, 1.5, -3.1, 0.5);
+        assertEquals(1.2, measured(Place.LEFT, Kind.VEHICLE, car).gap, 0.35);
+        assertFalse(Float.isNaN(measured(Place.LEFT, Kind.VEHICLE, car).reach));
+        float[] near = {0.2f, 0, 0.8f, 0.95f};
+        assertFalse(Float.isNaN(measured(Place.LEFT, Kind.CAR, near).reach));
+        float[] far = {0.16f, 0, 0.75f, 0.53f};
+        Track t = measured(Place.LEFT, Kind.BUS, far);
+        assertTrue("gap " + t.gap, t.gap > 2);
+        assertFalse(Float.isNaN(t.reach));
+        float[] tail = {0.27f, 0, 0.88f, 0.73f};
+        assertFalse(Tall.nearest(Place.LEFT, PostProcessTest.d(0, 0.9f, tail[0], tail[1], tail[2], tail[3]), Kind.THREE_WHEELER, 20, 1.1) > 0);
+        assertFalse(Tall.nearest(Place.FRONT, PostProcessTest.d(0, 0.9f, tail[0], tail[1], tail[2], tail[3]), Kind.BUS, 20, 0.7) > 0);
+    }
+
+    /** What the alerts get to know about this box after three looks. */
+    private Track measured(Place p, Kind k, float[] box) {
+        around.clear();
+        Tracker tracker = new Tracker();
+        long from = begin += 100_000;
+        for (long ms = from; ms <= from + 1400; ms += 700) {
+            around.speed(12, ms);
+            street.empty().with(k, 0.8f, box);
+            look(p, ms);
+            toPicture(p);
+            tracker.update(street.post, ms, 5000, START);
+            around.linked(p, street.post, tracker);
+            around.measure(p, tracker, ms);
+        }
+        assertFalse(p + " has a place", Float.isNaN(tracker.tracks[0].gap));
+        return tracker.tracks[0];
     }
 
     private void link(Tracker tracker, double x, double y, long ms) {
