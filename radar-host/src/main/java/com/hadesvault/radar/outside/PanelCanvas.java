@@ -63,7 +63,7 @@ final class PanelCanvas {
 
     /** See {@link com.hadesvault.radar.car.Pace#next}. The chip works beside the processor, so its pictures cost the detector less. */
     int share() {
-        return byChip ? 2 : 4;
+        return byChip ? 2 : 3;
     }
 
     /** Throws when the surface is gone. */

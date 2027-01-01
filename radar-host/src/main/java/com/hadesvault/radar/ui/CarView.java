@@ -20,7 +20,7 @@ import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.host.R;
 
-/** The car on its road on the live page, drawn from the state of Radar. The strip below it has the words. */
+/** The car on its road on the live page, drawn from the state of Radar. */
 @SuppressLint("ViewConstructor")
 final class CarView extends View {
     private final Pace pace = new Pace();
@@ -29,15 +29,18 @@ final class CarView extends View {
 
     CarView(Context c) {
         super(c);
-        painter = new CarPainter(c, false);
+        painter = new CarPainter(c, true);
         painter.theme(Skin.now().name());
         setContentDescription(c.getText(R.string.car_picture));
     }
 
     void show(RadarState s) {
-        // Said in the middle only while there is no picture at all.
-        state = CarReading.of(s, new CarState.Say(AlertLevel.NONE, "", "", Names.title(getContext(), Watched.of(s)),
-                Names.help(getContext(), s)));
+        Context c = getContext();
+        AlertLevel level = s.running ? s.alert.level : AlertLevel.NONE;
+        // The title is said only while there is no picture at all.
+        state = CarReading.of(s, new CarState.Say(level, s.running ? Names.of(c, s.alert, s) : "", s.running ? Names.brief(c, s.alert, s) : "",
+                Names.title(c, Watched.of(s)), Names.help(c, s), Names.word(c, level), s.running ? Names.what(c, s.alert) : "",
+                s.running ? Names.side(c, s.alert, s) : ""));
         invalidate();
     }
 
@@ -48,6 +51,6 @@ final class CarView extends View {
         boolean moving = painter.draw(canvas, getWidth(), getHeight(), state, now);
         long took = SystemClock.elapsedRealtime() - now;
         pace.took(took);
-        if (moving) postInvalidateDelayed(Math.max(1, pace.next(4) - took));
+        if (moving) postInvalidateDelayed(Math.max(1, pace.next(3) - took));
     }
 }

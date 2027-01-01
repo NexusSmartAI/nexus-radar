@@ -5,8 +5,8 @@
 package com.hadesvault.radar.car;
 
 /**
- * How soon the next picture may come while something moves: up to 25 in a second, and fewer when each one takes long, so that most of
- * the processor stays for the detector. No Android classes.
+ * How soon the next picture may come while something moves: up to 25 in a second, and fewer when each one takes long. They come
+ * from one thread, so nearly all of the processor stays for the detector. No Android classes.
  */
 public final class Pace {
     /** 25 and 5 pictures a second. */
@@ -34,7 +34,7 @@ public final class Pace {
         any = true;
     }
 
-    /** @param share of the time that the pictures may take: 4 is a quarter. @return from the begin of one picture to the next, in ms */
+    /** @param share of the time that the pictures may take: 3 is a third. @return from the begin of one picture to the next, in ms */
     public long next(int share) {
         return Math.max(quickMs, Math.min(SLOW_MS, Math.round(took * share)));
     }

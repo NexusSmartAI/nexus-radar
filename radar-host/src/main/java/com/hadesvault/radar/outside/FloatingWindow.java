@@ -236,7 +236,7 @@ final class FloatingWindow {
             boolean moving = painter.draw(canvas, getWidth(), getHeight(), shown, pictures);
             long took = SystemClock.elapsedRealtime() - now;
             pace.took(took);
-            if (moving) postInvalidateDelayed(Math.max(1, pace.next(4) - took));
+            if (moving) postInvalidateDelayed(Math.max(1, pace.next(3) - took));
         }
     }
 }
