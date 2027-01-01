@@ -159,6 +159,48 @@ public class SeatsTest {
         assertEquals("gone for good", 0, things.count);
     }
 
+    /** When its place goes from before the car to beside it, or back, the figure goes around the corner and not over the car. */
+    @Test
+    public void aFigureGoesAroundTheOwnCar() {
+        for (int side = -1; side <= 1; side += 2) {
+            m.all.clear();
+            things = new Placed(new Seats());
+            AroundThing t = m.add(Kind.CAR, side * 0.4, 4.7, Lane.OWN);
+            draw(2000);
+            float before = y(of(Kind.CAR));
+            for (int way = 0; way < 2; way++) {
+                t.x = t.aside = way == 0 ? side * 2.1f : side * 0.4f;
+                t.y = way == 0 ? 0 : 4.7f;
+                t.lane = way == 0 ? side < 0 ? Lane.LEFT : Lane.RIGHT : Lane.OWN;
+                for (int i = 0; i < 80; i++) {
+                    draw();
+                    Things.Thing f = of(Kind.CAR);
+                    assertFalse("over the car at " + f.x + " " + f.y, Math.abs(f.x) < Stage.CAR_WIDE + f.halfW - 0.05f
+                            && Math.abs(f.y) < Stage.CAR_LONG + f.halfL - 0.05f);
+                }
+                assertEquals("and it gets there", way == 0 ? 0 : before, y(of(Kind.CAR)), 0.1f);
+            }
+        }
+    }
+
+    /** A vehicle that is known to be a bus at last does not get long from one drawing to the next. */
+    @Test
+    public void aFigureGrowsSlowly() {
+        AroundThing t = m.add(Kind.VEHICLE, -3.4, 6, Lane.LEFT);
+        draw(2000);
+        float along = of(Kind.VEHICLE).along;
+        t.along = 11;
+        t.wide = 2.5f;
+        for (int i = 0; i < 4000 / FRAME; i++) {
+            draw();
+            float now = of(Kind.VEHICLE).along;
+            assertTrue(along + " " + now, now >= along && now - along < 0.5f);
+            along = now;
+        }
+        assertEquals(11, along, 0);
+        assertEquals(2.5f, of(Kind.VEHICLE).wide, 0);
+    }
+
     @Test
     public void anotherNameMustLast() {
         AroundThing t = m.add(Kind.CAR, 3.3, 3, Lane.RIGHT);

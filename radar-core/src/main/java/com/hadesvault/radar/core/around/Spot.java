@@ -40,6 +40,8 @@ final class Spot {
     double boxLeft, boxTop, boxRight, boxBottom;
     /** See {@link Tall}. */
     boolean tall;
+    /** The fewest metres from the camera to it, NaN when its place says it. See {@link Tall#nearest}. */
+    double nearest = Double.NaN;
     /** Middle of the box in the picture that the mover of the boxes sees, and of its lower edge there. */
     double middleX, middleY, footX, footY;
     /** Sides of the box there. */
@@ -80,6 +82,7 @@ final class Spot {
         left = o.left;
         right = o.right;
         low = o.low;
+        nearest = o.nearest;
         cutLeft = o.cutLeft;
         cutRight = o.cutRight;
         middleX = o.middleX;

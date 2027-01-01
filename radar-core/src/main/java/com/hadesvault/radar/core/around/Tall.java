@@ -18,6 +18,13 @@ final class Tall {
     static final double HIGH = 2.4, WIDE = 2.5;
     /** Nearer to the horizon, in degrees, nothing can be measured; and a box that ends so near to the upper edge is cut off. */
     private static final double FROM = 6, CUT = 1;
+    /**
+     * Metres: what goes on over the upper edge and would be so high at the place of its lower edge is a bus or a lorry. Its side can
+     * end so high above the road.
+     */
+    private static final double HANGS = 2.1, SKIRT = 0.6;
+    /** Of both side strips: height of the lens, and the angles below the horizon of their upper and lower edge. */
+    private static final double SIDE_LENS = 1.1, SIDE_FROM = -22, SIDE_TO = 36;
     /** The strips are so many degrees wide. */
     private static final double ACROSS = 176;
 
@@ -29,7 +36,7 @@ final class Tall {
         switch (place) {
             case FRONT: return bus(d, 0.68, -22, 34);
             case REAR: return bus(d, 1.2, -16, 42);
-            case LEFT: case RIGHT: return bus(d, 1.1, -22, 36);
+            case LEFT: case RIGHT: return bus(d, SIDE_LENS, SIDE_FROM, SIDE_TO) || goesOver(d) && wide(d, SIDE_LENS, SIDE_FROM, SIDE_TO) >= WIDE;
             default: return false;
         }
     }
@@ -38,9 +45,36 @@ final class Tall {
     private static boolean bus(Detection d, double lens, double from, double to) {
         double low = from + d.bottom * (to - from);
         if (low < FROM || d.top * (to - from) <= CUT) return false;
-        double slope = Math.tan(Math.toRadians(low));
-        double high = lens * (1 - Math.tan(Math.toRadians(from + d.top * (to - from))) / slope);
-        double wide = lens * (d.right - d.left) * Math.toRadians(ACROSS) / slope;
-        return high >= HIGH && wide >= WIDE;
+        return high(d, lens, from, to) >= HIGH && wide(d, lens, from, to) >= WIDE;
+    }
+
+    /** It is cut off by the upper edge of a side view, and what is seen of it is already higher than a car. */
+    private static boolean goesOver(Detection d) {
+        return SIDE_FROM + d.bottom * (SIDE_TO - SIDE_FROM) >= FROM && d.top * (SIDE_TO - SIDE_FROM) <= CUT
+                && high(d, SIDE_LENS, SIDE_FROM, SIDE_TO) >= HANGS;
+    }
+
+    private static double wide(Detection d, double lens, double from, double to) {
+        return lens * (d.right - d.left) * Math.toRadians(ACROSS) / Math.tan(Math.toRadians(from + d.bottom * (to - from)));
+    }
+
+    /** Above the road, when its lower edge stands on the road. */
+    private static double high(Detection d, double lens, double from, double to) {
+        double top = Math.tan(Math.toRadians(from + d.top * (to - from)));
+        return lens * (1 - top / Math.tan(Math.toRadians(from + d.bottom * (to - from))));
+    }
+
+    /**
+     * Before, behind and between its wheels the lower edge of a bus hangs in the air. Beside the car it is then nearer than that
+     * edge says.
+     *
+     * @param low    angle of its lower edge below the horizon, in degrees
+     * @param height of the lens above the road
+     * @return the fewest metres that can be from the lens to it; NaN when its lower edge can be believed
+     */
+    static double nearest(Place place, Detection d, Kind k, double low, double height) {
+        if (place != Place.LEFT && place != Place.RIGHT || k.group != Kind.Group.VEHICLE || k == Kind.THREE_WHEELER
+                || k == Kind.VEHICLE_OR_CYCLE) return Double.NaN;
+        return low < FROM || !goesOver(d) ? Double.NaN : (height - SKIRT) / Math.tan(Math.toRadians(low));
     }
 }

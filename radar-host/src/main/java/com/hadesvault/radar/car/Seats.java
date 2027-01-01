@@ -37,6 +37,8 @@ final class Seats {
     private static final float COMES_MS = 250, GOES_MS = 600;
     /** How fast a correction is made, per second: usually, for what stands, and with an alert. And never faster, in metres a second. */
     private static final float PULL = 2.2f, PULL_CALM = 1.8f, PULL_ALERT = 7, FASTEST = 7;
+    /** So fast a figure grows or gets shorter, in metres a second; its width a fifth of that. */
+    private static final float GROWS = 7;
     /** Its speed is smoothed over such a time. */
     private static final float SPEED_MS = 500;
     /** Another name, size or sign must last so long before the drawing changes. */
@@ -60,6 +62,8 @@ final class Seats {
         boolean present, wanted;
         long bodyMs;
         float x, y, vx, vy;
+        /** The size that it gets. */
+        float wide, along;
         /** Speed of the correction. */
         float cx, cy;
         /** How much of it is there. */
@@ -161,6 +165,7 @@ final class Seats {
             }
             s.part = Math.max(0, s.part);
             if (!there && s.wanted) moving = true;
+            moving |= s.out.along != s.along || s.out.wide != s.wide;
             moving |= s.part < 1 || !s.present || Math.abs(s.vx) + Math.abs(s.vy) + Math.abs(s.cx) + Math.abs(s.cy) > 0.03f;
         }
     }
@@ -213,7 +218,9 @@ final class Seats {
         s.wanted = false;
         s.beganMs = first ? now - SURE_MS : now;
         s.losesMs = s.crowdedMs = NEVER;
-        look(s.out, t);
+        look(s, t);
+        s.out.wide = s.wide;
+        s.out.along = s.along;
     }
 
     private void take(Seat s, AroundThing t, AlertLevel level, long now) {
@@ -221,14 +228,14 @@ final class Seats {
         s.from = t;
         s.bodyMs = now;
         // An alert must name what it is about.
-        boolean same = s.out.kind == t.kind && s.out.along == t.along && s.out.exact == t.exact && s.out.across == t.across && s.out.way == t.way;
+        boolean same = s.out.kind == t.kind && s.along == t.along && s.out.exact == t.exact && s.out.across == t.across && s.out.way == t.way;
         if (same) s.differs = false;
         else if (!s.differs) {
             s.differs = true;
             s.otherMs = now;
         }
         if (s.differs && (level != AlertLevel.NONE || now - s.otherMs >= HOLDS_MS)) {
-            look(s.out, t);
+            look(s, t);
             s.differs = false;
         }
         s.level = level;
@@ -250,10 +257,11 @@ final class Seats {
     }
 
     /** All that must not change all the time. */
-    private static void look(AroundThing o, AroundThing t) {
+    private static void look(Seat s, AroundThing t) {
+        AroundThing o = s.out;
         o.kind = t.kind;
-        o.wide = t.wide;
-        o.along = t.along;
+        s.wide = t.wide;
+        s.along = t.along;
         o.exact = t.exact;
         o.errorAside = t.errorAside;
         o.errorAlong = t.errorAlong;
@@ -334,9 +342,15 @@ final class Seats {
                 s.cx = s.cy = 0;
             }
         }
+        o.along = towards(o.along, s.along, GROWS * dt);
+        o.wide = towards(o.wide, s.wide, GROWS / 5 * dt);
         o.id = s.id;
         o.x = o.aside = s.x;
         o.y = s.y;
+    }
+
+    private static float towards(float from, float to, float most) {
+        return from < to ? Math.min(to, from + most) : Math.max(to, from - most);
     }
 
     private static float most(float v) {
