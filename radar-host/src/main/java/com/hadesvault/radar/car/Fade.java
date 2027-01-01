@@ -32,25 +32,4 @@ final class Fade {
     static Fade round(float x, float y, float radius, int[] colors, float... at) {
         return new Fade(x, y, x, y, radius, colors, at);
     }
-
-    /** From the left to the right edge of the shape. */
-    static Fade across(Shape s, int[] colors, float... at) {
-        float[] b = s.bounds();
-        return line(b[0], 0, b[2], 0, colors, at);
-    }
-
-    /** From the upper to the lower edge of the shape. */
-    static Fade down(Shape s, int[] colors, float... at) {
-        float[] b = s.bounds();
-        return line(0, b[1], 0, b[3], colors, at);
-    }
-
-    /** From the upper left corner of the shape to its right side, 0.7 of the way down. */
-    static Fade slant(Shape s, int[] colors, float... at) {
-        float[] b = s.bounds();
-        float gx = 1 / ((b[2] - b[0]) * 1.49f);
-        float gy = 0.7f / ((b[3] - b[1]) * 1.49f);
-        float d = gx * gx + gy * gy;
-        return line(b[0], b[1], b[0] + gx / d, b[1] + gy / d, colors, at);
-    }
 }

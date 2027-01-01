@@ -11,8 +11,8 @@ import android.view.View;
 import com.hadesvault.radar.car.CarPainter;
 
 /**
- * A still picture for an app that has Radar built in, to stand behind its own words while Radar shows nothing: the car from
- * above with unlit cameras, and nothing found. It is always dark, so the words over it must be light. It needs no Radar that
+ * A still picture for an app that has Radar built in, to stand behind its own words while Radar shows nothing: the car on
+ * its road with unlit cameras, and nothing found. It is always dark, so the words over it must be light. It needs no Radar that
  * runs, opens nothing, and is drawn only when Android asks for it.
  */
 public final class CarScene extends View {

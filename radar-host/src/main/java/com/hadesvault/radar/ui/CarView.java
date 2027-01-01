@@ -15,35 +15,45 @@ import com.hadesvault.radar.Watched;
 import com.hadesvault.radar.car.CarPainter;
 import com.hadesvault.radar.car.CarReading;
 import com.hadesvault.radar.car.CarState;
+import com.hadesvault.radar.car.Pace;
+import com.hadesvault.radar.car.Redraw;
 import com.hadesvault.radar.core.RadarState;
 import com.hadesvault.radar.core.feature.AlertLevel;
 import com.hadesvault.radar.host.R;
 
-/** The car from above on the live page, drawn from the state of Radar. The strip below it has the words. */
+/** The car on its road on the live page, drawn from the state of Radar. */
 @SuppressLint("ViewConstructor")
-final class CarView extends View {
-    private static final long FRAME_MS = 50;
-
+final class CarView extends View implements Redraw.Host {
+    private final Redraw redraw = new Redraw(this, new Pace(), 3);
     private final CarPainter painter;
     private CarState state;
+    /** The alert that is shown, with its level in words. */
+    private String told = "";
 
     CarView(Context c) {
         super(c);
-        painter = new CarPainter(c, false);
+        painter = new CarPainter(c, true);
         painter.theme(Skin.now().name());
         setContentDescription(c.getText(R.string.car_picture));
     }
 
     void show(RadarState s) {
-        // Said in the middle only while there is no picture at all.
-        state = CarReading.of(s, new CarState.Say(AlertLevel.NONE, "", "", Names.title(getContext(), Watched.of(s)),
-                Names.help(getContext(), s)));
-        invalidate();
+        Context c = getContext();
+        AlertLevel level = s.running ? s.alert.level : AlertLevel.NONE;
+        String alert = s.running ? Names.of(c, s.alert, s) : "";
+        // The title is said only while there is no picture at all.
+        state = CarReading.of(s, new CarState.Say(level, alert, s.running ? Names.brief(c, s.alert, s) : "",
+                Names.title(c, Watched.of(s)), Names.help(c, s), Names.word(c, level), s.running ? Names.what(c, s.alert) : "",
+                s.running ? Names.side(c, s.alert, s) : ""));
+        redraw.changed(SystemClock.elapsedRealtime(), !alert.equals(told));
+        told = alert;
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         if (state == null || getWidth() == 0 || getHeight() == 0) return;
-        if (painter.draw(canvas, getWidth(), getHeight(), state, SystemClock.elapsedRealtime())) postInvalidateDelayed(FRAME_MS);
+        long now = SystemClock.elapsedRealtime();
+        boolean moving = painter.draw(canvas, getWidth(), getHeight(), state, now);
+        redraw.drawn(now, SystemClock.elapsedRealtime(), moving);
     }
 }

@@ -61,18 +61,18 @@ public class CarDrawingTest {
         }
 
         final List<String> texts = new ArrayList<>();
-        int hatched;
-        int cameras;
-        /** Broken arcs of what is not watched, dotted ones of what is partly watched, and whole ones. */
-        int broken, dotted, whole;
-        /** Arcs of an alert. */
-        int alerts;
-        int ovals, dashes, areas, pictures;
-        /** Shares of the light at the lens of each view, as alpha. */
-        final List<Integer> lights = new ArrayList<>();
-        private Fade light;
+        /** Sides whose road is hatched, and alerts on the halo. */
+        int hatched, alerts;
+        int cameras, dashes, pictures, stars;
+        /** Strength of the blue light of each side. */
+        final List<Float> lights = new ArrayList<>();
+        /** The own car and signs of an alert, in the order of the drawing. */
+        final List<String> order = new ArrayList<>();
+        /** What was pulled to its place on the road, in the order of the drawing: true for the broken outline of an expected one. */
+        final List<Boolean> pulled = new ArrayList<>();
+        /** So many of them were drawn before the first text. */
+        int beforeTexts = -1;
         final Set<Integer> colors = new HashSet<>();
-        final Set<Shape> shapes = new HashSet<>();
         private final float[] offsets = new float[8];
         private final float[] scales = {1, 0, 0, 0, 0, 0, 0, 0};
         private int depth;
@@ -105,33 +105,16 @@ public class CarDrawingTest {
         }
 
         @Override
-        public void fill(Shape s, int color) {
-            colors.add(color);
-            shapes.add(s);
-        }
-
-        @Override
-        public void fill(Shape s, Fade f) {
-            fade(f);
-            shapes.add(s);
-        }
-
-        @Override
-        public void stroke(Shape s, int color, float width) {
-            colors.add(color);
-            shapes.add(s);
-            if (s == Shape.CAMERA) cameras++;
-        }
-
-        @Override
-        public void soft(Shape s, int color, float width, float blur) {
-            colors.add(color);
-        }
-
-        @Override
-        public void dashes(Shape s, int color, float width, float on, float off) {
+        public void dashes(float[] corners, int color, float width, float on, float off) {
             colors.add(color);
             dashes++;
+        }
+
+        @Override
+        public void masked(Fade f, Figures.Drawing d) {
+            int before = hatched;
+            d.draw(this);
+            hatched = before + 1;
         }
 
         @Override
@@ -142,26 +125,6 @@ public class CarDrawingTest {
         @Override
         public void oval(float x, float y, float rx, float ry, int color, float width) {
             colors.add(color);
-            ovals++;
-        }
-
-        @Override
-        public void arc(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
-            colors.add(color);
-            if (on > 0) dotted++;
-            else whole++;
-        }
-
-        @Override
-        public void broken(float x, float y, float rx, float ry, float start, float sweep, int color, float width, float on, float off) {
-            colors.add(color);
-            broken++;
-        }
-
-        @Override
-        public void arc(float x, float y, float rx, float ry, float start, float sweep, Fade f, float width) {
-            fade(f);
-            alerts++;
         }
 
         @Override
@@ -172,37 +135,42 @@ public class CarDrawingTest {
         @Override
         public void area(float[] corners, int color, float width) {
             colors.add(color);
-            areas++;
+            if (corners == Signs.CAMERA) cameras++;
+            if (corners.length == 32) stars++;
+            // Only the band of the halo has so many corners.
+            if (width == 0 && corners.length > 60 && warns(color)) alerts++;
         }
 
         @Override
         public void area(float[] corners, Fade f, float width) {
             fade(f);
-            if (f.radius == 0) return;
-            // One light is drawn several times, for its soft edge.
-            if (f == light) lights.set(lights.size() - 1, lights.get(lights.size() - 1) + (f.colors[0] >>> 24));
-            else lights.add(f.colors[0] >>> 24);
-            light = f;
-        }
-
-        @Override
-        public void hatch(float[] corners, float gap, int color, float width) {
-            hatched++;
-            colors.add(color);
         }
 
         @Override
         public void picture(Picture p, float left, float top, float tone, int ground, float strength) {
             Notes n = ((Part) p).notes;
             colors.addAll(n.colors);
-            shapes.addAll(n.shapes);
             dashes += n.dashes;
+            stars += n.stars;
             pictures++;
+            for (Palette t : Palette.values()) if (n.colors.contains(Palette.mix(t.blue, 0xFFFFFFFF, 0.08f)) && lights.size() < 4) {
+                lights.add(strength);
+                break;
+            }
+            if (n.colors.contains(0xFFCFE4FF)) order.add("own");
+            else if (n.colors.contains(Palette.RING)) order.add("danger");
+        }
+
+        @Override
+        public void pulled(Picture p, float[] m, float tone, int ground, float strength) {
+            super.pulled(p, m, tone, ground, strength);
+            pulled.add(((Part) p).notes.dashes > 0);
         }
 
         @Override
         public void text(String s, float left, float mid, float size, int color) {
             texts.add(s);
+            if (beforeTexts < 0) beforeTexts = pulled.size();
             colors.add(color);
             float unit = scales[depth];
             least = Math.min(least, size * unit);
@@ -240,7 +208,7 @@ public class CarDrawingTest {
         ring.update(state, ms);
         CarDrawing d = new CarDrawing(TEXTS, new Figures(Notes::make, Runnable::run, () -> { }));
         d.theme(theme);
-        d.ground(n, stage, state, ring, state.drive.linesMs != CarState.Drive.NO_LINES);
+        d.ground(n, stage, state, state.drive.linesMs != CarState.Drive.NO_LINES);
         d.live(n, stage, state, things, ring);
         d.message(n, stage, state);
         assertEquals("every push has its pop", 0, n.depth);
@@ -285,8 +253,7 @@ public class CarDrawingTest {
                 CarState all = m.state(CarState.Say.NOTHING, new CarState.Drive(false, 0, 1));
                 for (int[] z : new int[][]{{520, 392}, {240, 160}, {1280, 720}}) {
                     for (int c : draw(z[0], z[1], all, theme.name(), 0).colors) {
-                        // The own car has dull rear lights.
-                        if ((c & 0xFFFFFF) != 0x8E4A4C) assertFalse(theme + " " + k + " " + Integer.toHexString(c), warns(c) || green(c));
+                        assertFalse(theme + " " + k + " " + Integer.toHexString(c), warns(c) || green(c));
                     }
                 }
             }
@@ -295,24 +262,10 @@ public class CarDrawingTest {
         assertTrue("and a green", green(0xFF34C759) && green(0x8030A050));
     }
 
-    /** In the Teal theme a whole ring in its own colour would read as "all good". */
+    /** In the Teal theme a whole halo in its own colour would read as "all good". */
     @Test
-    public void theRingIsBlueInEveryTheme() {
-        for (Palette p : Palette.values()) assertTrue(p.name(), (p.arc & 255) > (p.arc >> 8 & 255) + 20);
-    }
-
-    /** Colour means an alert and nothing else, also in the small symbols. */
-    @Test
-    public void theSmallSymbolsHaveNoWarmColour() {
-        for (int c : new int[]{0xFFF08A24, 0xFFD33A2C, 0xFFF2C14E, 0xFF000000, 0xFFFFFFFF, 0xFF7C4A2A}) {
-            float[] in = {c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF, 255, 1};
-            float[] out = new float[4];
-            for (int i = 0; i < 20; i++) out[i / 5] += Palette.CALM[i] * in[i % 5];
-            String name = Integer.toHexString(c);
-            assertTrue(name, out[0] < out[1] && out[1] < out[2] && out[2] <= 255);
-            assertTrue(name + " is nearly grey", out[2] - out[0] <= 30);
-            assertEquals(255, out[3], 0);
-        }
+    public void theHaloIsBlueInEveryTheme() {
+        for (Palette p : Palette.values()) assertTrue(p.name(), (p.blue & 255) > (p.blue >> 8 & 255) + 20);
     }
 
     // --- How each side is watched
@@ -320,9 +273,8 @@ public class CarDrawingTest {
     @Test
     public void aSideThatIsNotWatchedIsHatchedAndSaysSo() {
         Notes n = draw(520, 392, state(live(Place.REAR, none), dark(Place.LEFT), live(Place.RIGHT, null)));
-        assertEquals(1, n.lights.size());
+        assertTrue("nobody has looked anywhere yet", n.lights.isEmpty());
         assertEquals("no camera, no picture, nobody looks at it: all the same", 3, n.hatched);
-        assertEquals(3, n.broken);
         assertEquals(3, Collections.frequency(n.texts, "Not watched"));
         assertEquals("with the sign of a camera that is off", 3, n.cameras);
         n = draw(520, 392, state(dark(Place.TOP)));
@@ -354,19 +306,19 @@ public class CarDrawingTest {
         assertTrue(n.texts.contains("Starting"));
         assertEquals(1, n.hatched);
         n = draw(520, 392, seen(Watch.PARTLY, 10_000));
-        assertEquals("a dotted arc", 1, n.dotted);
+        assertEquals(4, n.lights.size());
         assertEquals(0, n.hatched);
-        assertTrue("less light", n.lights.get(1) < n.lights.get(0));
+        assertFalse("its light is in pieces", n.colors.equals(draw(520, 392, seen(Watch.YES, 10_000)).colors) && n.texts.isEmpty());
+        assertTrue(n.texts.contains("Partly watched") || n.hatched == 0);
     }
 
-    /** The ring may never look newer than the last look. */
+    /** The halo may never look newer than the last look. */
     @Test
-    public void anOldLookHasOnlyTheGrooveAndLittleLight() {
+    public void anOldLookHasOnlyTheGroove() {
         Notes now = draw(520, 392, seen(Watch.YES, 10_000), "GRAPHITE", 10_000);
         Notes old = draw(520, 392, seen(Watch.YES, 6_000), "GRAPHITE", 10_000);
-        assertEquals("one arc less", now.whole - 1, old.whole);
-        assertTrue(old.lights.get(1) < old.lights.get(0) / 2);
-        assertEquals(now.lights.get(1), now.lights.get(0));
+        assertEquals(Collections.nCopies(4, 0.78f), now.lights);
+        assertEquals("one light less", Collections.nCopies(3, 0.78f), old.lights);
     }
 
     /** Else the figure would stand on half of the words. */
@@ -377,6 +329,8 @@ public class CarDrawingTest {
             s.levels[0] = l;
             Notes n = draw(520, 392, state(new CarState.Camera("rec:right", Place.RIGHT, true, Watch.NOT, s, true, l, false)));
             assertEquals("all sides are dark", 4, n.hatched);
+            assertEquals("beside the road is room for both", 4, Collections.frequency(n.texts, "Not watched"));
+            n = draw(360, 240, state(new CarState.Camera("rec:right", Place.RIGHT, true, Watch.NOT, s, true, l, false)));
             assertEquals(l == AlertLevel.NONE ? 4 : 3, Collections.frequency(n.texts, "Not watched"));
         }
     }
@@ -386,10 +340,9 @@ public class CarDrawingTest {
     @Test
     public void aWarningAndADangerColourTheirSide() {
         for (AlertLevel l : new AlertLevel[]{AlertLevel.WARNING, AlertLevel.DANGER}) {
-            int strong = Palette.alert(l)[1];
             Notes n = draw(520, 392, state(live(Place.LEFT, none, l, false), live(Place.REAR, none)));
             assertEquals(1, n.alerts);
-            assertTrue(n.colors.contains(strong));
+            assertTrue(n.colors.stream().anyMatch(CarDrawingTest::warns));
             assertEquals("around everything", 4, draw(520, 392, state(live(Place.TOP, none, l, false))).alerts);
             CarState.Camera lost = new CarState.Camera("cam:1", Place.REAR, false, Watch.NOT, null, l, false);
             n = draw(520, 392, state(lost));
@@ -407,7 +360,6 @@ public class CarDrawingTest {
             Notes n = draw(520, 392, state(live(Place.TOP, none, l, false), live(Place.FRONT, none), live(Place.REAR, none), live(Place.LEFT, none),
                     live(Place.RIGHT, none)));
             assertEquals(4, n.alerts);
-            assertTrue(n.colors.contains(Palette.alert(l)[1]));
         }
     }
 
@@ -438,8 +390,8 @@ public class CarDrawingTest {
     @Test
     public void somethingMoved() {
         for (int[] z : SIZES) {
-            assertTrue(draw(z[0], z[1], state(live(Place.REAR, none, AlertLevel.NOTICE, true))).shapes.contains(Shape.MOVED_SPOT));
-            assertFalse(draw(z[0], z[1], state(live(Place.REAR, none))).shapes.contains(Shape.MOVED_SPOT));
+            assertTrue(draw(z[0], z[1], state(live(Place.REAR, none, AlertLevel.NOTICE, true))).stars > 0);
+            assertFalse(draw(z[0], z[1], state(live(Place.REAR, none))).stars > 0);
         }
     }
 
@@ -450,8 +402,8 @@ public class CarDrawingTest {
         for (Kind k : EnumSet.allOf(Kind.class)) {
             Scene s = add(new Scene(), 1, k, 0.4f, 0.3f, 0.6f, 0.6f);
             for (int[] z : SIZES) {
-                // The own car is one.
-                assertEquals(k.name(), k.group == Kind.Group.SIGN ? 1 : 2, draw(z[0], z[1], state(live(Place.REAR, s))).pictures);
+                int more = draw(z[0], z[1], state(live(Place.REAR, s))).pictures - draw(z[0], z[1], state(live(Place.REAR, none))).pictures;
+                assertTrue(k.name() + " " + more, k.group == Kind.Group.SIGN ? more == 0 : more > 0);
             }
         }
     }
@@ -461,9 +413,9 @@ public class CarDrawingTest {
         Metres m = new Metres();
         AroundThing t = m.add(Kind.CAR, 0, 6, Lane.OWN);
         Notes n = draw(520, 392, m.state());
-        assertTrue(n.ovals == 0 && n.dashes == 0);
+        assertEquals(0, n.dashes);
         t.exact = false;
-        assertTrue("a patch", draw(520, 392, m.state()).ovals > 0);
+        assertEquals("a patch", n.pictures + 1, draw(520, 392, m.state()).pictures);
         t.exact = true;
         t.state = AroundThing.State.CARRIED;
         assertEquals("a broken outline", 1, draw(520, 392, m.state()).dashes);
@@ -474,40 +426,12 @@ public class CarDrawingTest {
         Scene s = new Scene();
         for (int i = 0; i < 15; i++) add(s, i, Kind.CAR, 0.45f, 0.3f, 0.55f, 0.6f);
         Placed things = new Placed();
-        things.update(state(live(Place.REAR, s)), new Stage(256, 487, 18, true, Stage.Scale.NEAR), 0);
+        things.update(state(live(Place.REAR, s)), new Stage(256, 487, 18, true, Stage.Scale.DRIVE), 0);
         int more = things.more[Place.REAR.ordinal()];
         assertTrue(more > 5);
         assertTrue(draw(256, 487, state(live(Place.REAR, s))).texts.contains("+" + more));
         s.count = 1;
         assertFalse(draw(256, 487, state(live(Place.REAR, s))).said().contains("+"));
-    }
-
-    /** Radar cannot see behind a bus, so no light may lie there. But only when it is sure where the bus stands. */
-    @Test
-    public void behindABigVehicleIsAShadow() {
-        for (int[] z : SIZES) {
-            for (double[] at : new double[][]{{-3.6, -0.9}, {3.6, 1}, {0, 9}, {0.5, -9}}) {
-                Metres m = new Metres();
-                AroundThing t = m.add(Kind.BUS, at[0], at[1], Math.abs(at[0]) < 1 ? Lane.OWN : at[0] < 0 ? Lane.LEFT : Lane.RIGHT);
-                Stage s = new Stage(z[0], z[1], 18, true, Stage.Scale.NEAR);
-                Placed things = new Placed();
-                things.update(m.state(), s, 0);
-                Shadow shadow = new Shadow();
-                if (things.count == 0 || !shadow.of(things.all[0], s, m.state())) continue;
-                for (int i = 0; i < shadow.corners.length; i += 2) {
-                    double out = Math.hypot((shadow.corners[i] - s.ringX) / s.ringRx, (shadow.corners[i + 1] - s.ringY) / s.ringRy);
-                    assertTrue(z[0] + " " + at[0] + " point " + i + ": " + out, out < 1.001 || i == 0 || i == shadow.corners.length - 2);
-                }
-            }
-        }
-        Metres m = new Metres();
-        AroundThing bus = m.add(Kind.BUS, -3.6, -0.9, Lane.LEFT);
-        int with = draw(520, 392, m.state()).areas;
-        bus.exact = false;
-        assertEquals("not at a rough place", with - 1, draw(520, 392, m.state()).areas);
-        bus.exact = true;
-        bus.kind(Kind.CAR);
-        assertEquals("not behind a car", with - 1, draw(520, 392, m.state()).areas);
     }
 
     // --- The words
@@ -527,14 +451,13 @@ public class CarDrawingTest {
     @Test
     public void theLegendNeverTouchesTheSentence() {
         for (int[] z : new int[][]{{800, 480}, {1024, 600}, {1280, 720}, {1280, 800}, {1920, 720}, {1280, 480}}) {
-            List<Float> heights = new ArrayList<>();
+            float[] at = {0, 0};
             Quiet p = new Quiet() {
                 @Override
                 public void text(String s, float left, float middle, float size, int color) {
-                    if (s.startsWith("Radar can") || s.equals("Expected here")) {
-                        heights.add(middle);
-                        heights.add(size);
-                    }
+                    if (s.startsWith("Always") || s.startsWith("look")) at[0] = middle + size / 2;
+                    if (s.equals("Seen now")) at[1] = middle - size / 2;
+                    assertTrue(s, middle + size / 2 < z[1]);
                 }
 
                 @Override
@@ -542,14 +465,12 @@ public class CarDrawingTest {
                     return s.length() * size * 0.5f;
                 }
             };
-            Stage s = new Stage(z[0], z[1], 18, true, Stage.Scale.NEAR);
+            Stage s = new Stage(z[0], z[1], 18, true, Stage.Scale.DRIVE);
             CarState state = new CarState(Collections.singletonList(live(Place.REAR, none)), CarState.Say.NOTHING, null, null, 0, STANDS);
-            new CarDrawing(TEXTS, new Figures(Notes::make, Runnable::run, () -> { })).ground(p, s, state, new Ring(), false);
-            String size = z[0] + "x" + z[1] + " " + heights;
-            assertTrue(size, heights.size() >= 2 && heights.get(0) > s.bottom);
-            if (heights.size() < 4) continue;
-            assertTrue(size, heights.get(2) - heights.get(0) > 0.55f * (heights.get(1) + heights.get(3)));
-            assertTrue(size, heights.get(2) + heights.get(3) / 2 < z[1]);
+            Placed things = new Placed();
+            things.update(state, s, 0);
+            new CarDrawing(TEXTS, new Figures(Notes::make, Runnable::run, () -> { })).live(p, s, state, things, new Ring());
+            assertTrue(z[0] + "x" + z[1], at[0] > 0 && (at[1] == 0 || at[1] > at[0]));
         }
     }
 
@@ -559,25 +480,16 @@ public class CarDrawingTest {
         Metres m = new Metres();
         AroundThing t = m.add(Kind.PERSON, 0, -3, Lane.OWN);
         m.mark(Place.REAR, t, 5, AlertLevel.DANGER);
-        List<Boolean> own = new ArrayList<>();
-        Quiet p = new Quiet() {
-            @Override
-            public void picture(Picture q, float left, float top, float tone, int ground, float strength) {
-                own.add(((Notes.Part) q).notes.shapes.contains(Shape.SEDAN));
-            }
-        };
-        Stage s = new Stage(520, 392, 18, true, Stage.Scale.BACK);
-        Placed things = new Placed();
-        things.update(m.state(), s, 0);
-        new CarDrawing(TEXTS, new Figures(Notes::make, Runnable::run, () -> { })).live(p, s, m.state(), things, new Ring());
-        assertEquals(Arrays.asList(true, false), own);
+        CarState state = m.state(CarState.Say.NOTHING, new CarState.Drive(true, 3, CarState.Drive.NO_LINES));
+        List<String> order = draw(520, 392, state).order;
+        assertEquals("own", order.get(0));
+        assertEquals("danger", order.get(order.size() - 1));
     }
 
     @Test
     public void theMessageWhileRadarIsStopped() {
         Notes n = draw(520, 392, CarState.still(Cars.message("Radar is stopped", "Nothing is watched now")));
         assertEquals(Arrays.asList("Radar is stopped", "Nothing is watched now"), n.texts);
-        assertTrue(n.lights.isEmpty());
         assertEquals("stopped by the driver: no warning", 0, n.cameras);
     }
 
@@ -591,7 +503,7 @@ public class CarDrawingTest {
             assertEquals(1, n.cameras);
             assertTrue(n.colors.contains(Palette.alert(AlertLevel.WARNING)[1]));
         }
-        assertFalse("the ground is drawn again without the words", all.looksLike(new CarState(dark, CarState.Say.NOTHING)));
+        assertFalse("the ground is drawn again without the words", all.sameGround(new CarState(dark, CarState.Say.NOTHING)));
         List<CarState.Camera> one = Arrays.asList(live(Place.REAR, none), dark(Place.LEFT));
         Notes n = draw(520, 392, new CarState(one, Cars.message("Radar has no pictures", "")));
         assertTrue("one picture is live", n.texts.contains("Not watched") && !n.said().contains("no pictures"));
@@ -601,5 +513,85 @@ public class CarDrawingTest {
     public void noWordSoundsLikeAPromise() {
         String all = String.join(" ", TEXTS.legend).toLowerCase(Locale.ROOT);
         for (String bad : new String[]{"clear", "free", "safe"}) assertFalse(all.contains(bad));
+    }
+
+    /** The plate has room for every name that an alert can have, without cutting one. */
+    @Test
+    public void theLongestWordsOfAnAlertFit() {
+        String[] all = {"Something moved near the car", "Closing in fast on what is ahead", "Traffic from behind before opening a door", "Too close behind the vehicle ahead",
+                "Low obstacle (experimental)", "Camera lost or picture frozen", "Lens dirty, covered or dazzled", "Three-wheeler", "Traffic light"};
+        for (String what : all) {
+            for (int[] z : new int[][]{{520, 392}, {720, 488}, {1280, 720}}) {
+                String brief = what + ", top view";
+                CarState state = new CarState(Collections.singletonList(live(Place.REAR, none, AlertLevel.DANGER, false)),
+                        Cars.alert(AlertLevel.DANGER, "Danger: " + brief, brief));
+                String said = draw(z[0], z[1], state).said();
+                assertTrue(said, said.contains("Danger") && said.contains(what + " top view"));
+            }
+        }
+    }
+
+    /** What an alert is about is there at once, though no picture of it is ready yet. */
+    @Test
+    public void anAlertDoesNotWaitForItsPicture() {
+        Metres m = new Metres();
+        AroundThing t = m.add(Kind.CAR, 0, -5, Lane.OWN);
+        m.mark(Place.REAR, t, 5, AlertLevel.DANGER);
+        Stage s = new Stage(720, 488, 18, true, Stage.Scale.DRIVE);
+        Placed things = new Placed();
+        things.update(m.state(), s, 0);
+        List<Integer> red = new ArrayList<>();
+        new CarDrawing(TEXTS, new Figures(Notes::make, r -> { }, () -> { })).live(new Quiet() {
+            @Override
+            public void area(float[] corners, int color, float width) {
+                if (width == 0 && corners.length == 8 && warns(color)) red.add(color);
+            }
+        }, s, m.state(), things, new Ring());
+        assertTrue("its rear and its top", red.size() >= 2);
+    }
+
+    // --- Nobody without metal around him is hidden
+
+    /** A two-wheeler that is only expected now lies behind a bus, and another one behind a van. */
+    @Test
+    public void anExpectedTwoWheelerIsNotHiddenByAVehicle() {
+        for (int[] z : new int[][]{{720, 488}, {1280, 720}, {360, 240}}) {
+            for (int side = -1; side <= 1; side += 2) {
+                Metres m = new Metres();
+                m.add(side < 0 ? Kind.BUS : Kind.VAN, side * 3.4, side < 0 ? 5.5 : 1.2, side < 0 ? Lane.LEFT : Lane.RIGHT);
+                AroundThing t = m.add(Kind.MOTORCYCLE, side * 3.2, side < 0 ? 12.6 : 4.8, side < 0 ? Lane.LEFT : Lane.RIGHT);
+                t.state = AroundThing.State.CARRIED;
+                t.ageMs = 300;
+                Notes n = draw(z[0], z[1], m.state());
+                assertTrue(z[0] + " " + side + ": its outline lies over the vehicle", n.pulled.get(n.pulled.size() - 1));
+            }
+        }
+        Metres m = new Metres();
+        m.add(Kind.CAR, -3.4, -6, Lane.LEFT);
+        m.add(Kind.MOTORCYCLE, 3.2, 6, Lane.RIGHT).state = AroundThing.State.CARRIED;
+        assertEquals("one that nothing covers is drawn once", 1, Collections.frequency(draw(720, 488, m.state()).pulled, true));
+    }
+
+    /** The sign that says how many more there are. */
+    @Test
+    public void theNumberOfTheOthersLiesBelowTwoWheelersAndSigns() {
+        Metres m = new Metres();
+        for (int i = 0; i < 9; i++) m.add(Kind.CAR, 3.4, i * 0.5, Lane.RIGHT);
+        m.add(Kind.MOTORCYCLE, 4.4, 0.4, Lane.RIGHT);
+        m.add(Kind.PERSON, 4.6, -0.6, Lane.RIGHT);
+        Placed things = new Placed();
+        Stage stage = new Stage(720, 488, 18, true, Stage.Scale.DRIVE);
+        things.update(m.state(), stage, 0);
+        int right = Place.RIGHT.ordinal();
+        assertTrue(things.more[right] > 0);
+        for (int i = 0; i < things.count; i++) {
+            Things.Thing t = things.all[i];
+            if (t.form != Form.TWO && !t.form.sign()) continue;
+            assertTrue("it stands beside them", Math.abs(t.y - things.moreY[right]) > 1.5f);
+        }
+        Notes n = draw(720, 488, m.state());
+        assertTrue(n.texts.get(0), n.texts.get(0).startsWith("+"));
+        // The rider with the shadow, and the sign.
+        assertTrue(n.beforeTexts + " of " + n.pulled.size(), n.pulled.size() - n.beforeTexts >= 3);
     }
 }

@@ -125,8 +125,14 @@ final class Shown {
         String alert = s.running ? Names.of(c, s.alert, s) : "";
         String alertBrief = s.running ? Names.brief(c, s.alert, s) : "";
         int symbol = s.running ? Symbols.of(s.alert) : Symbols.NONE;
-        CarState from = !car ? null : CarReading.of(s, new CarState.Say(level, alert, alertBrief, title, hint));
+        CarState from = !car ? null : CarReading.of(s, new CarState.Say(level, alert, alertBrief, title, hint,
+                Names.word(c, level), s.running ? Names.what(c, s.alert) : "", s.running ? Names.side(c, s.alert, s) : ""));
         return new Shown(s.running, s.nothingSetUp, taken, tiles, level, alert, alertBrief, symbol, title, hint, detection(live), from);
+    }
+
+    /** What must be seen without waiting. @param before what was shown last, null for nothing */
+    boolean alertDiffers(Shown before) {
+        return before == null || before.level != level || !before.alert.equals(alert);
     }
 
     /** The thing of the alert has its mark in this picture, so its symbol beside the words would be one too many. */

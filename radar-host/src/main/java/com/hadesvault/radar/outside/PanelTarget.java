@@ -10,6 +10,7 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import android.view.Surface;
 
+import com.hadesvault.radar.car.Pace;
 import com.hadesvault.radar.client.IRadarPanelEvents;
 import com.hadesvault.radar.client.RadarContract;
 
@@ -20,7 +21,11 @@ final class PanelTarget implements DrawLoop.Target, IBinder.DeathRecipient {
     /** Nobody knows what the other app does with its surface, so it gets the same drawing again now and then. */
     private static final long AGAIN_MS = 2000;
 
-    private final Surface surface;
+    /** Between two pictures of the cameras, which come no faster. */
+    private static final long CAMERAS_MS = 100;
+
+    private final PanelCanvas surface;
+    private final Pace pace = new Pace();
     private final IRadarPanelEvents events;
     private final Pictures pictures;
     private final Painter painter;
@@ -42,12 +47,13 @@ final class PanelTarget implements DrawLoop.Target, IBinder.DeathRecipient {
     private volatile boolean resized;
 
     /**
+     * @param own   it is the launcher that Radar is built into
      * @param gone  called on any thread when the other app has died
      * @param again called on the drawing thread when the next picture should come soon, although nothing is new
      */
-    PanelTarget(Context c, Surface surface, int width, int height, IRadarPanelEvents events, Pictures pictures,
+    PanelTarget(Context c, Surface surface, int width, int height, boolean own, IRadarPanelEvents events, Pictures pictures,
             Runnable gone, Runnable again) {
-        this.surface = surface;
+        this.surface = new PanelCanvas(c, surface, own);
         this.events = events;
         this.pictures = pictures;
         this.gone = gone;
@@ -90,6 +96,11 @@ final class PanelTarget implements DrawLoop.Target, IBinder.DeathRecipient {
         drawn = s;
         drawnMs = now;
         return true;
+    }
+
+    /** Main thread, before {@link #differs}: an alert has come, changed or gone since the last drawing. */
+    boolean alertDiffers() {
+        return shown.alertDiffers(drawn);
     }
 
     int views() {
@@ -157,8 +168,8 @@ final class PanelTarget implements DrawLoop.Target, IBinder.DeathRecipient {
         boolean good = false;
         boolean moving = false;
         try {
-            if (!surface.isValid()) return false;
-            c = surface.lockCanvas(null);
+            if (!surface.valid()) return false;
+            c = surface.lock();
             // The real size comes from the other app and can differ from what it told us.
             good = c != null && PanelLimits.size(c.getWidth(), c.getHeight());
             if (good) moving = painter.draw(c, c.getWidth(), c.getHeight(), s, pictures);
@@ -166,12 +177,18 @@ final class PanelTarget implements DrawLoop.Target, IBinder.DeathRecipient {
             good = false; // The surface is gone or has a format that cannot be drawn.
         }
         try {
-            if (c != null) surface.unlockCanvasAndPost(c);
+            if (c != null) pace.took(surface.post(c));
         } catch (RuntimeException e) {
             good = false;
         }
         if (good && moving) again.run();
         return good;
+    }
+
+    @Override
+    public long pauseMs() {
+        Shown s = shown;
+        return s == null || s.car == null ? CAMERAS_MS : pace.next(surface.share());
     }
 
     @Override

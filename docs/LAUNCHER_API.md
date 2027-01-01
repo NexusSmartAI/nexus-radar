@@ -132,7 +132,7 @@ What you must handle:
 - `close()` that ran into its limit: Radar ends drawing as soon as your surface lets go. Until then `open` gives `STATE_CLOSED`.
 
 Limits: sides from 64 to 2048 pixels and at most 1920 x 1200 pixels together; about 800 x 480 is enough, because the pictures are not bigger. One panel for each app, three in all,
-at most 10 pictures a second. The owner chooses in Radar between the car from above, which always shows all outside views, and camera pictures. As pictures Radar shows up to four views, as many as get at least 160 pixels of width, the most important ones first; below about 320 x 240 that is one or two. The format must allow drawing with `Surface.lockCanvas`.
+at most 25 pictures a second of the car from above while something moves on it, and 10 with camera pictures; fewer on a slow player. The owner chooses in Radar between the car from above, which always shows all outside views, and camera pictures. As pictures Radar shows up to four views, as many as get at least 160 pixels of width, the most important ones first; below about 320 x 240 that is one or two. The format must allow drawing with `Surface.lockCanvas`.
 
 ## Starting Radar
 

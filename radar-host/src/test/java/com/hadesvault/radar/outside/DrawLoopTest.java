@@ -27,6 +27,7 @@ public class DrawLoopTest {
         final CountDownLatch entered = new CountDownLatch(1);
         volatile CountDownLatch hold;
         volatile boolean good = true;
+        volatile long pause;
         volatile boolean usedAfterRelease;
 
         @Override
@@ -41,6 +42,11 @@ public class DrawLoopTest {
             }
             drawn.release();
             return good;
+        }
+
+        @Override
+        public long pauseMs() {
+            return pause;
         }
 
         @Override
@@ -169,6 +175,27 @@ public class DrawLoopTest {
         assertEquals(1, a.released.get());
     }
 
+    /** A target whose pictures take long says itself how often it can be drawn. */
+    @Test
+    public void aTargetCanAskForAPause() throws Exception {
+        AtomicLong clock = new AtomicLong(1000);
+        DrawLoop loop = new DrawLoop(40, clock::get, () -> { });
+        Fake a = new Fake();
+        a.pause = 120;
+        loop.put(a);
+        Thread t = new Thread(loop);
+        t.setDaemon(true);
+        t.start();
+        assertTrue(a.waitDrawn(1));
+        clock.set(1050);
+        loop.dirty();
+        assertFalse(a.drawn.tryAcquire(40, TimeUnit.MILLISECONDS));
+        clock.set(1120);
+        loop.dirty();
+        assertTrue(a.waitDrawn(1));
+        loop.shut();
+    }
+
     @Test
     public void ratesAreLimited() throws Exception {
         AtomicLong clock = new AtomicLong(1000);
@@ -185,5 +212,29 @@ public class DrawLoopTest {
         slow.dirty();
         assertTrue(a.waitDrawn(1));
         slow.shut();
+    }
+
+    /** A slow player draws seldom, but an alert is shown with the next interval. */
+    @Test
+    public void anAlertDoesNotWaitForThePause() throws Exception {
+        AtomicLong clock = new AtomicLong(1000);
+        DrawLoop loop = new DrawLoop(40, clock::get, () -> { });
+        Fake a = new Fake();
+        a.pause = 200;
+        loop.put(a);
+        Thread t = new Thread(loop);
+        t.setDaemon(true);
+        t.start();
+        assertTrue(a.waitDrawn(1));
+        clock.set(1050);
+        loop.dirty();
+        assertFalse(a.drawn.tryAcquire(40, TimeUnit.MILLISECONDS));
+        loop.dirty(true);
+        loop.dirty();
+        assertTrue(a.waitDrawn(1));
+        clock.set(1100);
+        loop.dirty();
+        assertFalse("only this one", a.drawn.tryAcquire(40, TimeUnit.MILLISECONDS));
+        loop.shut();
     }
 }
