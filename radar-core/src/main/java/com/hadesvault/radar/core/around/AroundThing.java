@@ -24,9 +24,12 @@ public final class AroundThing {
     public float x, y;
     /** So far to the right of the own way, which can be a bend: for a drawing in which the road is straight. */
     public float aside;
-    /** Sides of it in metres: the usual ones of its kind and form, not measured. */
+    /** Sides of it in metres: the usual ones of its kind and form, not measured. They grow smoothly, away from the end that is known. */
     public float wide, along;
-    /** That end of a long vehicle has never been seen, so nobody knows how far it goes on there: a drawing lets it fade. */
+    /**
+     * That end of a long vehicle has never been seen, so nobody knows how far it goes on there: a drawing lets it fade. The front is
+     * the end ahead as the own car looks, and the rear the end behind, whichever way the thing itself drives.
+     */
     public boolean openFront, openRear;
     /** Its front in degrees to the right of the front of the own car, NaN when not known. */
     public float heading;
@@ -57,6 +60,20 @@ public final class AroundThing {
     /** For made-up things of an example; {@link Around} fills them itself. */
     public void mark(Place view, int track) {
         marks[view.ordinal() * Body.MARKS] = track;
+    }
+
+    /** These boxes belong to it too, as far as there is room. */
+    void also(int[] more) {
+        for (int i = 0; i < more.length; i++) {
+            if (more[i] == 0) continue;
+            int first = i - i % Body.MARKS;
+            for (int k = first; k < first + Body.MARKS; k++) {
+                if (marks[k] == more[i]) break;
+                if (marks[k] != 0) continue;
+                marks[k] = more[i];
+                break;
+            }
+        }
     }
 
     /** With the usual size of this kind. */

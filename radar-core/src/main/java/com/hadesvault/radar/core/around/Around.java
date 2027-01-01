@@ -38,6 +38,8 @@ public final class Around implements Places {
     private static final double EXACT_ASIDE = 0.8, EXACT_ALONG = 2;
     /** A look belongs to a thing up to this squared error, up to so many metres aside and along. */
     private static final double SAME = 11, SAME_ASIDE = 2.5, SAME_ALONG = 14;
+    /** Up to this one it can still be another end of the same vehicle, when one shape explains both. Worse than every usual cost. */
+    private static final double OTHER_END = 60;
     /** The same between two kinds that are easily mixed up. */
     private static final double MIXED = 4, MIXED_ASIDE = 1.2, MIXED_COST = 3;
     /** As in the tracker of one camera: drawn at the first look when so much surer than needed; surer and so near, at once an alert. */
@@ -54,8 +56,10 @@ public final class Around implements Places {
     private static final double STANDS = 0.5;
     /** Up to this speed the movements of others are right in most cases, on recorded drives. Metres per second. */
     private static final double NEARLY_STANDS = 1.5;
-    /** Two things with speeds that differ so much are two things. */
-    private static final double OTHER_SPEED = 6;
+    /** Two boxes of one look are only compared when their places are as near as this, aside and along. */
+    private static final double TWO_ASIDE = 8, TWO_ALONG = 16;
+    /** So long a vehicle that may be a double is not drawn. */
+    private static final long WAIT_MS = 1600;
     /** Cosine of the angle between two records that can be one thing for the camera that followed it. */
     private static final double JOINS = 0.94;
     /** So many degrees beside its box a thing is another one: more than all errors of a place, but less than another side of the car. */
@@ -111,10 +115,12 @@ public final class Around implements Places {
     /** The newest picture of each view that the detector has looked at. */
     private final long[] lookedMs = new long[PLACES.length];
     private final double[] at = new double[2];
+    private final Twins twins;
     private final AroundThing one = new AroundThing();
 
     public Around(CarCameras cameras, Traffic traffic) {
         this.cameras = cameras;
+        twins = new Twins(cameras);
         this.traffic = traffic;
         for (int i = 0; i < spots.length; i++) spots[i] = new Spot();
         for (int i = 0; i < MAX; i++) bodies[i] = new Body();
@@ -208,6 +214,7 @@ public final class Around implements Places {
 
     public synchronized void clear() {
         while (count > 0) remove(count - 1);
+        twins.clear();
         Arrays.fill(lookedMs, 0);
     }
 
@@ -253,6 +260,7 @@ public final class Around implements Places {
             s.kind = post.kinds[i];
             s.score = d.score;
             g.place(d, s);
+            s.tall = Tall.bus(place, d, s.kind);
             // The boxes come with the best score first.
             boolean known = false;
             for (int k = 0; k < n && !known; k++) {
@@ -282,7 +290,16 @@ public final class Around implements Places {
             b.shown = b.confirmed || s.score >= start + CLEAR + s.kind.doubt;
             b.lane.update(b, own, traffic, cameras.axle, true);
         }
-        joinDoubles();
+        joinTwins(v, ms);
+        for (int i = 0; i < count; i++) {
+            Body b = bodies[i];
+            if (!b.matched) continue;
+            Spot s = b.spots[v];
+            if (b.goesOn() && s.cutLeft != s.cutRight) b.goesOnFrom(twins.ends(s, v, b.x, b.y, b.wide() / 2, b.along() / 2));
+            outline(b, b.atMs);
+            Outline o = b.outline;
+            if (o.toAlong >= Body.LONG) b.ends(twins.ends(s, v, b.x + o.toX, b.y + o.toY, o.toWide / 2, o.toAlong / 2));
+        }
         forget(ms);
     }
 
@@ -302,15 +319,6 @@ public final class Around implements Places {
         return Math.abs(dx) < 0.35 * wide && Math.abs(dy) < 0.35 * along;
     }
 
-    /**
-     * A car that drives past a bus is no half of it. Only after some looks it is known whether both go the same way; until then
-     * they are one only when they are as close as two cars cannot be.
-     */
-    private static boolean over(Body a, Body b) {
-        boolean same = a.moves == b.moves && a.hits > 2 && b.hits > 2;
-        return over(a.kind, same ? a.form : 0, b.kind, same ? b.form : 0, a.x - b.x, a.y - b.y);
-    }
-
     /** Whether both can be answers for one thing, as in the tracker of one camera. */
     private static boolean likely(Kind a, Kind b) {
         if (a.group == b.group || a == Kind.OBJECT || b == Kind.OBJECT || a.rolls() && b.rolls()) return true;
@@ -328,7 +336,7 @@ public final class Around implements Places {
                 if (bodies[i].matched) continue;
                 for (int k = 0; k < n; k++) {
                     if (used[k]) continue;
-                    double cost = cost(bodies[i], spots[k]);
+                    double cost = cost(bodies[i], spots[k], view, ms);
                     if (cost >= best) continue;
                     best = cost;
                     body = i;
@@ -344,8 +352,18 @@ public final class Around implements Places {
                 b.carry(newestMs, own, cameras);
                 b.since(ms, own, cameras.axle);
             }
+            long now = Math.max(ms, b.atMs);
+            where(b, now);
+            double x = at[0];
+            double y = at[1];
+            int form = b.form;
             b.aim(s);
             b.look(s, view, ms, stands);
+            if (b.form != form || b.goesOn()) {
+                // Another form has another middle, and each end of a bus another place. The figure only slides there.
+                where(b, now);
+                b.outline.moved(at[0] - x, at[1] - y, now);
+            }
             b.confirmed |= b.hits >= 2;
             b.shown |= b.confirmed;
             b.lane.update(b, own, traffic, cameras.axle, true);
@@ -366,40 +384,99 @@ public final class Around implements Places {
         if (b.kind != was || b.form != had) b.release();
     }
 
-    private double cost(Body b, Spot s) {
+    private double cost(Body b, Spot s, int view, long ms) {
         if (!likely(b.kind, s.kind)) return Double.MAX_VALUE;
         if (s.fits) s.use(s.can(b.form) ? b.form : s.best);
         b.aim(s);
         double misfit = b.misfit();
         boolean mixed = b.kind.group != s.kind.group;
         double aside = Math.abs(b.tx - b.x);
-        if (misfit > (mixed ? MIXED : SAME) || Math.abs(b.ty - b.y) > SAME_ALONG
-                || aside > (mixed ? MIXED_ASIDE : SAME_ASIDE) + 0.05 * Math.abs(b.y)) return Double.MAX_VALUE;
+        if (Math.abs(b.ty - b.y) > SAME_ALONG || aside > (mixed ? MIXED_ASIDE : SAME_ASIDE) + 0.05 * Math.abs(b.y)) return Double.MAX_VALUE;
+        if (misfit > (mixed ? MIXED : SAME)) {
+            // The other end of a bus has another place. Only for what nothing else takes.
+            return misfit < OTHER_END && twins.explains(b, s, view, own, ms) ? OTHER_END + misfit : Double.MAX_VALUE;
+        }
+        // A two-wheeler beside a car is not the car, unless one of the names was wrong. A vague name fits to both.
+        if (s.kind != Kind.VEHICLE_OR_CYCLE && b.kind != Kind.VEHICLE_OR_CYCLE && s.kind.group != Kind.Group.THING
+                && b.kind.group != Kind.Group.THING && Twins.small(s.kind) != Twins.small(b.kind) && !twins.misnamed(b, s, view, own, ms)) {
+            return Double.MAX_VALUE;
+        }
         return misfit + b.unsure() + (mixed ? MIXED_COST : 0);
     }
 
-    /** Two records that have come together are one thing, unless one look has seen both. */
-    private void joinDoubles() {
-        for (int i = 0; i < count; i++) {
-            for (int k = count - 1; k > i; k--) {
-                Body a = bodies[i];
-                Body b = bodies[k];
-                if (a.matched && b.matched || !likely(a.kind, b.kind) || !over(a, b)) continue;
-                if (a.hits > 2 && b.hits > 2 && Math.abs(a.vy - b.vy) > OTHER_SPEED) continue;
-                // The number of the older one stays, and the place of the surer one.
-                boolean first = a.p[0] + a.p[5] <= b.p[0] + b.p[5];
-                Body stays = first ? a : b;
-                Body goes = first ? b : a;
-                stays.id = Math.min(a.id, b.id);
-                stays.join(goes);
-                remove(first ? k : i);
-                if (!first) {
-                    // The last one has moved to this place.
-                    k = count;
-                    if (i >= count) return;
-                }
+    /** A long vehicle does not grow over what is known to be beside its near end. */
+    private void outline(Body b, long ms) {
+        double room = Double.MAX_VALUE;
+        if (b.goesOn()) {
+            int way = b.goesAhead(cameras.halfLong) ? 1 : -1;
+            for (int i = 0; i < count; i++) {
+                Body o = bodies[i];
+                if (o == b || !o.shown || (o.y - b.y) * way <= 0 || Math.abs(o.x - b.x) >= (Sizes.wide(b.kind, Sizes.BUS) + o.wide()) / 2) continue;
+                room = Math.min(room, (o.y - b.y) * way - o.along() / 2 + b.along() / 2);
             }
         }
+        b.outline(room, ms);
+    }
+
+    /** Two records that one shape explains are one thing, unless a look has just seen both, see {@link Twins}. */
+    private void joinTwins(int view, long ms) {
+        for (int i = 0; i < count; i++) {
+            Body a = bodies[i];
+            if (!a.matched) continue;
+            a.twin = 0;
+            for (int k = 0; k < i; k++) {
+                Body b = bodies[k];
+                if (b.matched && Math.abs(a.x - b.x) < TWO_ASIDE && Math.abs(a.y - b.y) < TWO_ALONG) twins.both(a, b, view, ms);
+            }
+        }
+        twins.look();
+        for (int i = 0; i < count; i++) {
+            for (int k = i + 1; k < count; k++) {
+                Body a = bodies[i];
+                Body b = bodies[k];
+                if (!a.matched && !b.matched) continue;
+                int say = twins.test(a, b, own, ms);
+                if (say == Twins.PERHAPS) wait(a, b, ms);
+                if (say != Twins.ONE) continue;
+                join(i, k, ms);
+                // Everything is different now, and there is one less.
+                i = -1;
+                break;
+            }
+        }
+    }
+
+    /** A vehicle that has just come and may be the other one is not drawn beside it until the next looks have told. */
+    private static void wait(Body a, Body b, long ms) {
+        boolean first = a.hits < b.hits || a.hits == b.hits && a.id > b.id;
+        Body young = first ? a : b;
+        if (young.hits > 1 || Twins.small(young.kind) || Twins.small(young.spots[young.view].kind)) return;
+        young.twin = (first ? b : a).id;
+        young.twinMs = ms;
+    }
+
+    /** The number of the older one stays, and the place of the surer one. */
+    private void join(int i, int k, long ms) {
+        Body a = bodies[i];
+        Body b = bodies[k];
+        boolean first = a.p[0] + a.p[5] <= b.p[0] + b.p[5];
+        Body stays = first ? a : b;
+        Body goes = first ? b : a;
+        int id = Math.min(a.id, b.id);
+        twins.joined(id, Math.max(a.id, b.id));
+        stays.both(goes);
+        Body figure = goes.id == id ? goes : stays;
+        figure.outline.at(figure.atMs);
+        double x = figure.x + figure.outline.x;
+        double y = figure.y + figure.outline.y;
+        stays.id = id;
+        stays.twin = 0;
+        stays.join(goes);
+        if (twins.isLong) stays.goesOn(twins.y > stays.y);
+        // The figure goes on from where it was.
+        stays.outline.at(stays.atMs);
+        stays.outline.moved(stays.x + stays.outline.x - x, stays.y + stays.outline.y - y, stays.atMs);
+        remove(first ? k : i);
     }
 
     /**
@@ -527,6 +604,7 @@ public final class Around implements Places {
             b.lane.update(b, own, traffic, cameras.axle, false);
             b.crosses(stands, ms);
         }
+        for (int i = 0; i < count; i++) if (bodies[i].view == v) outline(bodies[i], ms);
         forget(ms);
     }
 
@@ -554,7 +632,9 @@ public final class Around implements Places {
             elsewhere(grounds[v], place, t, ms);
             for (int k = 0; k < count; k++) {
                 Body b = bodies[k];
-                if (b.tracks[v] == t.id && b.fits && !b.lost && !b.missed && ms - b.seenMs <= FOLLOWS_MS) measure(b, t, ms);
+                if (!b.fits || b.lost || b.missed || ms - b.seenMs > FOLLOWS_MS) continue;
+                // After a join a second box of it is not the one that is followed.
+                if (b.tracks[v] == t.id || Float.isNaN(t.gap) && b.both(ms) && b.marked(v, t.id)) measure(b, t, ms);
             }
         }
     }
@@ -577,21 +657,43 @@ public final class Around implements Places {
 
     private void measure(Body b, Track t, long ms) {
         where(b, ms);
-        double x = at[0];
-        double y = at[1];
-        boolean across = b.across;
-        double gx = Math.max(0, Math.abs(x) - cameras.halfWide - (across ? b.along() : b.wide()) / 2);
-        double gy = Math.max(0, Math.abs(y) - cameras.halfLong - (across ? b.wide() : b.along()) / 2);
-        t.gap = (float) Math.sqrt(gx * gx + gy * gy);
+        double sure = b.moves && b.kind.vulnerable ? PROVED : 1;
         t.unprotected = b.kind.vulnerable;
+        measure(b, t, at[0], at[1], b.across ? b.along() : b.wide(), b.across ? b.wide() : b.along(), b.vx, b.vy,
+                sure * Math.sqrt(b.p[10]), sure * Math.sqrt(b.p[15]), ms);
+        if (!b.both(ms)) return;
+        // Two records have just become one. Until the next looks, the nearer of both places counts.
+        float gap = t.gap;
+        float reach = t.reach;
+        float brake = t.brake;
+        boolean inWay = t.inWay;
+        goesTo(b.otherX, b.otherY, b.otherVx, b.otherVy, b.ground, b.joinedMs, ms);
+        turned(b.joinedMs, ms);
+        measure(b, t, at[0], at[1], b.otherWide, b.otherAlong, b.otherVx, b.otherVy, sure * b.otherErrorX,
+                sure * b.otherErrorY, ms);
+        t.gap = Math.min(t.gap, gap);
+        t.inWay |= inWay;
+        // Infinite is "it does not come", and that only when both say so.
+        boolean unknown = Float.isNaN(reach) || Float.isNaN(t.reach);
+        if (reach < t.reach || Float.isNaN(t.reach)) {
+            t.reach = reach;
+            t.brake = brake;
+        }
+        if (unknown && t.reach == Float.POSITIVE_INFINITY) t.reach = Float.NaN;
+    }
+
+    private void measure(Body b, Track t, double x, double y, double wide, double along, double vx, double vy, double errorX,
+                         double errorY, long ms) {
+        double gx = Math.max(0, Math.abs(x) - cameras.halfWide - wide / 2);
+        double gy = Math.max(0, Math.abs(y) - cameras.halfLong - along / 2);
+        t.gap = (float) Math.sqrt(gx * gx + gy * gy);
         t.inWay = Math.abs(x) < cameras.halfWide + b.wide() / 2;
-        double errorX = Math.sqrt(b.p[10]);
-        double errorY = Math.sqrt(b.p[15]);
+        t.reach = Float.NaN;
+        t.brake = 0;
         // Only what is sure of the speeds counts. What is proved to move has begun with a big error, which must not make a person or
         // a two-wheeler late. For a car it would only be a warning about a speed that nobody knows.
-        double sure = b.moves && b.kind.vulnerable ? PROVED : 1;
-        double cx = -Math.signum(x) * b.vx - sure * errorX;
-        double cy = -Math.signum(y) * (b.vy - (b.ground ? own.speed(ms) : 0)) - sure * errorY;
+        double cx = -Math.signum(x) * vx - errorX;
+        double cy = -Math.signum(y) * (vy - (b.ground ? own.speed(ms) : 0)) - errorY;
         double tx = gx <= TOUCH ? 0 : cx > 0 ? gx / cx : Double.POSITIVE_INFINITY;
         double ty = gy <= TOUCH ? 0 : cy > 0 ? gy / cy : Double.POSITIVE_INFINITY;
         double reach = Math.max(tx, ty);
@@ -711,9 +813,29 @@ public final class Around implements Places {
         int n = 0;
         for (int i = 0; i < count && n < out.length; i++) {
             Body b = bodies[i];
-            if (b.shown && !gone(b, now)) fill(b, now, out[n++]);
+            if (drawn(b, now) && !waits(b, now)) fill(b, now, out[n++]);
+        }
+        for (int i = 0; i < count; i++) {
+            if (bodies[i].twin == 0 || !drawn(bodies[i], now) || !waits(bodies[i], now)) continue;
+            // Its boxes, and an alert at them, are shown with the other one.
+            for (int k = 0; k < n; k++) if (out[k].id == bodies[i].twin) out[k].also(bodies[i].marks);
         }
         return n;
+    }
+
+    private boolean drawn(Body b, long now) {
+        return b.shown && !gone(b, now);
+    }
+
+    /** It may be a second record of something that is drawn already. Only ever a vehicle, and only for a moment. */
+    private boolean waits(Body b, long now) {
+        if (b.twin == 0 || now - b.twinMs >= WAIT_MS) return false;
+        for (int i = 0; i < count; i++) {
+            Body o = bodies[i];
+            // Without room for its boxes there, they would stand alone in the drawing.
+            if (o.id == b.twin) return o.twin == 0 && drawn(o, now) && o.hasRoom(b.marks);
+        }
+        return false;
     }
 
     /** Places count in steps of 5 cm. */
@@ -723,11 +845,12 @@ public final class Around implements Places {
         boolean stands = stands(now);
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
-            if (!b.shown || gone(b, now)) continue;
+            if (!drawn(b, now) || waits(b, now)) continue;
             fill(b, now, one);
             long v = one.id * 31L + one.kind.ordinal();
             v = v * 31 + one.lane.ordinal() * 8 + one.way.ordinal();
             v = v * 31 + Math.round(one.along * 10) + (one.across ? one.heading < 0 ? 2000 : 4000 : 0);
+            v = v * 31 + (one.openFront ? 1 : 0) + (one.openRear ? 2 : 0);
             v = v * 31 + (one.exact ? 1 : 0) + (stands && one.way == Way.ONCOMING ? 1000 : 0) + 2 * Math.round(one.strength() * 16);
             // How wide the ground is on which it can be, which only a rough place has.
             if (!one.exact) v = v * 31 + Math.round(Math.min(one.errorAside, 8) * 2) * 32 + Math.round(Math.min(one.errorAlong, 8) * 2);
@@ -742,13 +865,23 @@ public final class Around implements Places {
 
     /** Its place at that moment, in {@link #at}. */
     private void where(Body b, long now) {
-        double dt = Math.max(0, (now - b.atMs) / 1000.0);
-        double x = b.x + b.vx * dt;
-        double y = b.before(b.y + b.vy * dt - (b.ground ? own.way(now) - own.way(b.atMs) : 0), cameras);
-        double turn = own.turned(now) - own.turned(b.atMs);
+        goesTo(b.x, b.y, b.vx, b.vy, b.ground, b.atMs, now);
+        at[1] = b.before(at[1], cameras);
+        turned(b.atMs, now);
+    }
+
+    private void goesTo(double x, double y, double vx, double vy, boolean ground, long ms, long now) {
+        double dt = Math.max(0, (now - ms) / 1000.0);
+        at[0] = x + vx * dt;
+        at[1] = y + vy * dt - (ground ? own.way(now) - own.way(ms) : 0);
+    }
+
+    private void turned(long ms, long now) {
+        double turn = own.turned(now) - own.turned(ms);
         double c = Math.cos(turn);
         double s = Math.sin(turn);
-        double back = y - cameras.axle;
+        double x = at[0];
+        double back = at[1] - cameras.axle;
         at[0] = c * x - s * back;
         at[1] = s * x + c * back + cameras.axle;
     }
@@ -759,7 +892,11 @@ public final class Around implements Places {
         double c = Math.cos(turn);
         double s = Math.sin(turn);
         where(b, now);
-        outside(b);
+        Outline o = b.outline;
+        o.at(now);
+        at[0] += o.x;
+        at[1] += o.y;
+        outside(o.wide, o.along);
         t.id = b.id;
         t.kind(b.kind);
         t.x = (float) at[0];
@@ -769,8 +906,10 @@ public final class Around implements Places {
         t.calm = b.held;
         t.vx = (float) b.vx;
         t.vy = (float) (b.vy - (b.ground ? own.speed(now) : 0));
-        t.wide = b.wide();
-        t.along = b.along();
+        t.wide = (float) o.wide;
+        t.along = (float) o.along;
+        t.openFront = b.open(Twins.FRONT);
+        t.openRear = b.open(Twins.REAR);
         System.arraycopy(b.marks, 0, t.marks, 0, t.marks.length);
         t.lane = b.lane.lane(b, own);
         t.way = b.lane.way;
@@ -791,9 +930,9 @@ public final class Around implements Places {
     }
 
     /** Nothing stands inside of the own car: an error is moved out on the shorter way. */
-    private void outside(Body b) {
-        double w = cameras.halfWide + b.wide() / 2;
-        double l = cameras.halfLong + b.along() / 2;
+    private void outside(double wide, double along) {
+        double w = cameras.halfWide + wide / 2;
+        double l = cameras.halfLong + along / 2;
         double dx = w - Math.abs(at[0]);
         double dy = l - Math.abs(at[1]);
         if (dx <= 0 || dy <= 0) return;
