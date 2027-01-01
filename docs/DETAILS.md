@@ -42,8 +42,8 @@ Without them each thing is drawn at its side of your car, only roughly near or f
 | Marks at a wrong place | 9 to 15 for each 100 views |
 | Vehicles beside your lane, but drawn in it | up to 2 of 100 |
 | Vehicles ahead in your lane, but drawn in another one | up to 4 of 100; within 10 m, while driving, 2 to 5 of 100 |
-| Vehicles ahead in your lane, but drawn with "?" | 5 to 15 of 100 |
-| White arrows, which are only there while your car stands | 33 of 49 were right |
+| Vehicles ahead in your lane, but drawn with "?" for "not sure of the lane" (a sign of earlier versions, no longer shown) | 5 to 15 of 100 |
+| White arrows at oncoming vehicles, only while your car stood (a sign of earlier versions, no longer shown) | 33 of 49 were right |
 
 No person judged these: the reference came from the same detection model and our own calculation, so what the model never sees is not even counted. More: [model card](../models/MODEL_CARD.md).
 

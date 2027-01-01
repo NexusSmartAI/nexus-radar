@@ -7,7 +7,7 @@
   <img src="docs/pictures/radar.webp" width="100%" alt="Animation with made-up traffic: your car on the road in 3D, with grey vehicles around it. A person steps onto the road, the words say Careful, then Danger, and the road view gets calm again" />
 </picture>
 
-<p align="center"><sub>An animation with made-up traffic.</sub></p>
+<p align="center"><sub>An animation with made-up traffic. <a href="docs/pictures/radar-normal.webp">Still picture</a>. Made-up traffic and example data in all pictures.</sub></p>
 
 <p align="center">
   <b><a href="#install">Install</a></b> &nbsp;·&nbsp; <a href="https://nexus.hadesvault.com/nexus-radar/">Website</a> &nbsp;·&nbsp; <a href="docs/DETAILS.md">Details</a> &nbsp;·&nbsp; <a href="https://github.com/NexusSmartAI/nexus-radar/releases">Releases</a>
@@ -18,9 +18,11 @@
 
 ## What you see
 
-| Careful | Danger | Not watched |
-|:---:|:---:|:---:|
-| <img width="250" src="docs/pictures/radar-careful.webp" alt="An amber mark and the words Careful: Person, front" /> | <img width="250" src="docs/pictures/radar-danger.webp" alt="A red mark and the words Danger: Person, front" /> | <img width="250" src="docs/pictures/radar-not-watched.webp" alt="The left side is hatched, with the words Left: Not watched" /> |
+<p align="center">
+  <img width="270" src="docs/pictures/radar-careful.webp" alt="An amber plate beside the road: Careful, person, front. An amber arc at the front of the white car points to a person" />
+  <img width="270" src="docs/pictures/radar-danger.webp" alt="A red plate: Danger, person, front. The person is right in front of the white car" />
+  <img width="270" src="docs/pictures/radar-not-watched.webp" alt="The left side is hatched and dotted, with the words Left: Not watched" />
+</p>
 
 White is your car. Blue means that Radar has just looked there, not that nothing is there. [All signs](docs/DETAILS.md#what-you-see)
 
@@ -49,9 +51,8 @@ Only while parked. You need Android 8.0 or newer and [cameras that Radar can rea
 ## Honest limits
 
 - Only earlier versions were tried, in **one car**.
-- In recordings of that car only about half of the near things had a mark by day, and a third at night.
-- What you see is about a second old.
-- The lanes need cameras that sit as in that car.
+- In recordings of that car, earlier versions marked only about half of the near things by day, and a third at night. What you saw was about a second old.
+- The lanes are off at first. They need cameras that sit as in that car.
 - It measures no distances and controls nothing.
 
 [All limits and numbers](docs/DETAILS.md#state)
