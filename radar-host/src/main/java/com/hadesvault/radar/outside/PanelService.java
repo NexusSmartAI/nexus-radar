@@ -362,7 +362,8 @@ public final class PanelService extends Service {
             PanelTarget t = s.target;
             if (t == null) continue;
             t.show(Shown.of(this, state, t.views(), car), settings.noticeRead, ms);
-            if (t.differs(ms)) s.loop.dirty();
+            boolean alert = t.alertDiffers();
+            if (t.differs(ms)) s.loop.dirty(alert);
         }
         if (watchers.none()) return;
         AlertLevel level = state.running ? state.alert.level : AlertLevel.NONE;

@@ -98,6 +98,11 @@ final class PanelTarget implements DrawLoop.Target, IBinder.DeathRecipient {
         return true;
     }
 
+    /** Main thread, before {@link #differs}: an alert has come, changed or gone since the last drawing. */
+    boolean alertDiffers() {
+        return shown.alertDiffers(drawn);
+    }
+
     int views() {
         return ViewChoice.room(width, height);
     }

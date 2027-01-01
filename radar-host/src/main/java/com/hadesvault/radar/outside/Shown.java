@@ -130,6 +130,11 @@ final class Shown {
         return new Shown(s.running, s.nothingSetUp, taken, tiles, level, alert, alertBrief, symbol, title, hint, detection(live), from);
     }
 
+    /** What must be seen without waiting. @param before what was shown last, null for nothing */
+    boolean alertDiffers(Shown before) {
+        return before == null || before.level != level || !before.alert.equals(alert);
+    }
+
     /** The thing of the alert has its mark in this picture, so its symbol beside the words would be one too many. */
     static boolean marked(Scene drawn, int symbol, AlertLevel level) {
         for (int i = 0; i < drawn.count; i++) {

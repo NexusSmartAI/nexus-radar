@@ -25,6 +25,7 @@ import android.widget.ImageView;
 
 import com.hadesvault.radar.RadarHost;
 import com.hadesvault.radar.car.Pace;
+import com.hadesvault.radar.car.Redraw;
 import com.hadesvault.radar.core.Base;
 import com.hadesvault.radar.core.Radar;
 import com.hadesvault.radar.core.RadarSettings;
@@ -98,6 +99,7 @@ final class FloatingWindow {
     /** @param seen makes what is shown, which is not needed while the window is away */
     void show(RadarState state, RadarSettings settings, boolean ownScreen, Supplier<Shown> seen) {
         long now = SystemClock.elapsedRealtime();
+        Shown before = shown;
         boolean want = settings.floating && !closedByUser && !ownScreen && state.running && !state.settingUp;
         if (want) {
             shown = seen.get();
@@ -117,7 +119,7 @@ final class FloatingWindow {
         if (!added && (now - triedMs < RETRY_MS || !add(now, spot))) return;
         move(spot);
         pictures.want(shown.ids(), at.width, at.height);
-        content.invalidate(); // Also hides a picture that has become too old.
+        content.redraw.changed(now, shown.alertDiffers(before)); // Also hides a picture that has become too old.
     }
 
     void remove() {
@@ -219,9 +221,9 @@ final class FloatingWindow {
         return Math.round(v * context.getResources().getDisplayMetrics().density);
     }
 
-    private final class Content extends View {
+    private final class Content extends View implements Redraw.Host {
         private final Painter painter;
-        private final Pace pace = new Pace(CAR_MS);
+        private final Redraw redraw = new Redraw(this, new Pace(CAR_MS), 3);
 
         Content(Context c) {
             super(c);
@@ -234,9 +236,7 @@ final class FloatingWindow {
             if (shown == null || getWidth() == 0 || getHeight() == 0) return;
             long now = SystemClock.elapsedRealtime();
             boolean moving = painter.draw(canvas, getWidth(), getHeight(), shown, pictures);
-            long took = SystemClock.elapsedRealtime() - now;
-            pace.took(took);
-            if (moving) postInvalidateDelayed(Math.max(1, pace.next(3) - took));
+            redraw.drawn(now, SystemClock.elapsedRealtime(), moving);
         }
     }
 }

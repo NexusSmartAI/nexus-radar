@@ -38,6 +38,7 @@ final class DrawLoop implements Runnable {
     private Target current;
     private Target next;
     private boolean dirty;
+    private boolean atOnce;
     private boolean closed;
     private boolean ended;
     private boolean drawing;
@@ -84,8 +85,14 @@ final class DrawLoop implements Runnable {
 
     /** Something has changed. */
     void dirty() {
+        dirty(false);
+    }
+
+    /** @param atOnce it does not wait for the pause of the target, only for the interval */
+    void dirty(boolean atOnce) {
         synchronized (lock) {
             dirty = true;
+            this.atOnce |= atOnce;
             lock.notifyAll();
         }
     }
@@ -148,7 +155,7 @@ final class DrawLoop implements Runnable {
         Target now;
         synchronized (lock) {
             while (!closed && next == null) {
-                long left = dirty && current != null ? since + Math.max(intervalMs, pauseMs) - clock.getAsLong() : Long.MAX_VALUE;
+                long left = dirty && current != null ? since + (atOnce ? intervalMs : Math.max(intervalMs, pauseMs)) - clock.getAsLong() : Long.MAX_VALUE;
                 if (left <= 0) break;
                 if (left == Long.MAX_VALUE) lock.wait();
                 else lock.wait(left);
@@ -161,6 +168,7 @@ final class DrawLoop implements Runnable {
                 lock.notifyAll();
             }
             dirty = false;
+            atOnce = false;
             now = current;
             drawing = true;
             since = clock.getAsLong();

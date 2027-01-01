@@ -213,4 +213,28 @@ public class DrawLoopTest {
         assertTrue(a.waitDrawn(1));
         slow.shut();
     }
+
+    /** A slow player draws seldom, but an alert is shown with the next interval. */
+    @Test
+    public void anAlertDoesNotWaitForThePause() throws Exception {
+        AtomicLong clock = new AtomicLong(1000);
+        DrawLoop loop = new DrawLoop(40, clock::get, () -> { });
+        Fake a = new Fake();
+        a.pause = 200;
+        loop.put(a);
+        Thread t = new Thread(loop);
+        t.setDaemon(true);
+        t.start();
+        assertTrue(a.waitDrawn(1));
+        clock.set(1050);
+        loop.dirty();
+        assertFalse(a.drawn.tryAcquire(40, TimeUnit.MILLISECONDS));
+        loop.dirty(true);
+        loop.dirty();
+        assertTrue(a.waitDrawn(1));
+        clock.set(1100);
+        loop.dirty();
+        assertFalse("only this one", a.drawn.tryAcquire(40, TimeUnit.MILLISECONDS));
+        loop.shut();
+    }
 }
