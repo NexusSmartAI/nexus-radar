@@ -57,6 +57,8 @@ final class Figures {
     private static final long VEHICLE = 1L << 40;
     /** Of a key: the steps of the place are its last bits, the looks of the vehicle the others. */
     private static final int PLACE_BITS = 16, STEPS = 128;
+    /** The last of those looks: open ends, shade and length. With others of them it is still the same kind of vehicle. */
+    private static final int LENGTH_BITS = 4, FINE_BITS = 8;
     /** So far away another step may stand for one that is not ready, in steps. */
     private static final int FAR_STEPS = 5;
     /** One that is made before it is needed is good enough for so many steps around. */
@@ -310,6 +312,10 @@ final class Figures {
         made(key, f, wide, along);
     }
 
+    private static int length(long key) {
+        return (int) (key >> PLACE_BITS) & (1 << LENGTH_BITS) - 1;
+    }
+
     private static int steps(long a, long b) {
         return Math.abs((int) (a >> 8 & 255) - (int) (b >> 8 & 255)) + Math.abs((int) (a & 255) - (int) (b & 255));
     }
@@ -369,13 +375,16 @@ final class Figures {
         to[5] = e.y(y + halfY, high);
     }
 
+    /** One that looks the same, else one of another shade, length or open end: that is less to see than a plain form for a moment. */
     private Made nearest(long key) {
         Made best = null;
-        int least = FAR_STEPS + 1;
+        int least = Integer.MAX_VALUE;
         for (int i = 0; i < count; i++) {
             Made m = all[i];
-            if (m.picture == null || m.key >> PLACE_BITS != key >> PLACE_BITS) continue;
+            if (m.picture == null || m.key >> PLACE_BITS + FINE_BITS != key >> PLACE_BITS + FINE_BITS) continue;
             int far = steps(m.key, key);
+            if (far > FAR_STEPS) continue;
+            if (m.key >> PLACE_BITS != key >> PLACE_BITS) far += (FAR_STEPS + 1) * (1 + Math.abs(length(m.key) - length(key)));
             if (far >= least) continue;
             least = far;
             best = m;

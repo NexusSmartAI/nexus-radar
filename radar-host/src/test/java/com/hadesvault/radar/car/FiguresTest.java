@@ -105,6 +105,33 @@ public class FiguresTest {
         assertEquals("another theme, turn and view", before + 3, made);
     }
 
+    /** One that drives away gets quieter, one that is known better gets longer: no plain form flashes up in between. */
+    @Test
+    public void anotherShadeOrLengthStandsInUntilItsOwnIsMade() {
+        draw(Palette.GRAPHITE, HOME, Form.CAR, 3, 4, 0, 0, Figures.SEEN);
+        work();
+        for (float y = 4; y <= 14; y += 0.1f) {
+            Count p = draw(Palette.GRAPHITE, HOME, Form.CAR, 3, y, 0, 0, Figures.SEEN);
+            assertTrue("at " + y, p.copies.size() == 1 && p.plain.isEmpty());
+            if (Math.round(y * 10) % 20 == 0) work();
+        }
+        bus(6, false);
+        work();
+        for (float along = 6; along <= 12; along += 0.3f) {
+            Count p = bus(along, along > 9);
+            assertTrue("long " + along, p.copies.size() == 1 && p.plain.isEmpty());
+        }
+        Count alert = draw(Palette.GRAPHITE, HOME, Form.CAR, 3, 4, 0, 2, Figures.SEEN);
+        assertTrue("but never one without the colour of the alert", alert.copies.isEmpty() && !alert.plain.isEmpty());
+    }
+
+    private Count bus(float along, boolean open) {
+        Count p = new Count();
+        figures.begin(Palette.GRAPHITE, HOME);
+        figures.vehicle(p, Form.LONG, 3, 6, 2.5f, along, 0, 0, Figures.SEEN, false, open, 1, 1);
+        return p;
+    }
+
     /** The feet of a vehicle stand exactly where it is, not where its picture was made. */
     @Test
     public void aPictureIsPulledToItsPlace() {
