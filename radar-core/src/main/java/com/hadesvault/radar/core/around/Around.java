@@ -12,6 +12,8 @@ import com.hadesvault.radar.core.detect.Tracker;
 import com.hadesvault.radar.core.detect.WideView;
 import com.hadesvault.radar.core.source.Place;
 
+import java.util.Arrays;
+
 /**
  * All things around the car in metres, one record for each, whichever camera sees it. Looks come from all cameras and belong
  * to pictures of the past; between them each thing goes on with its own speed, and the own car with its speed and turning.
@@ -26,6 +28,8 @@ public final class Around implements Places {
     public static final int MAX = 48;
     /** Nothing is carried on for longer without a new picture of it; what was seen only once ends sooner, and what was lost too. */
     static final long CARRY_MS = 1500, ONCE_MS = 1500, LOST_MS = 1000;
+    /** What drives out of one view into another one waits so long for the next look there. */
+    static final long NEXT_MS = 2500;
     /** Longer, up to the first, while its box is still followed in a picture: at least every so often. A side can wait long for its next look. */
     static final long MARK_MS = 5000, FOLLOWS_MS = 700;
     /** Exact places end here, in metres. */
@@ -68,8 +72,10 @@ public final class Around implements Places {
     private static final double PROVED = 0.5;
     /** Not less than this between two things, in metres: then they touch. */
     private static final double TOUCH = 0.05;
-    /** In this part of a view, in degrees and metres, the detector finds nearly everything; what leaves it goes on a bit farther. */
-    private static final double GOOD_ANGLE = 45, GOOD = 7, LEFT_IT = 10;
+    /** So near to a camera, in metres, the detector finds nearly everything; what leaves that part goes on a bit farther. */
+    private static final double GOOD = 7, LEFT_IT = 10;
+    /** So much of a thing must stand on road that a camera sees, see {@link CameraNumbers#sees(double, double, double, double)}. */
+    private static final double ENOUGH = 0.4;
     /** Another camera has seen it for the last time so long ago. */
     private static final long UNSEEN_MS = 500;
     /** What comes nearer beside or behind the car that drives backwards: from here to there, not in its way, and so fast. */
@@ -102,6 +108,8 @@ public final class Around implements Places {
     /** See {@link #side}. */
     private Place side;
     private long sideMs, comesMs;
+    /** The newest picture of each view that the detector has looked at. */
+    private final long[] lookedMs = new long[PLACES.length];
     private final double[] at = new double[2];
     private final AroundThing one = new AroundThing();
 
@@ -200,6 +208,7 @@ public final class Around implements Places {
 
     public synchronized void clear() {
         while (count > 0) remove(count - 1);
+        Arrays.fill(lookedMs, 0);
     }
 
     /** The pictures of one view say nothing any more. What another camera follows too stays. */
@@ -232,6 +241,7 @@ public final class Around implements Places {
         int v = place.ordinal();
         Ground g = grounds[v];
         if (g == null) return;
+        lookedMs[v] = ms;
         int n = 0;
         for (int i = 0; i < post.count; i++) {
             Detection d = post.found[i];
@@ -601,22 +611,20 @@ public final class Around implements Places {
         if (grounds[v] == null) return false;
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
-            if (!b.shown || b.view == v || !b.kind.moves() || now - b.seenMs < UNSEEN_MS || gone(b, now, limit(b))) continue;
+            if (!b.shown || b.view == v || !b.kind.moves() || now - b.seenMs < UNSEEN_MS || gone(b, now)) continue;
             where(b, now);
-            if (wellSeen(place, GOOD) && !wellSeen(PLACES[b.view], LEFT_IT)) return true;
+            if (wellSeen(b, place, GOOD) && !wellSeen(b, PLACES[b.view], LEFT_IT)) return true;
         }
         return false;
     }
 
-    /** The place in {@link #at} is in the good part of that view. */
-    private boolean wellSeen(Place place, double most) {
+    /** At the place in {@link #at} enough of it is in the good part of that view. */
+    private boolean wellSeen(Body b, Place place, double most) {
         CameraNumbers c = cameras.of(place);
-        double turn = Math.toRadians(c.turn);
         double dx = at[0] - c.x;
         double dy = at[1] - c.y;
-        double aside = dx * Math.cos(turn) - dy * Math.sin(turn);
-        double ahead = dx * Math.sin(turn) + dy * Math.cos(turn);
-        return ahead > 0.5 && Math.abs(Math.toDegrees(Math.atan2(aside, ahead))) <= GOOD_ANGLE && aside * aside + ahead * ahead <= most * most;
+        return dx * dx + dy * dy <= most * most
+                && c.sees(at[0], at[1], (b.across ? b.along() : b.wide()) / 2, (b.across ? b.wide() : b.along()) / 2) >= ENOUGH;
     }
 
     /** While the own car drives backwards: the side from which something comes nearer, LEFT or RIGHT, or null. Time and thread as above. */
@@ -625,7 +633,7 @@ public final class Around implements Places {
         Place from = null;
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
-            if (!b.shown || !b.kind.moves() || gone(b, now, limit(b))) continue;
+            if (!b.shown || !b.kind.moves() || gone(b, now)) continue;
             where(b, now);
             if (Math.abs(at[0]) < BESIDE || at[1] > AHEAD || at[1] < BEHIND) continue;
             double dx = -at[0];
@@ -650,6 +658,24 @@ public final class Around implements Places {
         return b.lost ? LOST_MS : b.hits < 2 ? ONCE_MS : CARRY_MS;
     }
 
+    /**
+     * It has left the view that saw it, and a camera that should see it now has not looked since then. Only makes a thing stay, and
+     * only in the drawing: what is calculated never starts an alert. Uses {@link #at}.
+     */
+    private boolean between(Body b, long now) {
+        if (now - b.seenMs > NEXT_MS || b.hits < 2 || !b.fits || !b.kind.moves()) return false;
+        where(b, now);
+        if (wellSeen(b, PLACES[b.view], LEFT_IT)) return false;
+        for (int v = 0; v < grounds.length; v++) {
+            if (v != b.view && grounds[v] != null && lookedMs[v] <= b.seenMs && wellSeen(b, PLACES[v], GOOD)) return true;
+        }
+        return false;
+    }
+
+    private boolean gone(Body b, long now) {
+        return gone(b, now, limit(b)) && !between(b, now);
+    }
+
     /** Nobody has seen it for so long, and no picture follows its box any more. */
     private static boolean gone(Body b, long now, long limit) {
         long age = now - b.seenMs;
@@ -657,7 +683,7 @@ public final class Around implements Places {
     }
 
     private void forget(long ms) {
-        for (int i = count - 1; i >= 0; i--) if (gone(bodies[i], ms, CARRY_MS)) remove(i);
+        for (int i = count - 1; i >= 0; i--) if (gone(bodies[i], ms, CARRY_MS) && !between(bodies[i], ms)) remove(i);
     }
 
     private int oldest() {
@@ -685,7 +711,7 @@ public final class Around implements Places {
         int n = 0;
         for (int i = 0; i < count && n < out.length; i++) {
             Body b = bodies[i];
-            if (b.shown && !gone(b, now, limit(b))) fill(b, now, out[n++]);
+            if (b.shown && !gone(b, now)) fill(b, now, out[n++]);
         }
         return n;
     }
@@ -697,7 +723,7 @@ public final class Around implements Places {
         boolean stands = stands(now);
         for (int i = 0; i < count; i++) {
             Body b = bodies[i];
-            if (!b.shown || gone(b, now, limit(b))) continue;
+            if (!b.shown || gone(b, now)) continue;
             fill(b, now, one);
             long v = one.id * 31L + one.kind.ordinal();
             v = v * 31 + one.lane.ordinal() * 8 + one.way.ordinal();
@@ -751,7 +777,7 @@ public final class Around implements Places {
         t.ownPossible = b.lane.ownPossible();
         t.confirmed = b.confirmed;
         t.ageMs = (int) Math.max(0, now - b.seenMs);
-        t.state = b.lost || b.missed ? AroundThing.State.CARRIED : AroundThing.State.SEEN;
+        t.state = b.lost || b.missed || gone(b, now, limit(b)) ? AroundThing.State.CARRIED : AroundThing.State.SEEN;
         double aside = b.p[0] + b.p[10] * dt * dt;
         double along = b.p[5] + b.p[15] * dt * dt;
         t.exact = b.fits && t.ageMs <= CARRY_MS && at[0] * at[0] + at[1] * at[1] <= EXACT * EXACT && aside < EXACT_ASIDE * EXACT_ASIDE
